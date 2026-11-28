@@ -1,12 +1,13 @@
 {
   "status": "prepared_source_only_no_release",
   "version_unchanged": "0.5.13",
-  "windows_validated_source": "d926d6bbc88d626ac83d155150f78c7b101ded58",
-  "windows_validation_run": 46139391420,
+  "windows_validated_source": "f54fb54ac72982efb0b864856ea37b19482a4694",
+  "windows_validation_run": 46201475669,
   "windows_tests": {
-    "core": 295,
+    "core": 317,
     "shell": 12,
-    "translation": 181
+    "translation": 182,
+    "total": 511
   },
   "windows_native_capture": "passed_changing_and_resized_native_window_and_live_wgc",
   "subsequent_core_changes": [
@@ -16,8 +17,8 @@
     "measured_short_and_uppercase_phone_replies_retained"
   ],
   "subsequent_core_tests_local": 317,
-  "subsequent_windows_rebuild": false,
-  "subsequent_validation_note": "Platform-neutral Core changes tested locally with the same Core filter; the ordinary full checks remain required before the future combined release.",
+  "subsequent_windows_rebuild": true,
+  "subsequent_validation_note": "Final substantive source validated on Windows; subsequent documentation-only records do not change that code. No installer, Android build or release.",
   "models_changed": false,
   "credentials_changed": false,
   "user_coordinates_changed": false,
@@ -61,11 +62,17 @@
     "cancelled_losing_phone_reply_cannot_reappear",
     "throttle_losing_phone_readers_only_while_owner_remains_confirmed"
   ],
-  "followup_windows_validation": "pending source-only compilation, desktop interaction/render checks and selected regression suites",
+  "followup_windows_validation": "passed source-only desktop compile, Arabic navigation and objective font render, bike insertion/disabled state/duplicate prevention, output resizing, native WGC/live capture and selected regression suites",
   "video_review": {
     "file": "Snapchat-1648326484.mp4",
     "duration_seconds": 5.711678,
     "frames_reviewed": 3,
     "observation": "two differently sized overlapping phone bubble layouts; not a timing benchmark"
-  }
+  },
+  "previous_windows_validated_source": "d926d6bbc88d626ac83d155150f78c7b101ded58",
+  "final_ui_checks": [
+    "objective_WPF_font_remains_36_for_short_and_long_text",
+    "bike_added_twice_creates_one_disabled_card_preserving_existing_cards",
+    "selected_output_width_grows_via_button"
+  ]
 }
