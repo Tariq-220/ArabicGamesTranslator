@@ -75,6 +75,9 @@ public sealed class ReadingAreaSession : IDisposable
                 {
                     var possible=states[cursor++%states.Count];
                     var interval=timing.AreaReadMs??possible.Area.IntervalMs;
+                    // Alternate phone positions stay available, but a losing card need not OCR
+                    // the same open handset at dialogue cadence after a winner is visible.
+                    if(possible.Area.Kind==ReadingAreaKind.Phone&&states.Any(other=>other!=possible&&other.Area.Kind==ReadingAreaKind.Phone&&other.Visible&&other.Misses==0&&other.OwnedMessages is not null&&now()-other.PhoneVerifiedAt<900))interval=Math.Max(interval,750);
                     // One early confirmation of a new notification. Settle=120 must not wait
                     // an entire 450 ms background reading interval before the provider can start.
                     if(possible.Area.Kind==ReadingAreaKind.Notification&&possible.ConfirmNotification&&!possible.Busy&&now()>=possible.RetryAt)interval=Math.Min(interval,Math.Max(50,timing.SettleMs));
@@ -153,6 +156,7 @@ public sealed class ReadingAreaSession : IDisposable
 
     private bool SuppressDuplicate(State state,PanelLayout panel,TextBox source)
     {
+        if(state.Area.Kind==ReadingAreaKind.Phone)return SuppressOtherPhoneCards(state);
         State[] matches;State winner;
         static IEnumerable<PanelCell> Body(PanelLayout p)=>p.Cells.Any(c=>!c.Heading)?p.Cells.Where(c=>!c.Heading):p.Cells;
         lock(gate){
@@ -162,6 +166,22 @@ public sealed class ReadingAreaSession : IDisposable
         foreach(var loser in matches.Where(s=>s!=winner))ClearConflicting(loser);
         if(winner==state)return false;
         Status?.Invoke(state.Area.Id,"المحادثة نفسها تقرؤها بطاقة أدق؛ مُنع عرضها مرتين.");return true;
+    }
+
+    private bool SuppressOtherPhoneCards(State state)
+    {
+        State winner;State[] losers;
+        static int Score(State candidate){var panel=candidate.OwnedMessages!;var body=panel.Cells.Where(PhonePanelTracker.Body).ToArray();return body.Length*1000+Math.Min(999,body.Sum(c=>c.Source.Length))+(panel.Cells.Any(c=>c.Heading)?1000:0);}
+        lock(gate){
+            // There is one in-game handset. Different crops can have no identical OCR text at
+            // all: select a complete reading, rather than requiring matching partial messages.
+            winner=states.Where(s=>s.Area.Kind==ReadingAreaKind.Phone&&s.OwnedMessages is not null&&now()-s.PhoneVerifiedAt<=Math.Min(1800,Math.Max(800,s.Area.IntervalMs*2)))
+                .OrderByDescending(Score).ThenBy(s=>(s.Area.Source.Right-s.Area.Source.Left)*(s.Area.Source.Bottom-s.Area.Source.Top)).ThenBy(s=>states.IndexOf(s)).FirstOrDefault()??state;
+            losers=states.Where(s=>s!=winner&&s.Area.Kind==ReadingAreaKind.Phone&&(s.Visible||s.Candidate.Length>0||s.OwnedMessages is not null)).ToArray();
+        }
+        foreach(var loser in losers)ClearConflicting(loser);
+        if(winner==state)return false;
+        Status?.Invoke(state.Area.Id,"الجوال ظاهر عبر بطاقة أخرى بقراءة أكمل؛ مُنع تداخل الفقاعات.");return true;
     }
 
     private static double Intersection(TextBox a,TextBox b){var overlap=Math.Max(0,Math.Min(a.Right,b.Right)-Math.Max(a.Left,b.Left))*Math.Max(0,Math.Min(a.Bottom,b.Bottom)-Math.Max(a.Top,b.Top));var smaller=Math.Max(.000001,Math.Min((a.Right-a.Left)*(a.Bottom-a.Top),(b.Right-b.Left)*(b.Bottom-b.Top)));return overlap/smaller;}
@@ -217,12 +237,13 @@ public sealed class ReadingAreaSession : IDisposable
             if(text.Length<2)
             {
                 if(s.Misses==0)s.MissingSince=at;
-                if((s.Visible||s.Candidate.Length>0)&&++s.Misses>=2&&at-s.MissingSince>=timing.GoneMs){s.Visible=false;s.Sent="";s.Candidate="";s.LastResult="";s.LastPanel=s.LastSourcePanel=null;s.PanelFrame=null;s.OwnedMessages=null;s.PhoneBounds=null;s.Phone.Reset();s.Generation++;s.Revision++;clear=Make(s,"",true);}
+                var gone=s.Area.Kind==ReadingAreaKind.Notification?Math.Max(timing.GoneMs,s.Area.Appearance?.NotificationHoldMs??1200):timing.GoneMs;
+                if((s.Visible||s.Candidate.Length>0)&&++s.Misses>=2&&at-s.MissingSince>=gone){s.Visible=false;s.Sent="";s.Candidate="";s.LastResult="";s.LastPanel=s.LastSourcePanel=null;s.PanelFrame=null;s.OwnedMessages=null;s.PhoneBounds=null;s.Phone.Reset();s.Generation++;s.Revision++;clear=Make(s,"",true);}
             }
             else
             {
                 s.Misses=0;s.Seen=at;s.Panel=panel;s.PanelFrame=frame;
-                if(!TextMatch.IsSimilar(TextMatch.Normalize(text),TextMatch.Normalize(s.Candidate),.94))
+                if(!TextMatch.IsSimilar(TextMatch.Normalize(text),TextMatch.Normalize(s.Candidate),.94)||s.Failures>0&&Key(text)!=Key(s.Candidate))
                 {s.Candidate=text;s.Since=at;s.RetryAt=0;s.Failures=0;s.TranslationError="";s.ConfirmNotification=s.Area.Kind==ReadingAreaKind.Notification;}
                 var cellsChanged=panel is not null&&s.LastPanel is not null&&!panel.Cells.Select(c=>c.Source).SequenceEqual(s.LastPanel.Cells.Select(c=>c.Source));
                 if((at-s.Since>=timing.SettleMs||(panel is {Cells.Count:>0}?panel.Cells.All(c=>s.Cache.ContainsKey(Key(c.Source))):s.Cache.ContainsKey(Key(text))))&&(s.Candidate!=s.Sent||cellsChanged)&&!s.Busy&&at>=s.RetryAt){s.Busy=true;start=true;}
@@ -262,6 +283,7 @@ public sealed class ReadingAreaSession : IDisposable
             }
             var colorsChanged=panel is not null&&s.LastSourcePanel is not null&&!panel.Cells.Select(c=>(c.Background,c.Foreground)).SequenceEqual(s.LastSourcePanel.Cells.Select(c=>(c.Background,c.Foreground)));
             if(!string.IsNullOrWhiteSpace(result)&&(colorsChanged||result!=s.LastResult||panel is not null&&s.LastPanel is not null&&!panel.Cells.Select(c=>Key(c.Source)).SequenceEqual(s.LastPanel.Cells.Select(c=>Key(c.Source))))){
+                if(s.Area.Kind==ReadingAreaKind.Instructions){var layout=MissionCaptionLayout.Arrange(s.Area,s.Candidate,result,s.FullWidth,s.FullHeight);s.Output=layout.Output;if(s.Area.Structured)panel=layout.Panel;}
                 if(panel is {Kind:"notification"}){
                     var body=panel.Cells.Where(c=>!c.Heading).ToArray();if(body.Length==0)body=panel.Cells.ToArray();
                     if(!body.Any(c=>!string.IsNullOrWhiteSpace(c.Text)))return;
@@ -369,7 +391,7 @@ public sealed class ReadingAreaSession : IDisposable
         return System.Text.RegularExpressions.Regex.IsMatch(source,@"^[A-Z][A-Za-z'’.-]*(?: [A-Z][A-Za-z'’.-]*){0,2}$")?source:null;
     }
     private static AreaCaption Make(State s,string text,bool clear=false)=>new(s.Area.Id,s.Revision,text,s.Output??s.Area.PresentationOutput(),
-        s.Area.FontSize,s.Area.Background,s.Area.DurationMs,clear,s.Area.Appearance);
+        s.Area.FontSize,s.Area.Background,s.Area.Kind==ReadingAreaKind.Notification?Math.Max(s.Area.DurationMs,(s.Area.Appearance?.NotificationHoldMs??1200)+s.Area.IntervalMs*2):s.Area.DurationMs,clear,s.Area.Appearance);
     public void Dispose(){lock(gate){if(disposed)return;disposed=true;}lifetime.Cancel();}
 }
 

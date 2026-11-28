@@ -10,6 +10,7 @@ public class LatencyRecoveryTests_064
     [Theory]
     [InlineData("Help Dre'Quan enact his plan to get back at DWNPLY.","ساعد Dre'Quan على تنفيذ خطته للانتقام من DWNPLY.","ساعد دري كوان على تنفيذ خطته للانتقام من داونبلاي.")]
     [InlineData("A local resident said San4San move a lot of money through this recording studio.","قال أحد السكان إن San4San ينقل أموالًا كثيرة عبر هذا الاستوديو.","قال أحد السكان إن سان فور سان ينقل أموالًا كثيرة عبر هذا الاستوديو.")]
+    [InlineData("Deliver the package to the Cellerica stall.","سلّم الطرد إلى كشك Cellerica.","سلّم الطرد إلى كشك سيليريكا.")]
     [InlineData("MEET DRE'QUÅN","قابل DRE'QUÅN","قابل دري كوان")]
     [InlineData("JACK OF HEARTS","JACK OF HEARTS","جاك أوف هارتس")]
     [InlineData("Housing the Only Raw Records recording studio, with XXX adult entertainment.","يضم استوديو Only Raw Records وترفيهًا للكبار بتصنيف XXX.","يضم استوديو أونلي راو ريكوردز وترفيهًا للكبار بتصنيف XXX.")]

@@ -45,7 +45,7 @@ public class ReadingAreaTests_059
         long now=0;var reader=new Messages();var area=(kind==ReadingAreaKind.Phone?ReadingArea.Phone():ReadingArea.Notification()) with{AutoDetect=false,Source=new(.1,.9,.6,.95)};
         using var s=new ReadingAreaSession([area],()=>reader,new Partial(),()=>now);var shown=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);var cleared=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         s.Caption+=c=>{if(c.Clear)cleared.TrySetResult();else shown.TrySetResult();};await s.ProcessAsync(PhoneFrames.Light(500,500));now=500;await s.ProcessAsync(PhoneFrames.Light(500,500));await shown.Task.WaitAsync(TimeSpan.FromSeconds(2));
-        reader.Present=false;now=1000;await s.ProcessAsync(PhoneFrames.Light(500,500));Assert.False(cleared.Task.IsCompleted);now=2000;await s.ProcessAsync(PhoneFrames.Light(500,500));await cleared.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        reader.Present=false;now=1000;await s.ProcessAsync(PhoneFrames.Light(500,500));Assert.False(cleared.Task.IsCompleted);now=2300;await s.ProcessAsync(PhoneFrames.Light(500,500));await cleared.Task.WaitAsync(TimeSpan.FromSeconds(2));
         Assert.Single(s.WithoutMessageText(new([new TextLine("Meet me at home.",new(.64,.26,.91,.32))]),new(0,0,1,1)).Lines);
     }
     [Fact]public async Task MissingContactHeaderDoesNotClearAStillRecognizedPhoneMessage()

@@ -15,7 +15,7 @@ public static class ArabicGameNames
         ["Wade"]="وايد",["Billy"]="بيلي",["Kenton"]="كينتون",["Andy"]="آندي",["Shirley"]="شيرلي",["Brian"]="براين",
         ["John"]="جون",["Arthur"]="آرثر",["Marston"]="مارستون",["Atreus"]="أتريوس",["Kratos"]="كريتوس",["Mimir"]="ميمير",
         ["Andrea"]="أندريا",["Felipe"]="فيليبي",["Nicole"]="نيكول",["Sinfrontera"]="سينفرونتيرا",
-        ["DWNPLY"]="داونبلاي",["San4San"]="سان فور سان",["Only Raw Records"]="أونلي راو ريكوردز",["WhatUp"]="وات أب",["Dre'Quån"]="دري كوان",["Jack of Hearts"]="جاك أوف هارتس",["Bayside Apartments"]="شقق بايسايد"
+        ["DWNPLY"]="داونبلاي",["San4San"]="سان فور سان",["Only Raw Records"]="أونلي راو ريكوردز",["WhatUp"]="وات أب",["Dre'Quån"]="دري كوان",["Jack of Hearts"]="جاك أوف هارتس",["Bayside Apartments"]="شقق بايسايد",["Cellerica"]="سيليريكا"
     };
     public static string CanonicalSpeaker(string name){var value=name.Trim();if(Names.ContainsKey(value))return value;var plain=string.Concat(value.Normalize(NormalizationForm.FormD).Where(c=>CharUnicodeInfo.GetUnicodeCategory(c)!=UnicodeCategory.NonSpacingMark)).Normalize(NormalizationForm.FormC);if(Names.ContainsKey(plain))return plain;
         // Strip only short OCR fragments before an exact known speaker label.

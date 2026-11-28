@@ -15,7 +15,7 @@
     "phone_body_pixels_required_before_generic_or_known_page_acceptance",
     "measured_short_and_uppercase_phone_replies_retained"
   ],
-  "subsequent_core_tests_local": 306,
+  "subsequent_core_tests_local": 317,
   "subsequent_windows_rebuild": false,
   "subsequent_validation_note": "Platform-neutral Core changes tested locally with the same Core filter; the ordinary full checks remain required before the future combined release.",
   "models_changed": false,
@@ -33,8 +33,9 @@
     "queue_median": 0
   },
   "visual_verification_pending": [
-    "notification_clarity_on_user_screen",
-    "actual_phone_bubble_proportions_and_colours"
+    "objective_and_notification_on_user_screen",
+    "actual_phone_bubble_proportions_and_colours_after_combined_install",
+    "missing_source_text_not_recorded_in_current_evidence"
   ],
   "phone_map_regression": {
     "source": "latest user photographs; no new event log available",
@@ -48,5 +49,23 @@
     ],
     "extra_ocr_passes": 0,
     "live_device_verification": false
+  },
+  "followup_source_changes": [
+    "objective_output_geometry_and_stable_font",
+    "selected_card_output_resize_and_manual_font_controls",
+    "new_rejected_source_resets_retry_backoff",
+    "source_grounded_Cellerica_term",
+    "notification_reading_grace_and_lease",
+    "disabled_independent_bike_phone_preset",
+    "single_phone_display_owner_across_partial_crops",
+    "cancelled_losing_phone_reply_cannot_reappear",
+    "throttle_losing_phone_readers_only_while_owner_remains_confirmed"
+  ],
+  "followup_windows_validation": "pending source-only compilation, desktop interaction/render checks and selected regression suites",
+  "video_review": {
+    "file": "Snapchat-1648326484.mp4",
+    "duration_seconds": 5.711678,
+    "frames_reviewed": 3,
+    "observation": "two differently sized overlapping phone bubble layouts; not a timing benchmark"
   }
 }

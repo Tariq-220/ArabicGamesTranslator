@@ -74,6 +74,7 @@ public static class ScreenRenderer
         try {
             if(WindowsOcrReader.Create("en") is {} phoneReader)VerifyPhoneEvidence(phoneReader,folder);
             AssertInternalPlayerSelectable();
+            AssertObjectiveFontStaysReadable();
             for(int variant=0;variant<10;variant++){
                 int selected=variant%5;
                 var controller=Demo(OnboardingStep.Done);
@@ -102,6 +103,12 @@ public static class ScreenRenderer
                     var add=LogicalElements(grid).OfType<System.Windows.Controls.Button>().Single(x=>Equals(x.Tag,"add-car-phone"));add.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));add.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
                     if(controller.ReadingAreas.Count(a=>a.Kind==ReadingAreaKind.Phone&&a.Variant=="car")!=1)throw new InvalidOperationException("Car phone preset was duplicated or missing.");
                     var choice=LogicalElements(grid).OfType<System.Windows.Controls.ComboBox>().Single(x=>Equals(x.Tag,"reading-area-choice"));if(choice.SelectedItem?.ToString()?.Contains("جوال السيارة")!=true)throw new InvalidOperationException("Car phone selection switched to another card.");
+                    var beforeBike=controller.ReadingAreas.ToArray();var bikeAdd=LogicalElements(grid).OfType<System.Windows.Controls.Button>().Single(x=>Equals(x.Tag,"add-bike-phone"));bikeAdd.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));bikeAdd.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                    var bike=controller.ReadingAreas.Single(a=>a.Variant=="bike");if(bike.Enabled||!beforeBike.All(a=>controller.ReadingAreas.Contains(a)))throw new InvalidOperationException("Adding the disabled bike card changed an existing phone card.");
+                    if(choice.SelectedItem?.ToString()?.Contains("جوال الدباب")!=true)throw new InvalidOperationException("Bike phone selection switched to another card.");
+                    var outputWidth=LogicalElements(grid).OfType<System.Windows.Controls.TextBox>().Where(x=>x.Text==((bike.Output.Right-bike.Output.Left)*100).ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                    var grow=LogicalElements(grid).OfType<System.Windows.Controls.Button>().Single(x=>Equals(x.Tag,"grow-area-output"));grow.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                    if(outputWidth.Length==0||outputWidth.All(x=>x.Text==((bike.Output.Right-bike.Output.Left)*100).ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)))throw new InvalidOperationException("Output resize control did not change the selected output width.");
                     window.UpdateLayout();
                 }
                 if(selected==0){
@@ -149,6 +156,16 @@ public static class ScreenRenderer
         }
     }
 
+    private static void AssertObjectiveFontStaysReadable()
+    {
+        var area=ReadingArea.Instructions() with{FontSize=36,Output=new(.8,.835,.2,.8)};
+        foreach(var text in new[]{"التقط الطرد","سلّم الطرد إلى كشك سيليريكا"}){
+            var layout=MissionCaptionLayout.Arrange(area,text,text,1920,1080);var visual=GameTranslator.App.Controls.CaptionVisual.Panel(layout.Panel,area with{Output=layout.Output});
+            visual.Measure(new Size(layout.Panel.Width,layout.Panel.Height));visual.Arrange(new Rect(0,0,layout.Panel.Width,layout.Panel.Height));visual.UpdateLayout();
+            var label=(System.Windows.Controls.TextBlock)((System.Windows.Controls.Border)((System.Windows.Controls.Canvas)((System.Windows.Controls.Viewbox)visual).Child).Children[0]).Child;
+            if(Math.Abs(label.FontSize-36)>.01)throw new InvalidOperationException("Objective text was shrunk to its OCR cell.");
+        }
+    }
     private static void AssertInternalPlayerSelectable()
     {
         var player=new Window{Title=XboxPlayerWindow.PlayerTitle,Width=640,Height=360,Left=-10000,Top=-10000,ShowActivated=false};

@@ -2,6 +2,85 @@ using GameTranslator.Core;
 namespace GameTranslator.Core.Tests;
 public class LatencyRecoveryTests_064
 {
+    [Fact]public void ObjectiveFontAndBoxDoNotFollowTheChangingOcrInkSize()
+    {
+        var area=ReadingArea.Instructions() with{FontSize=34,Output=new(.8,.835,.2,.8)};
+        var first=MissionCaptionLayout.Arrange(area,"Pick up the package","التقط الطرد",1920,1080);
+        var second=MissionCaptionLayout.Arrange(area,"Deliver the package to the Cellerica stall","سلّم الطرد إلى كشك سيليريكا",1920,1080);
+        foreach(var layout in new[]{first,second}){var cell=Assert.Single(layout.Panel.Cells);Assert.Equal(34,cell.LineHeight*layout.Panel.Height,6);Assert.Equal(new TextBox(0,0,1,1),cell.Box);Assert.Equal(area.Output.Left,layout.Output.Left);Assert.Equal(area.Output.Right,layout.Output.Right);Assert.True(layout.Panel.Height>34*1.8);}
+    }
+    [Fact]public void LongerObjectivesWrapIntoMoreHeightInsteadOfASmallerFont()
+    {
+        var area=ReadingArea.Instructions() with{FontSize=38,Output=new(.94,.98,.4,.6)};
+        var layout=MissionCaptionLayout.Arrange(area,"Objective","سلّم الطرد إلى كشك سيليريكا ثم عُد إلى السيارة وانتظر وصول لوسيا.",1920,1080);
+        Assert.True(layout.Panel.Height>120);Assert.Equal(38,Assert.Single(layout.Panel.Cells).LineHeight*layout.Panel.Height,6);Assert.InRange(layout.Output.Bottom,0,1);Assert.InRange(layout.Output.Top,0,1);Assert.Equal(area.Output.Right-area.Output.Left,layout.Output.Right-layout.Output.Left,6);
+    }
+    [Fact]public void OutputResizeAndManualFontAreIndependentOfSourceAndOtherCards()
+    {
+        var original=ReadingArea.Instructions();var other=ReadingArea.CarPhone();var bigger=original.ResizeOutput(1.2).WithFontSize(36);
+        Assert.Equal(original.Source,bigger.Source);Assert.Equal(original.Id,bigger.Id);Assert.False(bigger.Appearance!.MatchSize);Assert.Equal(36,bigger.FontSize);Assert.True(bigger.Output.Right-bigger.Output.Left>original.Output.Right-original.Output.Left);Assert.Equal(ReadingArea.CarPhone().Source,other.Source);
+        Assert.InRange(original.ResizeOutput(100).Output.Bottom,0,1);Assert.Equal(original,original.ResizeOutput(double.NaN));
+    }
+    [Fact]public async Task AnObjectiveUsesTheFullOutputBoxAndConfiguredFontAfterTranslation()
+    {
+        long at=0;var area=ReadingArea.Instructions() with{Source=new(0,1,0,1),FontSize=36,IntervalMs=16};var reader=new SpatialReader("Pick up the package");
+        using var session=new ReadingAreaSession([area],()=>reader,new SpeakerEngine(),()=>at);var shown=new TaskCompletionSource<AreaCaption>(TaskCreationOptions.RunContinuationsAsynchronously);session.Caption+=c=>{if(!c.Clear)shown.TrySetResult(c);};
+        await session.ProcessAsync(Light());at=150;await session.ProcessAsync(Light());var caption=await shown.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(36,caption.FontSize);Assert.Equal(area.Output.Left,caption.Output.Left);Assert.Equal(36*400d/1920,Assert.Single(caption.Panel!.Cells).LineHeight*caption.Panel.Height,6);
+    }
+    [Theory][InlineData(ReadingAreaKind.Instructions)][InlineData(ReadingAreaKind.MapCard)]
+    public async Task ANewNearlyIdenticalObjectiveOrMapSourceDoesNotInheritARejectedSourcesBackoff(ReadingAreaKind kind)
+    {
+        const string first="Collect the package from the Cellerica stall 1.";const string next="Collect the package from the Cellerica stall 2.";
+        Assert.True(TextMatch.IsSimilar(TextMatch.Normalize(first),TextMatch.Normalize(next),.94));
+        long at=0;var reader=new SpatialReader(first);var engine=new RejectFirstObjective();var area=(kind==ReadingAreaKind.Instructions?ReadingArea.Instructions():ReadingArea.MapCard()) with{Source=new(0,1,0,1),Structured=false,IntervalMs=16};
+        using var session=new ReadingAreaSession([area],()=>reader,engine,()=>at);var rejected=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);session.Status+=(_,s)=>{if(s.Contains("لم يُقبل"))rejected.TrySetResult();};
+        var shown=new TaskCompletionSource<AreaCaption>(TaskCreationOptions.RunContinuationsAsynchronously);session.Caption+=c=>{if(!c.Clear)shown.TrySetResult(c);};var frame=kind==ReadingAreaKind.MapCard?Frame.Blank(400,800):Light();
+        await session.ProcessAsync(frame);at=150;await session.ProcessAsync(frame);await rejected.Task.WaitAsync(TimeSpan.FromSeconds(3));await Task.Delay(20);
+        reader.Source=new([new(next,new(.1,.2,.9,.3))]);at=200;await session.ProcessAsync(frame);at=350;await session.ProcessAsync(frame);await shown.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(new[]{first,next},engine.Requested);
+    }
+    [Fact]public async Task NotificationSurvivesOcrBlinksRenewsWhileEnglishRemainsAndHasABoundedReadingGrace()
+    {
+        long at=0;var reader=new SpatialReader("Andy\nI will meet you at the store.");var original=reader.Source;var area=ReadingArea.Notification() with{Source=new(0,1,0,1),AutoDetect=false,IntervalMs=16,DurationMs=1200};
+        using var session=new ReadingAreaSession([area],()=>reader,new SpeakerEngine(),()=>at);var captions=new System.Collections.Concurrent.ConcurrentQueue<AreaCaption>();var shown=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);session.Caption+=c=>{captions.Enqueue(c);if(!c.Clear)shown.TrySetResult();};
+        await session.ProcessAsync(Light());at=150;await session.ProcessAsync(Light());await shown.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        reader.Source=Reading.Empty;at=550;await session.ProcessAsync(Light());at=1050;await session.ProcessAsync(Light());Assert.DoesNotContain(captions,c=>c.Clear);
+        reader.Source=original;foreach(var time in new[]{1100,1750,2400,3050}){at=time;await session.ProcessAsync(Light());}Assert.DoesNotContain(captions,c=>c.Clear);Assert.True(captions.Count>=4);
+        reader.Source=Reading.Empty;at=3300;await session.ProcessAsync(Light());at=4400;await session.ProcessAsync(Light());Assert.DoesNotContain(captions,c=>c.Clear);at=4550;await session.ProcessAsync(Light());Assert.Contains(captions,c=>c.Clear);
+    }
+    [Fact]public async Task DisabledBikeCardDoesNotCreateAReaderOrSpendProviderWork()
+    {
+        int readers=0;var bike=ReadingArea.BikePhone().Validate();Assert.False(bike.Enabled);Assert.Equal("bike",bike.Variant);Assert.False(bike.SamePreset(ReadingArea.Phone()));Assert.False(bike.SamePreset(ReadingArea.CarPhone()));
+        using var session=new ReadingAreaSession([bike],()=>{readers++;return new SpatialReader("Jason\nMeet me at home.");},new SpeakerEngine());await session.ProcessAsync(Light());Assert.Equal(0,readers);
+        var dialogue=new ReadingArea("dialogue","الحوار",ReadingAreaKind.Dialogue,new(),new());var restored=ReadingLayout.Import(new ReadingLayout(1,[dialogue,ReadingArea.Phone(),ReadingArea.CarPhone(),bike]).Export()).Areas.Single(a=>a.Variant=="bike");
+        Assert.Equal(bike.Source,ReadingArea.Restore(restored with{Source=new(.2,.8,.1,.9)}).Source);Assert.Equal(bike.Output,restored.Output);
+    }
+    [Fact]public async Task OverlappingBikeCarAndRegularPhoneCardsOnlyDisplayOneCopy()
+    {
+        long at=0;var phone=ReadingArea.Phone() with{AutoDetect=false,Source=new(0,1,0,.98),IntervalMs=16};var car=ReadingArea.CarPhone() with{AutoDetect=false,Source=new(0,1,.01,.99),IntervalMs=16};var bike=ReadingArea.BikePhone() with{Enabled=true,AutoDetect=false,Source=new(0,1,.02,1),IntervalMs=16};
+        using var session=new ReadingAreaSession([phone,car,bike],()=>new SpatialReader("Jason\nMeet me at home."),new SpeakerEngine(),()=>at);var shown=new TaskCompletionSource<AreaCaption>(TaskCreationOptions.RunContinuationsAsynchronously);var captions=new System.Collections.Concurrent.ConcurrentQueue<AreaCaption>();session.Caption+=c=>{if(!c.Clear){captions.Enqueue(c);shown.TrySetResult(c);}};
+        for(int i=0;i<3;i++)await session.ProcessAsync(Light());at=150;for(int i=0;i<3;i++)await session.ProcessAsync(Light());await shown.Task.WaitAsync(TimeSpan.FromSeconds(3));Assert.All(captions,c=>Assert.Equal(phone.Id,c.Id));
+    }
+    [Fact]public async Task DifferentPartialPhoneCropsCannotStackAndTheCompleteReadingWins()
+    {
+        long at=0;int made=0;var partial=ReadingArea.CarPhone() with{AutoDetect=false,Source=new(0,1,0,.3),IntervalMs=16};var full=ReadingArea.Phone() with{AutoDetect=false,Source=new(0,1,.5,1),IntervalMs=16};
+        var shortRead=new SpatialReader("Jason\nCouple mins!");var complete=new SpatialReader("Jason\nAlmost there\nI will come meet you.\nYoo what you doin?\nStepped out and walked through town.");
+        using var session=new ReadingAreaSession([partial,full],()=>made++==0?shortRead:complete,new SpeakerEngine(),()=>at);
+        var active=new System.Collections.Concurrent.ConcurrentDictionary<string,bool>();var shown=new TaskCompletionSource<AreaCaption>(TaskCreationOptions.RunContinuationsAsynchronously);int maximum=0;
+        session.Caption+=c=>{if(c.Clear)active.TryRemove(c.Id,out _);else {active[c.Id]=true;maximum=Math.Max(maximum,active.Count);shown.TrySetResult(c);}};
+        await session.ProcessAsync(Light());await session.ProcessAsync(Light());at=150;await session.ProcessAsync(Light());await session.ProcessAsync(Light());
+        Assert.Equal(full.Id,(await shown.Task.WaitAsync(TimeSpan.FromSeconds(3))).Id);Assert.Equal(1,maximum);Assert.False(active.ContainsKey(partial.Id));
+    }
+    [Fact]public async Task ASlowLosingCarTranslationCannotReappearOverTheWinningPhone()
+    {
+        long at=0;int made=0;var partial=ReadingArea.CarPhone() with{AutoDetect=false,Source=new(0,1,0,.3),IntervalMs=16};var full=ReadingArea.Phone() with{AutoDetect=false,Source=new(0,1,.5,1),IntervalMs=16};var engine=new SlowCarEngine();
+        var shortRead=new SpatialReader("Jason\nWait for me in the parking lot.");var complete=new SpatialReader("");
+        using var session=new ReadingAreaSession([partial,full],()=>made++==0?shortRead:complete,engine,()=>at);var captions=new System.Collections.Concurrent.ConcurrentQueue<AreaCaption>();var shown=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);session.Caption+=c=>{if(!c.Clear){captions.Enqueue(c);if(c.Id==full.Id)shown.TrySetResult();}};
+        await session.ProcessAsync(Light());at=150;await session.ProcessAsync(Light());await session.ProcessAsync(Light());await engine.Started.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        complete.Source=new SpatialReader("Jason\nAlmost there\nI will come meet you.\nYoo what you doin?").Source;at=200;await session.ProcessAsync(Light());at=350;await session.ProcessAsync(Light());await session.ProcessAsync(Light());await shown.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        engine.Release.TrySetResult("انتظرني في موقف السيارات.");await Task.Delay(30);Assert.All(captions,c=>Assert.Equal(full.Id,c.Id));
+    }
     [Theory][InlineData(false)][InlineData(true)]
     public void BrightMapAroundADarkMissionTooltipCannotBecomeAPhoneEvenAfterARecognizedPage(bool knownPage)
     {
@@ -182,4 +261,6 @@ public class LatencyRecoveryTests_064
     private sealed class Words(params string[] words):ISpellDictionary{public bool Contains(string word)=>words.Contains(word,StringComparer.OrdinalIgnoreCase);}
     private sealed class ClockReader(TestClock clock):ITextReader{public string Read(Frame frame){clock.Now+=31;return "Jason: Hold the door.";}}
     private sealed class ContactEngine:ITextTranslator{public readonly List<string> Requested=[];public Task<string> TranslateAsync(string text,CancellationToken token=default){Requested.Add(text);return text=="Unlisted Friend"?Task.FromException<string>(new TranslatorException(TranslatorStatus.OutputRejected)):Task.FromResult("قابلني في المنزل.");}}
+    private sealed class RejectFirstObjective:ITextTranslator{public readonly List<string> Requested=[];public Task<string> TranslateAsync(string text,CancellationToken token=default){Requested.Add(text);return text.EndsWith("1.")?Task.FromException<string>(new TranslatorException(TranslatorStatus.OutputRejected)):Task.FromResult("التقط الطرد من كشك سيليريكا الثاني.");}}
+    private sealed class SlowCarEngine:ITextTranslator{public readonly TaskCompletionSource Started=new(TaskCreationOptions.RunContinuationsAsynchronously);public readonly TaskCompletionSource<string> Release=new(TaskCreationOptions.RunContinuationsAsynchronously);public Task<string> TranslateAsync(string text,CancellationToken token=default){if(text.StartsWith("Wait for")){Started.TrySetResult();return Release.Task;}return Task.FromResult("سآتي للقائك.");}}
 }
