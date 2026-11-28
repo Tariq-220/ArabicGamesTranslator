@@ -1,0 +1,83 @@
+{
+  "status": "ready_private_draft",
+  "version": "0.5.14",
+  "source": "a626b875f7050ba2a81ab1fe515b184e2ee805e1",
+  "validated_substantive_source": "f54fb54ac72982efb0b864856ea37b19482a4694",
+  "validation_run": 46201475669,
+  "source_tests": {
+    "core": 317,
+    "shell": 12,
+    "translation": 182,
+    "total": 511
+  },
+  "package_run": 46202736345,
+  "package_job": 141158397788,
+  "package_tests": {
+    "core": 347,
+    "translation": 182,
+    "remote_play": 51,
+    "shell": 13,
+    "total": 593
+  },
+  "installer_integration": "passed_preserves_original_and_existing_resources_rejects_tampered_payload_without_changing_selected_version",
+  "dependency_audit_high_or_critical": 0,
+  "public_publish": false,
+  "models_changed": false,
+  "user_coordinates_changed_automatically": false,
+  "unchanged_android": {
+    "phone": "0.5.0",
+    "tv": "0.4.9"
+  },
+  "release_id": 461941911,
+  "url": "https://github.com/Tariq-220/ArabicGamesTranslator/releases/tag/untagged-5e87c993b39571c1affc",
+  "draft": true,
+  "assets": [
+    {
+      "id": 806405244,
+      "name": "ArabicGames-Arabic-Guide.zip",
+      "size": 1150545,
+      "digest": "sha256:b6ec5cd52291f0dcd3c9de890f5cdab27105cdf2a34742268ab06bf441af9ae3"
+    },
+    {
+      "id": 806405243,
+      "name": "ArabicGames-Enable-AutoUpdate.zip",
+      "size": 2129,
+      "digest": "sha256:e810bc37f28f5fa7768e8b21c61664dee2c6550232594d33d397112a659769ee"
+    },
+    {
+      "id": 806405251,
+      "name": "ArabicGames-Source-0.5.14.zip",
+      "size": 42671954,
+      "digest": "sha256:ddc25912e8f949581e25df60d7cadd13cfb77486607199a09db766a88d3a839a"
+    },
+    {
+      "id": 806405248,
+      "name": "ArabicGames-Windows-0.5.14-Full-Install.zip",
+      "size": 194539111,
+      "digest": "sha256:5bfacc2aa8463da6dbdce6c3646d58d06aa116216444e6bc884600c4dcd3409f"
+    },
+    {
+      "id": 806405250,
+      "name": "ArabicGames-Windows-0.5.14-Update.zip",
+      "size": 33344014,
+      "digest": "sha256:8a8ee17bb746e19c0f7c54ee1a612e9e1be8a30ad6fbe5f404eeaabad49c52b9"
+    },
+    {
+      "id": 806405265,
+      "name": "SHA256SUMS.txt",
+      "size": 510,
+      "digest": "sha256:4722b8e67f6813b524d6fd18ee160911af9ebbd021b18e10be1a90aba2977c49"
+    }
+  ],
+  "download_verified": {
+    "asset": "ArabicGames-Windows-0.5.14-Update.zip",
+    "bytes": 33344014,
+    "sha256": "8a8ee17bb746e19c0f7c54ee1a612e9e1be8a30ad6fbe5f404eeaabad49c52b9",
+    "zip_crc": "passed",
+    "installer_version": "0.5.14",
+    "compiled_release_version": "0.5.14",
+    "payload_hashes": 20
+  },
+  "live_user_device_verification": "pending installation and comparison log from user; no claimed measured speedup on physical TV",
+  "install": "Extract Update fully, close app, run Reading-Fix.cmd, verify 0.5.14. Keep existing coordinates/engine. Add and enable bike card only when needed."
+}

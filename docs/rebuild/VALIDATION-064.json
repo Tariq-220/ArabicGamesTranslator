@@ -1,6 +1,6 @@
 {
-  "status": "prepared_source_only_no_release",
-  "version_unchanged": "0.5.13",
+  "status": "ready_private_draft",
+  "version_unchanged": "0.5.13 during source preparation; authorized package now 0.5.14",
   "windows_validated_source": "f54fb54ac72982efb0b864856ea37b19482a4694",
   "windows_validation_run": 46201475669,
   "windows_tests": {
@@ -22,9 +22,9 @@
   "models_changed": false,
   "credentials_changed": false,
   "user_coordinates_changed": false,
-  "installer_prepared": false,
+  "installer_prepared": true,
   "android_built": false,
-  "release_published_or_changed": false,
+  "release_published_or_changed": "new private preview-0.5.14 draft prepared with user authorization; previous releases unchanged",
   "car_phone_observation": "Previously disabled in the supplied 0.5.13 log; latest photograph shows the car card enabled and reading a map tooltip. User coordinates preserved.",
   "observed_dialogue_ms": {
     "first_matching_ocr_frame_to_send_median": 360,
@@ -74,5 +74,7 @@
     "objective_WPF_font_remains_36_for_short_and_long_text",
     "bike_added_twice_creates_one_disabled_card_preserving_existing_cards",
     "selected_output_width_grows_via_button"
-  ]
+  ],
+  "version_prepared": "0.5.14",
+  "delivery_record": "docs/rebuild/DELIVERY-064.json"
 }
