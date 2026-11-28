@@ -20,7 +20,18 @@ public sealed class PhonePanelTracker
     private readonly Dictionary<string,long> seen=new(StringComparer.Ordinal);
     private readonly Dictionary<string,(int Color,int Count)> colorVotes=new(StringComparer.Ordinal);
     private static string Key(PanelCell c)=>TextMatch.Normalize(c.Source)+(c.Source.Contains('?')?"?":"");
-    public static bool Body(PanelCell c){if(c.Heading)return false;var text=c.Source.Trim();if(System.Text.RegularExpressions.Regex.IsMatch(text,@"^(?:New messages?|Locating\.*)$",System.Text.RegularExpressions.RegexOptions.IgnoreCase))return false;var words=text.Split(' ',StringSplitOptions.RemoveEmptyEntries);return text.StartsWith("Map Pin ",StringComparison.OrdinalIgnoreCase)||text.IndexOfAny(['!','?','…'])>=0||words.Skip(1).Any(w=>w.Length>0&&char.IsLower(w[0]))||new[]{"Hey","Hi","Hello","Okay","OK","Thanks","Yes","No"}.Contains(text,StringComparer.OrdinalIgnoreCase);}
+    public static bool Body(PanelCell c)
+    {
+        if(c.Heading)return false;var text=c.Source.Trim();
+        if(System.Text.RegularExpressions.Regex.IsMatch(text,@"^(?:New messages?|Locating\.*)$",System.Text.RegularExpressions.RegexOptions.IgnoreCase))return false;
+        var words=text.Split(' ',StringSplitOptions.RemoveEmptyEntries);
+        // Short replies and capitals need a measured message surface below the contact header.
+        // Text casing alone must not discard CALL ME or a one-word response from a real bubble.
+        var shortBubble=c.Bubble&&c.Box.Top>=.16&&BubbleColor(c.Background)!=0
+            &&(text.Count(char.IsLetter)>=2&&text.All(ch=>!char.IsLetter(ch)||char.IsUpper(ch))
+                ||new[]{"Sure","Fine","Sorry","Agreed","Maybe","Wait","Done"}.Contains(text,StringComparer.OrdinalIgnoreCase));
+        return shortBubble||text.StartsWith("Map Pin ",StringComparison.OrdinalIgnoreCase)||text.IndexOfAny(['!','?','…'])>=0||words.Skip(1).Any(w=>w.Length>0&&char.IsLower(w[0]))||new[]{"Hey","Hi","Hello","Okay","OK","Thanks","Yes","No"}.Contains(text,StringComparer.OrdinalIgnoreCase);
+    }
     public void Reset(){current=pending=null;capture=null;seen.Clear();colorVotes.Clear();confirmations=0;newPageAt=lastContentAt=0;}
     private static int BubbleColor(string value){if(value.Length!=7||value[0]!='#'||!int.TryParse(value.AsSpan(1),System.Globalization.NumberStyles.HexNumber,System.Globalization.CultureInfo.InvariantCulture,out var rgb))return 0;var r=(rgb>>16)&255;var g=(rgb>>8)&255;var b=rgb&255;return b>150&&g>75&&b-r>45?1:Math.Min(r,Math.Min(g,b))>125?2:0;}
     private static bool Negation(string s)=>System.Text.RegularExpressions.Regex.IsMatch(s,@"\b(?:not|no|never|cannot)\b|n['’]t\b",System.Text.RegularExpressions.RegexOptions.IgnoreCase);

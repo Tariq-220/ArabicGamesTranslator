@@ -2,6 +2,37 @@ using GameTranslator.Core;
 namespace GameTranslator.Core.Tests;
 public class LatencyRecoveryTests_064
 {
+    [Theory][InlineData(false)][InlineData(true)]
+    public void BrightMapAroundADarkMissionTooltipCannotBecomeAPhoneEvenAfterARecognizedPage(bool knownPage)
+    {
+        var frame=Light();var reading=new Reading([new("DELIVER PRODUCTS",new(.1,.04,.8,.08)),new("L Lucia only",new(.1,.22,.8,.26)),new("Available during the day. Deliver the products.",new(.1,.3,.9,.4))]);
+        foreach(var line in reading.Lines)Paint(frame,line.Box!.Value,24);
+        Assert.True(SpatialText.PhoneSurfacePresent(frame,new(0,1,0,1)));Assert.True(SpatialText.IsConversation(reading));
+        Assert.False(PhoneReadingEvidence.Accepts(frame,reading,new(.201,.837,.525,.772),true,knownPage));
+    }
+    [Fact]public async Task ACarPhoneCannotRequestOrOwnMapTooltipText()
+    {
+        long at=0;var reader=new SpatialReader("");reader.Source=new([new("DELIVER PRODUCTS",new(.1,.04,.8,.08)),new("L Lucia only",new(.1,.22,.8,.26)),new("Available during the day. Deliver the products.",new(.1,.3,.9,.4))]);
+        var frame=Light();foreach(var line in reader.Source.Lines)Paint(frame,line.Box!.Value,24);
+        var area=ReadingArea.Phone() with{Name="جوال السيارة",AutoDetect=false,Source=new(0,1,0,1),IntervalMs=16};var engine=new SpeakerEngine();
+        using var session=new ReadingAreaSession([area],()=>reader,engine,()=>at);var captions=new List<AreaCaption>();session.Caption+=captions.Add;
+        await session.ProcessAsync(frame);at=150;await session.ProcessAsync(frame);
+        Assert.Empty(engine.Requested);Assert.DoesNotContain(captions,c=>!c.Clear);Assert.Equal(reader.Source.Lines.Count,session.WithoutMessageText(reader.Source,new(0,0,1,1)).Lines.Count);
+    }
+    [Theory][InlineData("CALL ME")][InlineData("Sure")][InlineData("Fine")]
+    public void AShortReplyOnAnActualBubbleRemainsPhoneContent(string reply)
+    {
+        var frame=Light();var reading=new Reading([new("Unlisted Friend",new(.3,.04,.7,.08)),new(reply,new(.1,.25,.6,.3))]);
+        Assert.True(PhoneReadingEvidence.Accepts(frame,reading,new(0,1,0,1),false,false));
+        var panel=SpatialText.Build(frame,reading,ReadingAreaKind.Phone,false);var tracker=new PhonePanelTracker();
+        Assert.NotNull(tracker.Observe(panel,0));Assert.Contains(panel.Cells,c=>c.Source==reply&&PhonePanelTracker.Body(c));
+        Paint(frame,reading.Lines[1].Box!.Value,24);Assert.False(PhoneReadingEvidence.Accepts(frame,reading,new(0,1,0,1),false,true));
+    }
+    [Fact]public void ARealPhoneMayDiscussAMapMissionWithoutBeingDiscarded()
+    {
+        var reading=new Reading([new("Unlisted Friend",new(.3,.04,.7,.08)),new("The map shows a mission. Call me when you get there.",new(.1,.22,.9,.3))]);
+        Assert.True(PhoneReadingEvidence.Accepts(Light(),reading,new(0,1,0,1),true,false));
+    }
     [Fact]public async Task APlainMapKeepsTranslatedProseWhenTheSeparateTitleIsRejected()
     {
         long at=0;var engine=new MapEngine();var area=ReadingArea.MapCard() with{Source=new(0,1,0,1),Structured=false,IntervalMs=16};
@@ -133,6 +164,7 @@ public class LatencyRecoveryTests_064
     }
     private static PanelLayout Page(string name,string text)=>new(400,800,"phone",null,[new(name,"",new(.3,.04,.7,.08),"#FFFFFF","#20232A",.03,false,true),new(text,"",new(.1,.2,.9,.35),"#FFFFFF","#20232A",.03,true)]);
     private static Frame Light(){var f=Frame.Blank(400,800);Array.Fill(f.Pixels,(byte)235);return f;}
+    private static void Paint(Frame frame,TextBox box,byte colour){for(int y=(int)(box.Top*frame.Height);y<(int)Math.Ceiling(box.Bottom*frame.Height);y++)for(int x=(int)(box.Left*frame.Width);x<(int)Math.Ceiling(box.Right*frame.Width);x++){int offset=y*frame.Stride+x*4;frame.Pixels[offset]=frame.Pixels[offset+1]=frame.Pixels[offset+2]=colour;}}
     private sealed class SpatialReader(string source):ITextReader
     {
         public Reading Source=new(source.Split('\n').Select((s,i)=>new TextLine(s,new(.1,.03+i*.13,.9,.08+i*.13))));public string Read(Frame f)=>Source.Text;public Reading ReadSpatial(Frame f)=>Source;

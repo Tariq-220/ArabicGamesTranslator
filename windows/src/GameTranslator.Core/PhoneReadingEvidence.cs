@@ -40,16 +40,16 @@ public static class PhoneReadingEvidence
     {
         if(VerifiedConversation(crop,reading))return true;
         if(Incompatible(reading))return false;
-        var surface=SpatialText.PhoneSurfacePresent(crop,new(0,1,0,1))||reading.Lines.Any(l=>l.Box is {} b&&SpatialText.HasMessageSurface(crop,b));
-        if(!surface)return false;
-        if(SpatialText.IsConversation(reading))return true;
-        if(knownPage&&SpatialText.PhoneSurfacePresent(crop,new(0,1,0,1)))return true;
         var cells=reading.Lines.Where(l=>l.Box is not null).ToArray();
-        var bodies=cells.Where(c=>PhonePanelTracker.Body(new(c.Text,"",c.Box!.Value,"#FFFFFF","#20232A",.03))).ToArray();
-        if(bodies.Length==0)return false;
+        var measured=cells.Select(c=>(Line:c,Surface:SpatialText.HasMessageSurface(crop,c.Box!.Value))).ToArray();
+        var bodies=measured.Where(c=>PhonePanelTracker.Body(new(c.Line.Text,"",c.Line.Box!.Value,"#FFFFFF","#20232A",.03,c.Surface))).ToArray();
+        // A bright map around a dark mission tooltip passes the broad screen-colour test.
+        // Neither a generic header nor an old phone page may bypass the message pixels.
+        if(bodies.Length==0||bodies.Any(c=>!c.Surface))return false;
+        if(SpatialText.IsConversation(reading)||knownPage)return true;
         var precise=(source.Right-source.Left)*(source.Bottom-source.Top)<=.45||crop.Height>=crop.Width*1.2;
-        if(cells.Length==1)return (located||precise)&&SpatialText.HasMessageSurface(crop,cells[0].Box!.Value);
-        return (located||precise&&crop.Height>=crop.Width*.9)&&bodies.All(c=>SpatialText.HasMessageSurface(crop,c.Box!.Value));
+        if(cells.Length==1)return located||precise;
+        return located||precise&&crop.Height>=crop.Width*.9;
     }
     public static bool VerifiedConversation(Frame crop,Reading reading)
     {
