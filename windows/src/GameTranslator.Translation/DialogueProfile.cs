@@ -41,7 +41,7 @@ public static class DialogueProfile {
   // A recurring HUD artifact in recorded OCR has no English word, several accented
   // glyphs and punctuation embedded between letters. Keep accented dialogue and names.
   if(!Regex.IsMatch(text,@"[A-Za-z]{2}")&&text.Count(c=>char.IsLetter(c)&&c>127)>=2&&Regex.IsMatch(text,@"\p{L}[._-]\p{L}"))return "";
-  text=ArabicGameNames.NormalizeSpeakerLabels(text);
+  text=AuxiliaryReadingEvidence.CleanOcrTail(ArabicGameNames.NormalizeSpeakerLabels(text));
   text=Regex.Replace(text,@"\byo{2,}\b","Hey",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
   // Complete two-word utterance observed alternating during a fade. Do not
   // rewrite the same words inside longer sentences or discard a question.

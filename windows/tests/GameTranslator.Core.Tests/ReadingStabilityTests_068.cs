@@ -43,14 +43,22 @@ public class ReadingStabilityTests_068
     public void RecordedSourceGroundedTermsDoNotRejectAnOtherwiseArabicNotice(string source,string output)=>Assert.True(ArabicOutputQuality.Accepts(source,output));
     [Fact]public void TranslatingASourceGreetingDoesNotPermitUntranslatedProse()
         =>Assert.False(ArabicOutputQuality.Accepts("yoooo you see me back there??","yoooo هل you see me back there??"));
+    [Fact]public void ARecordedNoticeTailIsRemovedWithoutDroppingItsArabicBodyOrRealControls()
+    {
+        var text="Back at the crib. Heading to bed. Love ya big guy. •V •e e'";
+        Assert.Equal("Back at the crib. Heading to bed. Love ya big guy.",AuxiliaryReadingEvidence.Select(Reading.FromText(text),ReadingAreaKind.Notification).Text);
+        Assert.Equal("Press A then B.",AuxiliaryReadingEvidence.CleanOcrTail("Press A then B."));
+        Assert.Equal("Bring 2 cars. 3",AuxiliaryReadingEvidence.CleanOcrTail("Bring 2 cars. 3"));
+        Assert.Empty(AuxiliaryReadingEvidence.Select(Reading.FromText("BUY O BICK O"),ReadingAreaKind.Notification).Lines);
+    }
     [Fact]public void AnAccentedLeadingOcrFragmentCanUseAnIdenticalConfirmedYagoTurn()
     {
         var c=new SpeakerReadingContinuity();c.Filter("Yago: How are you doing, brother?",0);Assert.Equal("Yago: How are you doing, brother?",c.Filter("TVÅgo: How are you doing, brother?",300));
     }
     [Fact]public async Task ANoisyAliasCannotQueueASecondSlowRequestForTheSameUtterance()
     {
-        long at=0;var engine=new SlowEngine();var sender=new FakeSender();var p=new SubtitlePipeline(new FakeReader("Raul: We've put in the work, now it's time to get paid.","Ikaul: We've put in the work. now it's time to get paid."),engine,sender,clock:()=>at){GuardDamagedRereads=true,KeepRapidReplies=true};
-        await p.ProcessAsync(Frame.Blank(32,32),new());await engine.Started.Task.WaitAsync(TimeSpan.FromSeconds(3));at=1000;await p.ProcessAsync(Frame.Blank(32,32),new());at=2344;engine.Done.SetResult("راؤول: بذلنا الجهد، وحان وقت الحصول على أجورنا.");await p.WaitForTranslationsAsync();
+        long at=0;var engine=new SlowEngine();var sender=new FakeSender();var p=new SubtitlePipeline(new FakeReader("Raul: We've put in the work, now it's time to get paid.","Ikaul: We've put in the work. now it's time to get paid.","Ikaul: We've put in the work. now it's time to get paid."),engine,sender,clock:()=>at){GuardDamagedRereads=true,KeepRapidReplies=true};
+        await p.ProcessAsync(Frame.Blank(32,32),new());await engine.Started.Task.WaitAsync(TimeSpan.FromSeconds(3));at=1000;await p.ProcessAsync(Frame.Blank(32,32),new());at=2000;await p.ProcessAsync(Frame.Blank(32,32),new());at=2344;engine.Done.SetResult("راؤول: بذلنا الجهد، وحان وقت الحصول على أجورنا.");await p.WaitForTranslationsAsync();
         Assert.Equal(1,engine.Calls);Assert.Single(sender.Sent);Assert.Equal(0,p.LastMetrics!.PipelineWaitMs);
     }
     [Fact]public void AreaTranslationMemorySurvivesReopeningAndStaysSeparateFromDialogue()

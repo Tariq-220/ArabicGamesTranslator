@@ -16,7 +16,7 @@ public sealed class SpeakerReadingContinuity
             speaker=name;body=normalized;confirmedAt=now;return source;
         }
         if(speaker.Length==0||now-confirmedAt>1500||normalized.Length<8||normalized!=body)return source;
-        if(name.Length==0||NearRecentLabel(name,speaker)||RecordedLostLocalsLabel(name,speaker))return speaker+": "+text;
+        if(name.Length==0||NearRecentLabel(name,speaker)||RecordedLostLocalsLabel(name,speaker)){confirmedAt=now;return speaker+": "+text;}
         return source;
     }
     public void Reset(){speaker="";body="";confirmedAt=long.MinValue/2;}

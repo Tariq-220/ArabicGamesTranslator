@@ -15,7 +15,7 @@ public sealed class RereadGuard {
     var a=TextMatch.Normalize(oldBody);var b=TextMatch.Normalize(newBody);
     bool Negative(string value)=>System.Text.RegularExpressions.Regex.IsMatch(value,@"\b(?:no|not|never|cannot)\b|n['’]t\b",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     if(b.Split(' ',StringSplitOptions.RemoveEmptyEntries).Length>=4&&b.Length>=a.Length*.8&&(a==b||a.EndsWith(" "+b,StringComparison.Ordinal))
-        &&oldBody.Contains('?')==newBody.Contains('?')&&Negative(oldBody)==Negative(newBody)&&string.Concat(oldBody.Where(char.IsDigit))==string.Concat(newBody.Where(char.IsDigit)))return last;
+        &&oldBody.Contains('?')==newBody.Contains('?')&&Negative(oldBody)==Negative(newBody)&&string.Concat(oldBody.Where(char.IsDigit))==string.Concat(newBody.Where(char.IsDigit))){seen=now;return last;}
    }
    var before=Words(last);var after=Words(text);
    // Losing an unfinished tail shortly after a full reading is a common fade-out artifact.
