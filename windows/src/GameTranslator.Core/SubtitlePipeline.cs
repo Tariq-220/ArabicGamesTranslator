@@ -170,6 +170,8 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     /// </summary>
     public Func<string,string>? SourceFilter { get; set; }
     public Func<Reading,TextBox,Reading>? ReadingFilter { get; set; }
+    /// <summary>Physical phone/message ownership; cancel its pending dialogue copy as soon as identified.</summary>
+    public Func<Reading,TextBox,Reading>? OwnedTextFilter {get;set;}
     public bool GuardDamagedRereads {get;set;}
     private Reading observed=Reading.Empty;
     private TextBox observedArea;
@@ -231,6 +233,19 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         // Alandaki menü ve köşe göstergeleri de altyazı değildir; yalnız altyazı bloğu çevrilir ve kutusu ona göre olur.
         var area = new TextBox(region.Left, region.Top, region.Right, region.Bottom);
         var filtered=ReadingFilter?.Invoke(raw,area)??raw;
+        if(OwnedTextFilter is {} ownerFilter){
+            var before=filtered;filtered=ownerFilter(filtered,area);
+            var excluded=before.Lines.Where(l=>!filtered.Lines.Contains(l)).Select(l=>TextMatch.Normalize(l.Text)).Where(s=>s.Length>=6).ToHashSet(StringComparer.Ordinal);
+            if(excluded.Count>0)lock(gate){
+                bool Owned(string source)=>excluded.Contains(TextMatch.Normalize(source));
+                foreach(var request in Requests.Where(r=>Owned(r.Source)).ToArray()){
+                    request.Superseded=true;LineDiscarded?.Invoke(request.Source,"owned_by_message_area");
+                    if(request==inFlight)inFlightCancel?.Cancel();
+                }
+                waiting.RemoveAll(r=>r.Superseded);pairs.RemoveAll(p=>Owned(p.Source));
+                if(LastPair is {} shown&&Owned(shown.Source)&&DisplayText.Length>0)ClearCaption();
+            }
+        }
         if(DialogueBlockOnly)filtered=SpeakerMerge.AttachStandaloneLabels(filtered);
         var reading = DialogueBlockOnly?filtered.WithoutButtonPrompts().WithoutOcrNoise().SubtitleBlock(area):filtered.WithoutOcrNoise();
 

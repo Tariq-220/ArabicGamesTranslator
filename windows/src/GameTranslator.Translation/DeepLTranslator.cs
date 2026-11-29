@@ -151,8 +151,9 @@ public sealed class DeepLTranslator : ITextTranslator, IOnlineTranslator
     }
 
     public bool SupportsConcurrentAreas => _fallback is null;
+    public bool BatchesTransport => true;
 
-    public ITextTranslator ForIndependentArea() => new DeepLTranslator(_key,_fallback,_http,cache:new TranslationCache(targetLanguage:validateArabic?"ar":null),
+    public ITextTranslator ForIndependentArea() => new DeepLTranslator(_key,_fallback,_http,cache:_cache.ForIndependentArea(),
         modelType:_modelType,game:_game,rememberDialogue:false,validateArabic:validateArabic,clock:now);
 
     private void RememberIfValid(string source,string result)

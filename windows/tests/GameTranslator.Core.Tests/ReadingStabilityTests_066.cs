@@ -57,7 +57,7 @@ public class ReadingStabilityTests_066
         var read=new Reading([new("Sintrontera",new(.3,.03,.8,.08)),new("Floor plans for the bank don't show roof access fyi.",new(.1,.2,.9,.3)),new("Cell towers rigged.",new(.1,.4,.8,.48)),new("Good, now get out of there.",edge)]);
         Assert.True(PhoneReadingEvidence.Accepts(frame,read,new(.18,.96,.18,.45),true,false));
         foreach(var line in read.Lines.Skip(1)){var b=line.Box!.Value;for(int y=(int)(b.Top*frame.Height)-20;y<Math.Min(frame.Height,(int)(b.Bottom*frame.Height)+20);y++)for(int x=0;x<frame.Width;x++)for(int c=0;c<3;c++)frame.Pixels[y*frame.Stride+x*4+c]=30;}
-        Assert.False(PhoneReadingEvidence.Accepts(frame,read,new(.18,.96,.18,.45),true,false));
+        Assert.False(PhoneReadingEvidence.Accepts(frame,new Reading(read.Lines.Skip(1)),new(.18,.96,.18,.45),true,false));
     }
     [Fact]public void UnverifiedEnglishLabelIsNotPrintedAsACharacterAndTheArabicBodySurvives()
     {

@@ -129,7 +129,9 @@ public sealed class ReadingAreaSession : IDisposable
             reading=AuxiliaryReadingEvidence.Select(reading,s.Area.Kind);
             if(reading.Lines.Count>0)lock(gate)s.SourceReading=reading;
             var messageArea=s.Area.Kind is ReadingAreaKind.Phone or ReadingAreaKind.Notification;
-            var verifiedPhone=s.Area.Kind==ReadingAreaKind.Phone&&PhoneReadingEvidence.VerifiedConversation(crop,reading);
+            var panel=s.Area.Structured||messageArea?SpatialText.Build(crop,reading,s.Area.Kind,includeImage:false):null;
+            var knownPhonePage=s.Area.Kind==ReadingAreaKind.Phone&&panel is not null&&s.Phone.MatchesCurrentPage(panel);
+            var verifiedPhone=s.Area.Kind==ReadingAreaKind.Phone&&PhoneReadingEvidence.VerifiedConversation(crop,reading,source,knownPhonePage);
             // A bounded detected notification may contain a quoted/sender label.
             // Physical overlap with an observed dialogue still belongs to dialogue.
             var verifiedNotice=locatedNotification&&reading.Lines.Any(l=>l.Box is {} b&&SpatialText.HasMessageSurface(crop,b))
@@ -137,8 +139,8 @@ public sealed class ReadingAreaSession : IDisposable
             var verifiedAuthors=verifiedPhone||verifiedNotice;
             var originalMessage=reading;var wrongSource=messageArea&&PhoneReadingEvidence.Incompatible(reading,verifiedAuthors);
             if(s.Area.Kind==ReadingAreaKind.Phone)reading=PhoneReadingEvidence.WithoutGameplay(reading,verifiedPhone?crop:null);
-            var panel=s.Area.Structured||messageArea?SpatialText.Build(crop,reading,s.Area.Kind,includeImage:false):null;
-            var phoneAccepted=s.Area.Kind!=ReadingAreaKind.Phone||PhoneReadingEvidence.Accepts(crop,reading,source,locatedPhone,panel is not null&&s.Phone.MatchesCurrentPage(panel));
+            if(!reading.Lines.SequenceEqual(originalMessage.Lines))panel=SpatialText.Build(crop,reading,s.Area.Kind,includeImage:false);
+            var phoneAccepted=s.Area.Kind!=ReadingAreaKind.Phone||PhoneReadingEvidence.Accepts(crop,reading,source,locatedPhone,knownPhonePage);
             if(messageArea&&(PhoneReadingEvidence.Incompatible(reading,verifiedAuthors)||wrongSource&&!phoneAccepted||s.Area.Kind==ReadingAreaKind.Notification&&wrongSource)){
                 var rejected=Key(originalMessage.Text);var log=s.LastRejected!=rejected;ClearConflicting(s);s.LastRejected=rejected;
                 Status?.Invoke(s.Area.Id,"هذا حوار أو نص خريطة، وليس رسالة جوال؛ بقي متاحًا لقناته الأصلية.");
@@ -350,7 +352,8 @@ public sealed class ReadingAreaSession : IDisposable
             // First show reusable cells. Each small batch is published immediately; a slow last message
             // or a rejected English cell must not hide the rest of the phone conversation.
             PublishCached(s,generation,false,source);
-            int batchSize=s.Area.Kind is ReadingAreaKind.Phone or ReadingAreaKind.Notification?1:Math.Clamp(translator.PreferredBatchSize,1,4);
+            int batchSize=s.Area.Kind==ReadingAreaKind.Phone&&translator.BatchesTransport?Math.Clamp(translator.PreferredBatchSize,1,4)
+                :s.Area.Kind is ReadingAreaKind.Phone or ReadingAreaKind.Notification?1:Math.Clamp(translator.PreferredBatchSize,1,4);
             foreach(var pendingBatch in missing.Chunk(batchSize))
             {
                 lifetime.Token.ThrowIfCancellationRequested();

@@ -16,13 +16,21 @@ public sealed class SpeakerReadingContinuity
             speaker=name;body=normalized;confirmedAt=now;return source;
         }
         if(speaker.Length==0||now-confirmedAt>1500||normalized.Length<8||normalized!=body)return source;
-        if(name.Length==0||OneEdit(name,speaker)||RecordedLostLocalsLabel(name,speaker))return speaker+": "+text;
+        if(name.Length==0||NearRecentLabel(name,speaker)||RecordedLostLocalsLabel(name,speaker))return speaker+": "+text;
         return source;
     }
     public void Reset(){speaker="";body="";confirmedAt=long.MinValue/2;}
     // Recorded "Locals" -> "Is" truncation. This is deliberately contextual:
     // never interpret an isolated "Is" label as Locals without the identical body.
     private static bool RecordedLostLocalsLabel(string damaged,string confirmed)=>ArabicGameNames.CanonicalSpeaker(confirmed.TrimEnd(':','：')).Equals("Locals",StringComparison.OrdinalIgnoreCase)&&damaged.TrimEnd(':','：').Trim() is "Is" or "ls";
+    private static bool NearRecentLabel(string damaged,string confirmed)
+    {
+        if(OneEdit(damaged,confirmed))return true;
+        var a=string.Concat(damaged.Normalize(System.Text.NormalizationForm.FormD).Where(char.IsLetterOrDigit)).ToLowerInvariant();var b=string.Concat(confirmed.Normalize(System.Text.NormalizationForm.FormD).Where(char.IsLetterOrDigit)).ToLowerInvariant();
+        // Two-edit recovery is limited to an extra leading OCR fragment plus
+        // one damaged glyph (Ikaul/Raul, TVago/Yago), never another normal name.
+        return b.Length>=4&&a.Length==b.Length+1&&"itlo".Contains(a[0])&&OneEdit(a[1..],b);
+    }
     internal static bool OneEdit(string first,string second)
     {
         var a=string.Concat(first.Where(char.IsLetterOrDigit)).ToLowerInvariant();var b=string.Concat(second.Where(char.IsLetterOrDigit)).ToLowerInvariant();
@@ -36,6 +44,6 @@ public sealed class SpeakerReadingContinuity
         var(a,x)=CaptionAppearance.SplitSpeaker(newer);var(b,y)=CaptionAppearance.SplitSpeaker(previous);
         if(a.Length==0||b.Length==0||TextMatch.Normalize(x)!=TextMatch.Normalize(y)||x.Contains('?')!=y.Contains('?'))return false;
         var known=ArabicGameNames.Speaker(a.TrimEnd(':','：'));var before=ArabicGameNames.Speaker(b.TrimEnd(':','：'));
-        return known is not null&&before is null&&(OneEdit(a,b)||RecordedLostLocalsLabel(b,a));
+        return known is not null&&before is null&&(NearRecentLabel(b,a)||RecordedLostLocalsLabel(b,a));
     }
 }

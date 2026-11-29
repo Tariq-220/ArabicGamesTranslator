@@ -48,6 +48,13 @@ public sealed class TranslationCache
 
     /// <summary>Motor adı (<see cref="Shared"/> ile açılanlarda).</summary>
     public string? Engine { get; }
+    /// <summary>Keep UI memory across sessions without mixing menu/phone context with dialogue.</summary>
+    public TranslationCache ForIndependentArea()
+    {
+        if(_file is null)return new(limit:_limit,engine:Engine,targetLanguage:targetLanguage);
+        var path=Path.Combine(Path.GetDirectoryName(_file)!,Path.GetFileNameWithoutExtension(_file)+".areas.jsonl");
+        return Opened.GetOrAdd(path,file=>new TranslationCache(file,_limit,Engine,targetLanguage));
+    }
 
     /// <summary>Motor ve dil çiftine göre dosya: <c>v1-opus_mt-en-tr.jsonl</c>.</summary>
     public static string FileFor(string directory, string engine, string source, string target) =>

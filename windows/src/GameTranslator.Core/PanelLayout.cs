@@ -30,7 +30,8 @@ public static class SpatialText
         var lines=reading.Lines.Where(l=>!string.IsNullOrWhiteSpace(l.Text)&&l.Box is not null&&(!phoneLike||l.Text.Count(char.IsLetter)>=2))
             .OrderBy(l=>l.Box!.Value.Top).ThenBy(l=>l.Box!.Value.Left).Take(64).ToList();
         var groups=new List<List<TextLine>>();
-        bool Header(TextLine line)=>phoneLike&&line.Box!.Value.Top<.16&&!PhonePanelTracker.Body(new(line.Text,"",line.Box.Value,"#FFFFFF","#20232A",.03));
+        var contact=kind==ReadingAreaKind.Phone?lines.Take(2).FirstOrDefault(l=>l.Box!.Value.Top<.35&&!l.Text.Contains(':')&&ArabicGameNames.Speaker(l.Text.Trim()) is not null):null;
+        bool Header(TextLine line)=>phoneLike&&(line==contact||line.Box!.Value.Top<.16)&&!PhonePanelTracker.Body(new(line.Text,"",line.Box!.Value,"#FFFFFF","#20232A",.03));
         foreach(var line in lines)
         {
             var b=line.Box!.Value;var h=b.Bottom-b.Top;
@@ -57,7 +58,7 @@ public static class SpatialText
             var pad=Math.Min(.012,medianH*.22);var box=new TextBox(Math.Max(0,b.Left-pad),Math.Max(0,b.Top-pad),Math.Min(1,b.Right+pad),Math.Min(1,b.Bottom+pad));
             if(phoneLike)box=BubbleBounds(frame,box,color);
             var background=Hex(color);var foreground=Ink(frame,b,color);
-            var title=phoneLike&&b.Top<.16&&g.Count==1&&!PhonePanelTracker.Body(new(text,"",box,background,foreground,medianH));
+            var title=phoneLike&&g.Count==1&&Header(g[0]);
             if(plainMenu){double width=Math.Min(.35,Math.Max(.14,box.Right-box.Left));double left=box.Right<.65?Math.Min(1-width,box.Right+.015):Math.Max(0,box.Left-width-.015);box=box with{Left=left,Right=left+width};foreground="#FFFFFF";}
             cells.Add(new(text,"",box,background,foreground,medianH,phoneLike&&!title,title));
             if(clean is not null)Fill(clean,box,color); // Preserve avatars, dividers, badges and the phone's original panel; remove English ink.

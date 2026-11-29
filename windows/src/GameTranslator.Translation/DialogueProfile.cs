@@ -42,6 +42,13 @@ public static class DialogueProfile {
   // glyphs and punctuation embedded between letters. Keep accented dialogue and names.
   if(!Regex.IsMatch(text,@"[A-Za-z]{2}")&&text.Count(c=>char.IsLetter(c)&&c>127)>=2&&Regex.IsMatch(text,@"\p{L}[._-]\p{L}"))return "";
   text=ArabicGameNames.NormalizeSpeakerLabels(text);
+  text=Regex.Replace(text,@"\byo{2,}\b","Hey",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+  // Complete two-word utterance observed alternating during a fade. Do not
+  // rewrite the same words inside longer sentences or discard a question.
+  if(Regex.IsMatch(game.Trim(),@"^(?:GTA\s*(?:6|VI)|Grand Theft Auto VI)$",RegexOptions.IgnoreCase)){
+   var(label,body)=CaptionAppearance.SplitSpeaker(text);
+   if(Regex.IsMatch(body.Trim(),@"^(?:OkaL|Okaym|Okay)[\s,.;:]+(?:Shit|Shi€)[\s!.;:]*$",RegexOptions.IgnoreCase))text=(label.Length>0?label+" ":"")+"Okay. Shit.";
+  }
   text=Regex.Replace(text,@"(?m)(?<=[.!?])\s+[B-HJ-Zb-z](?:\s*[•|_\-]+)?\s*$", "");
   if(!Rdr2(game))return text;
   var fixes=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){["Itrank you..."]="Thank you...",["VII hold them off."]="I'll hold them off.",["rm coming with you."]="I'm coming with you.",["1 did."]="I did.",["1 do."]="I do."};
@@ -94,6 +101,7 @@ public sealed class ProfileTranslator(ITextTranslator inner,string game,Action<s
   return texts.Select((source,i)=>{var original=DialogueProfile.Arabic(source,results[i],game);var result=CommunityCorrections.Improve(game,source,original);if(validateArabic&&ArabicRegister.NeedsRephrase(source,result)&&!ArabicRegister.NeedsRephrase(source,original))result=original;if(validateArabic)result=ArabicRepetition.Normalize(source,ArabicRegister.Normalize(ArabicGameNames.Localize(source,result)));if(validateArabic&&!ArabicOutputQuality.Accepts(source,result)){NoteRejected(source,result);return "";}return result;}).ToArray();
  }
  public int PreferredBatchSize=>inner.PreferredBatchSize;
+ public bool BatchesTransport=>inner.BatchesTransport;
  public bool Prefetches=>inner.Prefetches;
  public void Prefetch(string text)=>inner.Prefetch(text);
  public IReadOnlyList<GameTranslator.Core.Dubbing.SpokenLine> SpokenLines(string text)=>inner.SpokenLines(text);

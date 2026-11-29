@@ -9,6 +9,8 @@ public interface ITextTranslator
 {
     Task<string> TranslateAsync(string text, CancellationToken cancellationToken = default);
     int PreferredBatchSize=>24;
+    /// <summary>Several independent texts share one network request; not the default sequential implementation.</summary>
+    bool BatchesTransport=>false;
     /// <summary>Independent spatial pieces; providers can batch transport without merging text.</summary>
     async Task<IReadOnlyList<string>> TranslateManyAsync(IReadOnlyList<string> texts,CancellationToken cancellationToken=default){var result=new List<string>();foreach(var text in texts)result.Add(await TranslateAsync(text,cancellationToken).ConfigureAwait(false));return result;}
 

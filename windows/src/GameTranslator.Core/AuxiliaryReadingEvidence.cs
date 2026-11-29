@@ -12,6 +12,7 @@ public static class AuxiliaryReadingEvidence
         if(ButtonPrompts.IsPrompt(text))return true;
         var plain=string.Concat(text.Normalize(NormalizationForm.FormD).Where(c=>CharUnicodeInfo.GetUnicodeCategory(c)!=UnicodeCategory.NonSpacingMark));
         plain=Regex.Replace(plain,@"[^A-Za-z0-9()]+"," ").Trim();
+        if(Regex.IsMatch(plain,@"^PHOTO\s+STUD(?:IO?)?\s*\(?$|^(?:DECAL|STYLE|STYL)\s*\(?\s*\d*\s*\)?$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant))return true;
         return Regex.IsMatch(plain,
             @"^(?:(?:EXIT|BACK|BICK|SELECT|SELEC|SELEI|PHOTO STUDIO|PHOTO STIJDIO|PHOTO MODE|SURFACE|RESTORE|ALL[O0]?|DEFAUL[T]?[O0]?|PAUSE PREVIEW|O|X|A|B|Y|LB|RB|LT|RT|L[123]|R[123])(?:\s+|$))+$|^(?:TO TRUNK|TAKE (?:AMMO )?PACK)\s*\(\d+\)\s*[OX]?$",
             RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);

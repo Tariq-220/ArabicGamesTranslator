@@ -80,7 +80,7 @@ public sealed class PhonePanelTracker
             var cell=prior is null?n:n with{Source=grows?n.Source:prior.Source,Background=acceptColor?n.Background:prior.Background,Foreground=acceptColor?n.Foreground:prior.Foreground,LineHeight=prior.LineHeight,Box=prior.Box};
             cells.Add(cell);seen[Key(cell)]=at;
         }
-        foreach(var p in current.Cells.Where(p=>!cells.Any(n=>Same(p,n))))if(at-seen.GetValueOrDefault(Key(p),at)<=4000&&!cells.Any(n=>Overlap(p.Box,n.Box)))cells.Add(p);
+        foreach(var p in current.Cells.Where(p=>!cells.Any(n=>Same(p,n))))if((at-seen.GetValueOrDefault(Key(p),at)<=4000||next.Kind=="phone"&&p.Heading&&!headerChanged&&shared>=2)&&!cells.Any(n=>Overlap(p.Box,n.Box)))cells.Add(p);
         current=current with{Cells=cells.OrderBy(c=>c.Box.Top).ToArray()};return current;
     }
     private static bool PartialReread(string next,string previous)

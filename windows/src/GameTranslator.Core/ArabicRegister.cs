@@ -6,6 +6,14 @@ namespace GameTranslator.Core;
 /// only unambiguous lexical forms are changed. Ambiguous dialect must be translated from the English again.</summary>
 public static partial class ArabicRegister
 {
+    public static string RepairSourceGreeting(string source,string translated)
+    {
+        // Repair only a source-grounded stretched greeting left by the provider.
+        // An untranslated sentence or unrelated Latin word still fails validation.
+        return Greeting().IsMatch(source)&&translated.Any(c=>c is >= '\u0600' and <= '\u06ff')?Greeting().Replace(translated,"مرحبًا"):translated;
+    }
+    [GeneratedRegex(@"\byo{2,}\b",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant)]
+    private static partial Regex Greeting();
     public static string Normalize(string text)
     {
         text=Profanity().Replace(text,m=>(m.Groups[1].Success?"ال":"")+"عاهرة");

@@ -10,7 +10,7 @@ public static class ArabicGameNames
     private static readonly IReadOnlyDictionary<string,string> Names=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase) {
         ["In Spanish"]="بالإسبانية",["Staff Member"]="الموظف",["Cops"]="رجال الشرطة",["Pilot"]="الطيار",["Vagrants"]="المتشردون",["Vagrant"]="المتشرد",["Worker"]="العامل",["Security Guard"]="حارس الأمن",["Security Guards"]="حراس الأمن",
         ["Local"]="أحد السكان",["Locals"]="السكان",["Driver"]="السائق",["Stranger"]="الغريب",["Cop"]="الشرطي",["Tourist"]="السائح",["Tourists"]="السياح",["Officer"]="الشرطي",["Man"]="الرجل",["Woman"]="المرأة",
-        ["Jason"]="جيسون",["Lucia"]="لوسيا",["Mia"]="ميا",["Terro"]="تيرو",["Noah"]="نوح",["Dodos Rising"]="دودوز رايزينغ",["Donnie"]="دوني",["Leonida"]="ليونيدا",
+        ["Jason"]="جيسون",["Lucia"]="لوسيا",["Mia"]="ميا",["Yago"]="ياغو",["Marta"]="مارتا",["Marta \"Bebé\""]="مارتا «بيبي»",["Tyrone"]="تايرون",["Dook"]="دوك",["Rex Byers"]="ريكس بايرز",["Winners Do"]="وينرز دو",["Terro"]="تيرو",["Noah"]="نوح",["Dodos Rising"]="دودوز رايزينغ",["Donnie"]="دوني",["Leonida"]="ليونيدا",
         ["Vicki"]="فيكي",["Kyle"]="كايل",["Raul"]="راؤول",["Dre'Quan"]="دري كوان",["Karim"]="كريم",["Boobie"]="بوبي",
         ["Wade"]="وايد",["Billy"]="بيلي",["Kenton"]="كينتون",["Andy"]="آندي",["Shirley"]="شيرلي",["Brian"]="براين",
         ["John"]="جون",["Arthur"]="آرثر",["Marston"]="مارستون",["Atreus"]="أتريوس",["Kratos"]="كريتوس",["Mimir"]="ميمير",
@@ -23,17 +23,23 @@ public static class ArabicGameNames
         ["ucia"]="Lucia",["iucia"]="Lucia",["Aucia"]="Lucia",["OLucia"]="Lucia",["VI-ucia"]="Lucia",["-Lucia"]="Lucia",["ILocal"]="Local",["[Local"]="Local",
         ["جايسون"]="Jason",["Sintrontera"]="Sinfrontera",["S intron tera"]="Sinfrontera"
     };
-    public static string CanonicalSpeaker(string name){var value=name.Trim();if(Names.ContainsKey(value))return Names.Keys.First(k=>k.Equals(value,StringComparison.OrdinalIgnoreCase));if(LabelAliases.TryGetValue(value,out var alias))return alias;foreach(var entry in Names)if(entry.Value==value)return entry.Key;var plain=string.Concat(value.Normalize(NormalizationForm.FormD).Where(c=>CharUnicodeInfo.GetUnicodeCategory(c)!=UnicodeCategory.NonSpacingMark)).Normalize(NormalizationForm.FormC);if(Names.ContainsKey(plain))return plain;
+    private static readonly Dictionary<string,string> SpeakerKeys=Names.Select(p=>new KeyValuePair<string,string>(p.Key,p.Key)).Concat(Names.Select(p=>new KeyValuePair<string,string>(p.Value,p.Key))).Concat(LabelAliases).GroupBy(p=>p.Key,StringComparer.OrdinalIgnoreCase).ToDictionary(g=>g.Key,g=>g.First().Value,StringComparer.OrdinalIgnoreCase);
+    private static readonly string[] OrderedNames=Names.Keys.OrderByDescending(k=>k.Length).ToArray();
+    private static readonly HashSet<string> ArabicLabels=Names.Values.ToHashSet(StringComparer.Ordinal);
+    // Do not churn Regex's small global cache for every term on every caption/cache lookup.
+    private static readonly (string Arabic,Regex Pattern,Regex? Declaration)[] Terms=Names.Select(p=>(p.Value,new Regex(@"(?<![A-Za-z])"+Regex.Escape(p.Key)+@"(?![A-Za-z])",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant),p.Key is "Local" or "Locals" or "Driver"?new Regex(@"(?im)^\s*"+Regex.Escape(p.Key)+@"\s*[:：]"):null)).ToArray();
+    private static readonly Regex LabelPattern=new(@"(?m)^(?<label>[^:\r\n]{1,40})(?<colon>[:：])");
+    public static string CanonicalSpeaker(string name){var value=name.Trim();if(SpeakerKeys.TryGetValue(value,out var key))return key;var plain=string.Concat(value.Normalize(NormalizationForm.FormD).Where(c=>CharUnicodeInfo.GetUnicodeCategory(c)!=UnicodeCategory.NonSpacingMark)).Normalize(NormalizationForm.FormC);if(SpeakerKeys.TryGetValue(plain,out key))return key;
         // Strip only short OCR fragments before an exact known speaker label.
         // Unknown names and normal prefixes remain intact.
-        foreach(var known in Names.Keys.OrderByDescending(k=>k.Length)){
+        foreach(var known in OrderedNames){
             if(!plain.EndsWith(" "+known,StringComparison.OrdinalIgnoreCase))continue;
             var prefix=plain[..^(known.Length+1)].Trim();
             if(prefix.Length<=6&&Regex.Matches(prefix,@"[A-Za-z]+").All(m=>Regex.IsMatch(m.Value,@"^(?:[psefvicglou]|ji)$",RegexOptions.IgnoreCase)))return known;
         }
         return value;}
     public static string? Speaker(string name)=>Names.GetValueOrDefault(CanonicalSpeaker(name));
-    public static string NormalizeSpeakerLabels(string source)=>Regex.Replace(source,@"(?m)^(?<label>[^:\r\n]{1,40})(?<colon>[:：])",m=>CanonicalSpeaker(m.Groups["label"].Value)+m.Groups["colon"].Value);
+    public static string NormalizeSpeakerLabels(string source)=>LabelPattern.Replace(source,m=>CanonicalSpeaker(m.Groups["label"].Value)+m.Groups["colon"].Value);
     public static string Dialogue(string source,string output)
     {
         output=Localize(source,output);
@@ -49,12 +55,11 @@ public static class ArabicGameNames
     public static string Localize(string source,string output)
     {
         source=NormalizeSpeakerLabels(source);
-        foreach(var (name,arabic) in Names)
+        output=ArabicRegister.RepairSourceGreeting(source,output);
+        foreach(var term in Terms)
         {
-            if(name is "Local" or "Locals" or "Driver" && !Regex.IsMatch(source,@"(?im)^\s*"+Regex.Escape(name)+@"\s*[:：]"))continue;
-            var pattern=@"(?<![A-Za-z])"+Regex.Escape(name)+@"(?![A-Za-z])";
-            if(Regex.IsMatch(source,pattern,RegexOptions.IgnoreCase|RegexOptions.CultureInvariant))
-                output=Regex.Replace(output,pattern,arabic,RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+            if(term.Declaration is not null&&!term.Declaration.IsMatch(source))continue;
+            if(term.Pattern.IsMatch(source))output=term.Pattern.Replace(output,term.Arabic);
         }
         // A confirmed source label is metadata. A provider must not rename its author.
         // Align multiple turns only when both sides expose the same number of labels.
@@ -66,7 +71,7 @@ public static class ArabicGameNames
         }
         return string.Join('\n',output.Split('\n').Select(row=>{
             var (label,body)=CaptionAppearance.SplitSpeaker(row);if(label.Length==0)return row;
-            var name=label.TrimEnd(':','：').Trim();if(!Names.Values.Contains(name))return row;
+            var name=label.TrimEnd(':','：').Trim();if(!ArabicLabels.Contains(name))return row;
             var (again,rest)=CaptionAppearance.SplitSpeaker(body);
             return again.TrimEnd(':','：').Trim()==name?label+" "+rest:row;
         }));

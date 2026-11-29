@@ -20,8 +20,9 @@ public static class PhoneReadingEvidence
     }
     private static bool AuthorOnPhone(Frame frame,Reading reading,TextLine author)
     {
-        if(author.Box is not {} b||!SpatialText.HasMessageSurface(frame,b))return false;
-        return reading.Lines.Any(other=>other!=author&&other.Box is {} n&&n.Top>=.16&&other.Text.Count(char.IsLetter)>=3&&SpatialText.HasMessageSurface(frame,n)
+        // The caller verified the page; group-chat authors may sit on dark wallpaper.
+        if(author.Box is not {} b)return false;
+        return reading.Lines.Any(other=>other!=author&&other.Box is {} n&&n.Top>=.16&&other.Text.Count(char.IsLetter)>=3
             &&Math.Min(b.Right,n.Right)>Math.Max(b.Left,n.Left)
             &&Math.Max(0,Math.Max(b.Top-n.Bottom,n.Top-b.Bottom))<=Math.Max(.14,Math.Max(b.Bottom-b.Top,n.Bottom-n.Top)*1.8));
     }
@@ -41,7 +42,7 @@ public static class PhoneReadingEvidence
     }
     public static bool Accepts(Frame crop,Reading reading,CropRegion source,bool located,bool knownPage)
     {
-        if(VerifiedConversation(crop,reading))return true;
+        if(VerifiedConversation(crop,reading,source,knownPage))return true;
         if(Incompatible(reading))return false;
         var cells=reading.Lines.Where(l=>l.Box is not null).ToArray();
         var measured=cells.Select(c=>(Line:c,Surface:SpatialText.HasMessageSurface(crop,c.Box!.Value))).ToArray();
@@ -64,12 +65,31 @@ public static class PhoneReadingEvidence
         if(cells.Length==1)return located||precise;
         return located||precise&&crop.Height>=crop.Width*.9;
     }
-    public static bool VerifiedConversation(Frame crop,Reading reading)
+    public static bool VerifiedConversation(Frame crop,Reading reading,CropRegion? source=null,bool knownPage=false)
     {
         if(Incompatible(reading,true))return false;
         var lines=reading.Lines.Where(l=>l.Box is not null&&l.Text.Count(char.IsLetter)>=2).ToArray();
         return lines.Any(h=>h.Box!.Value.Top<.16&&!h.Text.Contains(':')&&ArabicGameNames.Speaker(h.Text.Trim()) is not null&&SpatialText.HasMessageSurface(crop,h.Box.Value)
-            &&lines.Count(l=>l!=h&&l.Box!.Value.Top>h.Box.Value.Bottom+.02&&SpatialText.HasMessageSurface(crop,l.Box.Value))>=2);
+            &&lines.Count(l=>l!=h&&l.Box!.Value.Top>h.Box.Value.Bottom+.02&&SpatialText.HasMessageSurface(crop,l.Box.Value))>=2)
+            ||source is not null&&CoherentChat(crop,reading,source,knownPage);
+    }
+    private static bool CoherentChat(Frame crop,Reading reading,CropRegion source,bool knownPage)
+    {
+        // Dark chats can have zero bright surfaces. Require a narrow user ROI,
+        // a real contact and separate messages instead of admitting all dark text.
+        if(crop.Height<crop.Width*.95||(source.Right-source.Left)*(source.Bottom-source.Top)>.45)return false;
+        var lines=reading.Lines.Where(l=>l.Box is not null&&l.Text.Count(char.IsLetter)>=2).OrderBy(l=>l.Box!.Value.Top).ToArray();
+        if(lines.Take(2).Any(l=>Regex.IsMatch(l.Text.Trim(),@"^(?:SETTINGS|GRAPHICS|CONTROLS|PROGRESS|BRIEF)$",RegexOptions.IgnoreCase)))return false;
+        var contact=lines.Take(2).FirstOrDefault(l=>l.Box!.Value.Top<.35&&!l.Text.Contains(':')&&ArabicGameNames.Speaker(l.Text.Trim()) is not null);
+        var bodies=lines.Where(l=>l!=contact&&PhonePanelTracker.Body(new(l.Text,"",l.Box!.Value,"#FFFFFF","#20232A",.03))&&(contact is null||l.Box!.Value.Top>contact.Box!.Value.Bottom)).ToArray();
+        int groups=0;double bottom=0,height=0;
+        foreach(var l in bodies){var b=l.Box!.Value;if(groups==0||b.Top-bottom>Math.Max(height,b.Bottom-b.Top)*.65)groups++;bottom=b.Bottom;height=b.Bottom-b.Top;}
+        if((contact is not null||knownPage)&&bodies.Length>=3&&groups>=3)return true;
+        // A partial white chat may omit its contact; a prose map paragraph cannot
+        // qualify without separated questions, short replies and bright messages.
+        return contact is null&&bodies.Length>=6&&groups>=3&&bodies.Count(l=>l.Text.Contains('?'))>=2
+            &&bodies.Any(l=>l.Text.Contains('?')&&l.Text.Split(' ',StringSplitOptions.RemoveEmptyEntries).Length<=3)
+            &&bodies.Count(l=>SpatialText.HasMessageSurface(crop,l.Box!.Value))>=bodies.Length*.65;
     }
     public static string Describe(Frame crop,Reading reading,bool located)
     {
