@@ -8,6 +8,7 @@ public sealed class SpeakerReadingContinuity
     private string speaker="",body="";private long confirmedAt=long.MinValue/2;
     public string Filter(string source,long now)
     {
+        source=ArabicGameNames.NormalizeSpeakerLabels(source);
         var (label,text)=CaptionAppearance.SplitSpeaker(source);
         var name=label.Trim().TrimEnd(':','：').Trim();
         var normalized=TextMatch.Normalize(text)+(text.Contains('?')?"?":"");

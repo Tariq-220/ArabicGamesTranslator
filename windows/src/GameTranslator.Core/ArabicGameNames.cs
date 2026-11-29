@@ -62,7 +62,6 @@ public static class ArabicGameNames
         if(authors.Length>0&&output.Any(c=>c is >= '\u0600' and <= '\u06ff')){
             var rows=output.Split('\n');var labelled=Enumerable.Range(0,rows.Length).Where(i=>CaptionAppearance.SplitSpeaker(rows[i]).Name.Length>0).ToArray();
             if(labelled.Length==authors.Length)for(int i=0;i<authors.Length;i++)rows[labelled[i]]=Speaker(authors[i])+": "+CaptionAppearance.SplitSpeaker(rows[labelled[i]]).Body;
-            else if(authors.Length==1&&labelled.Length==0)rows[0]=Speaker(authors[0])+": "+rows[0];
             output=string.Join('\n',rows);
         }
         return string.Join('\n',output.Split('\n').Select(row=>{

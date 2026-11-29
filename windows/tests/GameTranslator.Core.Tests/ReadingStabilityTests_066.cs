@@ -15,7 +15,7 @@ public class ReadingStabilityTests_066
         var layout=MissionCaptionLayout.Arrange(card,"Walk to Venture Apartments","اذهب إلى شقق فنتشر",1920,1080);
         Assert.True(layout.Output.Bottom<card.Source.Top);
     }
-    [Theory][InlineData("Jason: لا تكوني مثلي.","لوسيا: لا تكوني مثلي.")][InlineData("Jason: لا تكوني مثلي.","Lucia: لا تكوني مثلي.")][InlineData("Jason: لا تكوني مثلي.","لا تكوني مثلي.")]
+    [Theory][InlineData("Jason: لا تكوني مثلي.","لوسيا: لا تكوني مثلي.")][InlineData("Jason: لا تكوني مثلي.","Lucia: لا تكوني مثلي.")]
     public void AConfirmedSourceSpeakerOwnsItsTranslatedLabel(string source,string output)
         =>Assert.Equal("جيسون: لا تكوني مثلي.",ArabicGameNames.Localize(source,output));
     [Fact]public void ArabicAndLatinSourceLabelsHaveTheSameCanonicalIdentity()
@@ -64,6 +64,7 @@ public class ReadingStabilityTests_066
         Assert.Equal("سأكسر كل عظمة في جسدك! هل تفهمني؟",ArabicGameNames.Dialogue("Is: Imma break every bone you got! You feel me nah??","Is: سأكسر كل عظمة في جسدك! هل تفهمني؟"));
         Assert.Equal("كارل: تعال.",ArabicGameNames.Dialogue("Carl: Come here.","كارل: تعال."));
         Assert.Equal("Carl: Come here.",ArabicGameNames.Dialogue("Carl: Come here.","Carl: Come here."));
+        Assert.Equal("تعال.",ArabicGameNames.Dialogue("Jason: Come here.","تعال."));
     }
     [Fact]public async Task TheRecordedLuciaSpellingAndPunctuationSequenceCannotAlternateTranslations()
     {
