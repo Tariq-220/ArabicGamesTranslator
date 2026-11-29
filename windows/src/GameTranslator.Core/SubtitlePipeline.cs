@@ -587,11 +587,11 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     }
     private void Present(string source,string translated,TextBox? box,int duration)
     {
-        translated=ArabicGameNames.Localize(source,translated);
-        var replaces=RevisesShown(source)||LastPair is {} last&&(TextMatch.Normalize(ArabicGameNames.Localize(last.Source,last.Translation))==TextMatch.Normalize(translated)||now()-lastPresentedAt<=1500&&SpeakerReadingContinuity.CorrectsLabel(source,last.Source)||now()-lastPresentedAt<=2500&&DialogueTurnOverlap.SharesTurn(source,last.Source));
+        translated=ArabicGameNames.Dialogue(source,translated);
+        var replaces=RevisesShown(source)||LastPair is {} last&&(TextMatch.Normalize(ArabicGameNames.Dialogue(last.Source,last.Translation))==TextMatch.Normalize(translated)||now()-lastPresentedAt<=1500&&SpeakerReadingContinuity.CorrectsLabel(source,last.Source)||now()-lastPresentedAt<=2500&&DialogueTurnOverlap.SharesTurn(source,last.Source));
         // Keep at most the preceding reply. Never hold up inference to make a caption readable.
         DisplayText=KeepRapidReplies&&!replaces&&DisplayText.Length>0&&LastPair is {} previous&&now()-lastPresentedAt<MinimumDisplayMs
-            ?ArabicGameNames.Localize(previous.Source,previous.Translation)+"\n"+translated:translated;
+            ?ArabicGameNames.Dialogue(previous.Source,previous.Translation)+"\n"+translated:translated;
         if(ExpireWhenSourceGone)duration=Math.Min(duration,SourceLeaseMs);
         DisplayDurationMs=duration;lastPresentedAt=now();
         sender.SendSubtitleWithLineHeight(DisplayText,duration,box,CaptionSizing.LineHeight(source,box),replaces:replaces);

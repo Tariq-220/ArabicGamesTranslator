@@ -48,11 +48,19 @@ public static class PhoneReadingEvidence
         var bodies=measured.Where(c=>PhonePanelTracker.Body(new(c.Line.Text,"",c.Line.Box!.Value,"#FFFFFF","#20232A",.03,c.Surface))).ToArray();
         // A bright map around a dark mission tooltip passes the broad screen-colour test.
         // Neither a generic header nor an old phone page may bypass the message pixels.
-        if(bodies.Length==0||bodies.Any(c=>!c.Surface))return false;
+        if(bodies.Length==0||bodies.All(c=>!c.Surface))return false;
         var header=cells.Any(c=>c.Box!.Value.Top<.22&&!c.Text.Contains(':')&&c.Text.Count(char.IsLetter)>=2&&(!c.Text.Where(char.IsLetter).All(char.IsUpper)||ArabicGameNames.Speaker(c.Text) is not null));
+        var precise=(source.Right-source.Left)*(source.Bottom-source.Top)<=.45||crop.Height>=crop.Width*1.2;
+        // Group chats contain sender/member labels and text at bubble edges. One
+        // dark sample must not veto the whole verified page. Still require two
+        // measured message bodies, a header and bounded phone geometry.
+        if(bodies.Any(c=>!c.Surface)&&!(header&&bodies.Count(c=>c.Surface)>=2&&(located||precise)))return false;
+        // Recorded NO/NO soon on scenery repeatedly claimed the bike card.
+        // A short isolated word needs an established page, not just a pale pixel.
+        if(cells.Length==1&&!knownPage&&cells[0].Text.Split(' ',StringSplitOptions.RemoveEmptyEntries).Length<3
+            &&(cells[0].Text.Where(char.IsLetter).All(char.IsUpper)||!Regex.IsMatch(cells[0].Text,@"[.!?…]\s*$")))return false;
         if(!header&&bodies.All(c=>c.Line.Text.Where(char.IsLetter).All(char.IsUpper))&&!bodies.All(c=>Regex.IsMatch(c.Line.Text.Trim(),@"^(?:OK|YES|NO)$",RegexOptions.IgnoreCase)))return false;
         if(SpatialText.IsConversation(reading)||knownPage)return true;
-        var precise=(source.Right-source.Left)*(source.Bottom-source.Top)<=.45||crop.Height>=crop.Width*1.2;
         if(cells.Length==1)return located||precise;
         return located||precise&&crop.Height>=crop.Width*.9;
     }
@@ -62,5 +70,12 @@ public static class PhoneReadingEvidence
         var lines=reading.Lines.Where(l=>l.Box is not null&&l.Text.Count(char.IsLetter)>=2).ToArray();
         return lines.Any(h=>h.Box!.Value.Top<.16&&!h.Text.Contains(':')&&ArabicGameNames.Speaker(h.Text.Trim()) is not null&&SpatialText.HasMessageSurface(crop,h.Box.Value)
             &&lines.Count(l=>l!=h&&l.Box!.Value.Top>h.Box.Value.Bottom+.02&&SpatialText.HasMessageSurface(crop,l.Box.Value))>=2);
+    }
+    public static string Describe(Frame crop,Reading reading,bool located)
+    {
+        var cells=reading.Lines.Where(l=>l.Box is not null).ToArray();
+        var surfaces=cells.Count(l=>SpatialText.HasMessageSurface(crop,l.Box!.Value));
+        var headers=cells.Count(l=>l.Box!.Value.Top<.22&&!l.Text.Contains(':')&&l.Text.Count(char.IsLetter)>=2&&!l.Text.Where(char.IsLetter).All(char.IsUpper));
+        return $"phone_evidence: lines={reading.Lines.Count}; surfaces={surfaces}; headers={headers}; located={located}; crop={crop.Width}x{crop.Height}; incompatible={Incompatible(reading)}";
     }
 }

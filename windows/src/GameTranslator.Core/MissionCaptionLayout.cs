@@ -15,7 +15,9 @@ public static class MissionCaptionLayout
         var height=Math.Min(screenHeight,Math.Max(1,(int)Math.Ceiling(font*1.85)));
         var left=Math.Clamp((output.Left+output.Right-width/(double)screenWidth)/2,0,1-width/(double)screenWidth);
         var top=Math.Clamp(output.Top,0,Math.Max(0,1-height/(double)screenHeight));
-        if(area.Source.Top>.3&&top+height/(double)screenHeight>area.Source.Top-.006)top=Math.Max(0,area.Source.Top-height/(double)screenHeight-.006);
+        // Only the explicit automatic placement follows the source. A manual edit
+        // must remain usable even when the reading box also includes dialogue.
+        if(area.Appearance?.Position=="above"&&top+height/(double)screenHeight>area.Source.Top-.006)top=Math.Max(0,area.Source.Top-height/(double)screenHeight-.006);
         output=new(top,top+height/(double)screenHeight,left,left+width/(double)screenWidth);
         var cell=new PanelCell(source,text,new(0,0,1,1),"#16243E","#FFFFFF",font/height);
         return (output,new(width,height,"objective",null,[cell]));

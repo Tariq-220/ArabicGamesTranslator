@@ -34,7 +34,7 @@ public class LatencyRecoveryTests_065
     }
     [Fact]public void MissionStripExpandsWithinTheScreenAndStaysAboveTheOriginal()
     {
-        var area=ReadingArea.Instructions() with{FontSize=32,Output=new(.91,.99,.4,.6),Source=new(.93,.99,.1,.9)};
+        var area=ReadingArea.Instructions() with{FontSize=32,Output=new(.91,.99,.4,.6),Source=new(.93,.99,.1,.9),Appearance=new(Position:"above")};
         var layout=MissionCaptionLayout.Arrange(area,"Plant the charges at one of the cell towers","ضع العبوات الناسفة عند أحد أبراج الاتصالات",1920,1080);
         Assert.True(layout.Output.Right-layout.Output.Left>.2);Assert.True(layout.Output.Bottom<=area.Source.Top);Assert.InRange(layout.Panel.Height,32,60);Assert.Equal("objective",layout.Panel.Kind);Assert.Single(layout.Panel.Cells);
     }

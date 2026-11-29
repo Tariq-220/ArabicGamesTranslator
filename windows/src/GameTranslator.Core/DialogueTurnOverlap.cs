@@ -19,6 +19,6 @@ internal static class DialogueTurnOverlap
     public static bool SharesTurn(string newer,string previous)
     {
         var next=Turns(newer);var old=Turns(previous);
-        return (next.Count>1||old.Count>1)&&next.Any(n=>n.Name.Length>0&&n.Body.Length>=12&&old.Any(p=>n.Name==p.Name&&n.Body==p.Body&&n.Question==p.Question));
+        return (next.Count>1||old.Count>1)&&next.Any(n=>n.Name.Length>0&&n.Body.Length>0&&old.Any(p=>n.Name==p.Name&&n.Body==p.Body&&n.Question==p.Question));
     }
 }

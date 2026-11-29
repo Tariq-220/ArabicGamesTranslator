@@ -72,7 +72,7 @@ public sealed class PhonePanelTracker
         var cells=new List<PanelCell>();
         foreach(var n in next.Cells){
             var prior=current.Cells.FirstOrDefault(p=>Same(p,n)&&Shift(p.Box,n.Box)<.06);
-            var grows=prior is not null&&(n.Heading&&ArabicGameNames.Speaker(n.Source) is not null&&ArabicGameNames.Speaker(prior.Source) is null||Key(n).Length>Key(prior).Length&&(Key(n).StartsWith(Key(prior)+" ",StringComparison.Ordinal)||Key(n).EndsWith(" "+Key(prior),StringComparison.Ordinal)));
+            var grows=prior is not null&&(n.Heading&&ArabicGameNames.Speaker(n.Source) is not null&&(ArabicGameNames.Speaker(prior.Source) is null||n.Source!=prior.Source&&n.Source==ArabicGameNames.CanonicalSpeaker(n.Source)&&ArabicGameNames.CanonicalSpeaker(prior.Source).Equals(n.Source,StringComparison.OrdinalIgnoreCase))||Key(n).Length>Key(prior).Length&&(Key(n).StartsWith(Key(prior)+" ",StringComparison.Ordinal)||Key(n).EndsWith(" "+Key(prior),StringComparison.Ordinal)));
             var acceptColor=false;
             if(prior is not null){var key=Key(prior)+"@"+prior.Box.Top.ToString("F3",System.Globalization.CultureInfo.InvariantCulture);var oldColor=BubbleColor(prior.Background);var newColor=BubbleColor(n.Background);
                 if(oldColor!=0&&newColor!=0&&oldColor!=newColor){if(colorVotes.Count>128)colorVotes.Clear();var vote=colorVotes.GetValueOrDefault(key);vote=(newColor,vote.Color==newColor?vote.Count+1:1);colorVotes[key]=vote;acceptColor=vote.Count>=2;if(acceptColor)colorVotes.Remove(key);}else colorVotes.Remove(key);

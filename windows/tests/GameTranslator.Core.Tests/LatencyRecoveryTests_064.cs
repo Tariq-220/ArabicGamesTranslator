@@ -11,7 +11,7 @@ public class LatencyRecoveryTests_064
     }
     [Fact]public void LongerObjectivesGrowSidewaysAndStayInASingleLineStrip()
     {
-        var area=ReadingArea.Instructions() with{FontSize=38,Output=new(.94,.98,.4,.6)};
+        var area=ReadingArea.Instructions() with{FontSize=38,Output=new(.94,.98,.4,.6),Appearance=new(Position:"above")};
         var layout=MissionCaptionLayout.Arrange(area,"Objective","سلّم الطرد إلى كشك سيليريكا ثم عُد إلى السيارة وانتظر وصول لوسيا.",1920,1080);
         Assert.InRange(layout.Panel.Height,38,75);Assert.Equal("objective",layout.Panel.Kind);Assert.Equal(38,Assert.Single(layout.Panel.Cells).LineHeight*layout.Panel.Height,6);Assert.InRange(layout.Output.Bottom,0,area.Source.Top);Assert.InRange(layout.Output.Top,0,1);Assert.True(layout.Output.Right-layout.Output.Left>area.Output.Right-area.Output.Left);
     }

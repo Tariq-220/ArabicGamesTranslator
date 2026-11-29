@@ -91,11 +91,11 @@ public sealed class ReadingAreaSession : IDisposable
             var source=s.Area.Source;var actualSource=new TextBox(source.Left,source.Top,source.Right,source.Bottom);
             var crop=frame.Crop((int)(source.Left*frame.Width),(int)(source.Top*frame.Height),
                 Math.Max(1,(int)((source.Right-source.Left)*frame.Width)),Math.Max(1,(int)((source.Bottom-source.Top)*frame.Height)));
-            Frame? fullPhone=null;var selectedSource=actualSource;
+            Frame? fullPhone=null;var selectedSource=actualSource;bool locatedPhone=false;
             if(s.Area.Kind==ReadingAreaKind.Phone&&s.Area.Structured&&s.Area.AutoDetect){
-                fullPhone=crop;
+                fullPhone=crop;locatedPhone=now()<s.FullPhoneUntil;
                 if(now()>=s.FullPhoneUntil){var detected=SpatialText.FindPhone(crop);var phone=s.Phone.Locate(detected,now());
-                    if(phone is not null&&(detected is not null||SpatialText.PhoneSurfacePresent(crop,phone))){actualSource=new TextBox(phone.Left,phone.Top,phone.Right,phone.Bottom).PlacedIn(actualSource);crop=RegionCropper.Crop(crop,phone);}
+                    if(phone is not null&&(detected is not null||SpatialText.PhoneSurfacePresent(crop,phone))){locatedPhone=true;actualSource=new TextBox(phone.Left,phone.Top,phone.Right,phone.Bottom).PlacedIn(actualSource);crop=RegionCropper.Crop(crop,phone);}
                     else if(!SpatialText.PhoneSurfacePresent(crop,new(0,1,0,1))||now()-s.PhoneFallbackAt<1000){Observe(s,"",null,crop);return;}else s.PhoneFallbackAt=now();
                 }
             }
@@ -105,7 +105,7 @@ public sealed class ReadingAreaSession : IDisposable
             var reading=unchanged?s.CachedReading:s.Area.Kind==ReadingAreaKind.Instructions?s.Reader.ReadLines(crop,true):s.Reader.ReadSpatial(crop);
             // An automatically detected inner light rectangle can omit the contact/header.
             // Recover only inside the original user box, at most one extra read per second.
-            if(fullPhone is not null&&crop!=fullPhone&&!PhoneReadingEvidence.Incompatible(reading)&&!PhoneReadingEvidence.Accepts(crop,reading,source,true,false)&&now()-s.PhoneFallbackAt>=1000){
+            if(fullPhone is not null&&crop!=fullPhone&&!PhoneReadingEvidence.Accepts(crop,reading,source,locatedPhone,false)&&now()-s.PhoneFallbackAt>=1000){
                 s.PhoneFallbackAt=now();var complete=s.Reader.ReadSpatial(fullPhone);
                 if(PhoneReadingEvidence.Accepts(fullPhone,complete,source,false,false)){reading=complete;crop=fullPhone;actualSource=selectedSource;s.FullPhoneUntil=now()+1500;}
             }
@@ -133,13 +133,13 @@ public sealed class ReadingAreaSession : IDisposable
             var originalMessage=reading;var wrongSource=messageArea&&PhoneReadingEvidence.Incompatible(reading,verifiedPhone);
             if(s.Area.Kind==ReadingAreaKind.Phone)reading=PhoneReadingEvidence.WithoutGameplay(reading,verifiedPhone?crop:null);
             var panel=s.Area.Structured||messageArea?SpatialText.Build(crop,reading,s.Area.Kind,includeImage:false):null;
-            var phoneAccepted=s.Area.Kind!=ReadingAreaKind.Phone||PhoneReadingEvidence.Accepts(crop,reading,source,s.Area.Structured&&s.Area.AutoDetect,panel is not null&&s.Phone.MatchesCurrentPage(panel));
+            var phoneAccepted=s.Area.Kind!=ReadingAreaKind.Phone||PhoneReadingEvidence.Accepts(crop,reading,source,locatedPhone,panel is not null&&s.Phone.MatchesCurrentPage(panel));
             if(messageArea&&(PhoneReadingEvidence.Incompatible(reading,verifiedPhone)||wrongSource&&!phoneAccepted||s.Area.Kind==ReadingAreaKind.Notification&&wrongSource)){
                 var rejected=Key(originalMessage.Text);var log=s.LastRejected!=rejected;ClearConflicting(s);s.LastRejected=rejected;
                 Status?.Invoke(s.Area.Id,"هذا حوار أو نص خريطة، وليس رسالة جوال؛ بقي متاحًا لقناته الأصلية.");
                 if(log)Trace?.Invoke(new(s.Area.Id,s.Area.Name,originalMessage.Text,"","ignored_wrong_content"));return;
             }
-            if(!phoneAccepted){var key=Key(originalMessage.Text);if(key.Length>0&&s.LastRejected!=key){s.LastRejected=key;Trace?.Invoke(new(s.Area.Id,s.Area.Name,originalMessage.Text,"","ignored_unverified_phone"));}Status?.Invoke(s.Area.Id,"لم تتأكد محادثة الجوال؛ اختر منطقة شاشة الجوال أو بطاقة جوال السيارة.");Observe(s,"",null,crop);return;}
+            if(!phoneAccepted){var key=Key(originalMessage.Text);if(key.Length>0&&s.LastRejected!=key){s.LastRejected=key;Trace?.Invoke(new(s.Area.Id,s.Area.Name,originalMessage.Text,"","ignored_unverified_phone",Error:PhoneReadingEvidence.Describe(crop,originalMessage,locatedPhone)));}Status?.Invoke(s.Area.Id,"لم تتأكد محادثة الجوال؛ اختر منطقة شاشة الجوال أو بطاقة جوال السيارة.");Observe(s,"",null,crop);return;}
             if(messageArea){
                 if(panel is not {Cells.Count:>0}){Status?.Invoke(s.Area.Id,"قُرئ نص بلا مواضع رسائل؛ بانتظار قراءة مكانية، دون تحويله إلى مربع حوار.");Observe(s,"",null,crop);return;}
                 // Claim the measured cells before page stabilization or translation. Different OCR
