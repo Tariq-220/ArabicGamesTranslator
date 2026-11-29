@@ -7,13 +7,13 @@ public class LatencyRecoveryTests_064
         var area=ReadingArea.Instructions() with{FontSize=34,Output=new(.8,.835,.2,.8)};
         var first=MissionCaptionLayout.Arrange(area,"Pick up the package","التقط الطرد",1920,1080);
         var second=MissionCaptionLayout.Arrange(area,"Deliver the package to the Cellerica stall","سلّم الطرد إلى كشك سيليريكا",1920,1080);
-        foreach(var layout in new[]{first,second}){var cell=Assert.Single(layout.Panel.Cells);Assert.Equal(34,cell.LineHeight*layout.Panel.Height,6);Assert.Equal(new TextBox(0,0,1,1),cell.Box);Assert.Equal(area.Output.Left,layout.Output.Left);Assert.Equal(area.Output.Right,layout.Output.Right);Assert.True(layout.Panel.Height>34*1.8);}
+        foreach(var layout in new[]{first,second}){var cell=Assert.Single(layout.Panel.Cells);Assert.Equal(34,cell.LineHeight*layout.Panel.Height,6);Assert.Equal(new TextBox(0,0,1,1),cell.Box);Assert.True(layout.Output.Right-layout.Output.Left>=area.Output.Right-area.Output.Left);Assert.True(layout.Panel.Height>34*1.8);}
     }
-    [Fact]public void LongerObjectivesWrapIntoMoreHeightInsteadOfASmallerFont()
+    [Fact]public void LongerObjectivesGrowSidewaysAndStayInASingleLineStrip()
     {
         var area=ReadingArea.Instructions() with{FontSize=38,Output=new(.94,.98,.4,.6)};
         var layout=MissionCaptionLayout.Arrange(area,"Objective","سلّم الطرد إلى كشك سيليريكا ثم عُد إلى السيارة وانتظر وصول لوسيا.",1920,1080);
-        Assert.True(layout.Panel.Height>120);Assert.Equal(38,Assert.Single(layout.Panel.Cells).LineHeight*layout.Panel.Height,6);Assert.InRange(layout.Output.Bottom,0,1);Assert.InRange(layout.Output.Top,0,1);Assert.Equal(area.Output.Right-area.Output.Left,layout.Output.Right-layout.Output.Left,6);
+        Assert.InRange(layout.Panel.Height,38,75);Assert.Equal("objective",layout.Panel.Kind);Assert.Equal(38,Assert.Single(layout.Panel.Cells).LineHeight*layout.Panel.Height,6);Assert.InRange(layout.Output.Bottom,0,area.Source.Top);Assert.InRange(layout.Output.Top,0,1);Assert.True(layout.Output.Right-layout.Output.Left>area.Output.Right-area.Output.Left);
     }
     [Fact]public void OutputResizeAndManualFontAreIndependentOfSourceAndOtherCards()
     {
@@ -26,7 +26,7 @@ public class LatencyRecoveryTests_064
         long at=0;var area=ReadingArea.Instructions() with{Source=new(0,1,0,1),FontSize=36,IntervalMs=16};var reader=new SpatialReader("Pick up the package");
         using var session=new ReadingAreaSession([area],()=>reader,new SpeakerEngine(),()=>at);var shown=new TaskCompletionSource<AreaCaption>(TaskCreationOptions.RunContinuationsAsynchronously);session.Caption+=c=>{if(!c.Clear)shown.TrySetResult(c);};
         await session.ProcessAsync(Light());at=150;await session.ProcessAsync(Light());var caption=await shown.Task.WaitAsync(TimeSpan.FromSeconds(3));
-        Assert.Equal(36,caption.FontSize);Assert.Equal(area.Output.Left,caption.Output.Left);Assert.Equal(36*400d/1920,Assert.Single(caption.Panel!.Cells).LineHeight*caption.Panel.Height,6);
+        Assert.Equal(36,caption.FontSize);Assert.True(caption.Output.Right-caption.Output.Left>=area.Output.Right-area.Output.Left);Assert.Equal(36*400d/1920,Assert.Single(caption.Panel!.Cells).LineHeight*caption.Panel.Height,6);
     }
     [Theory][InlineData(ReadingAreaKind.Instructions)][InlineData(ReadingAreaKind.MapCard)]
     public async Task ANewNearlyIdenticalObjectiveOrMapSourceDoesNotInheritARejectedSourcesBackoff(ReadingAreaKind kind)

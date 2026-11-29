@@ -1024,6 +1024,9 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     }
     public void PrepareRebuildAreas()
     {
+        if(!store.Load<bool>("reading-baseline-before-065")){
+            var snapshot=CaptureReadingLayout();store.Save("reading-layout-before-065",snapshot);SaveReadingBaseline(snapshot);store.Save("reading-baseline-before-065",true);
+        }
         if(!store.Load<bool>("dialogue-and-message-isolation-v1")){
             Settings=settings with{Style=settings.Style with{Appearance=(settings.Style.Appearance??new()) with{MatchSize=false}}};
             ReadingAreas=ReadingAreas.Select(a=>a.Kind is ReadingAreaKind.Menu or ReadingAreaKind.MapCard?a with{Enabled=false}:a).ToList();

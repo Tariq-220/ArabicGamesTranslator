@@ -33,6 +33,9 @@ public static class PhoneReadingEvidence
         // Require two distinct whole UI fields, never prose merely mentioning a shop or destination.
         var fields=reading.Lines.Select(l=>Regex.Match(l.Text.Trim(),@"^(SELL VALUE|REGISTRATION FEE|PARKING SPOTS|TAKE VALUE|CASH DRAWER|VAULT|FEATURES|SECURITY|STYLE)(?:\s*[\d$£€,.()\-–]+)?$",RegexOptions.IgnoreCase)).Where(m=>m.Success).Select(m=>m.Groups[1].Value.ToUpperInvariant()).Distinct().Count();
         if(fields>=2)return true;
+        // Recorded weapon/vehicle wheels on pale scenery are not message bubbles.
+        var inventory=reading.Lines.Select(l=>l.Text.Trim()).Where(t=>Regex.IsMatch(t,@"^(?:ITEMS|WEAPONS|UNARMED|IN HAND|DAMAGE|ACCUR[A-Z]*|ACCURI|HANDL[A-Z]*|RANGE|SPEED|ACCEL[A-Z]*|OFF-R[A-Z-]*|MODS)$",RegexOptions.IgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        if(inventory>=2)return true;
         if(!verifiedPhoneAuthors&&reading.Lines.Any(line=>IsDialogue(line.Text)))return true;
         return reading.Lines.Count>0&&reading.Lines.All(l=>Distance(l.Text));
     }
@@ -46,6 +49,8 @@ public static class PhoneReadingEvidence
         // A bright map around a dark mission tooltip passes the broad screen-colour test.
         // Neither a generic header nor an old phone page may bypass the message pixels.
         if(bodies.Length==0||bodies.Any(c=>!c.Surface))return false;
+        var header=cells.Any(c=>c.Box!.Value.Top<.22&&!c.Text.Contains(':')&&c.Text.Count(char.IsLetter)>=2&&(!c.Text.Where(char.IsLetter).All(char.IsUpper)||ArabicGameNames.Speaker(c.Text) is not null));
+        if(!header&&bodies.All(c=>c.Line.Text.Where(char.IsLetter).All(char.IsUpper))&&!bodies.All(c=>Regex.IsMatch(c.Line.Text.Trim(),@"^(?:OK|YES|NO)$",RegexOptions.IgnoreCase)))return false;
         if(SpatialText.IsConversation(reading)||knownPage)return true;
         var precise=(source.Right-source.Left)*(source.Bottom-source.Top)<=.45||crop.Height>=crop.Width*1.2;
         if(cells.Length==1)return located||precise;

@@ -10,7 +10,7 @@ public static class ArabicGameNames
     private static readonly IReadOnlyDictionary<string,string> Names=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase) {
         ["In Spanish"]="بالإسبانية",["Staff Member"]="الموظف",["Cops"]="رجال الشرطة",["Pilot"]="الطيار",["Vagrants"]="المتشردون",["Vagrant"]="المتشرد",["Worker"]="العامل",["Security Guard"]="حارس الأمن",["Security Guards"]="حراس الأمن",
         ["Local"]="أحد السكان",["Locals"]="السكان",["Driver"]="السائق",["Stranger"]="الغريب",["Cop"]="الشرطي",["Tourist"]="السائح",["Tourists"]="السياح",["Officer"]="الشرطي",["Man"]="الرجل",["Woman"]="المرأة",
-        ["Jason"]="جيسون",["Lucia"]="لوسيا",["Donnie"]="دوني",["Leonida"]="ليونيدا",
+        ["Jason"]="جيسون",["Lucia"]="لوسيا",["Mia"]="ميا",["Terro"]="تيرو",["Noah"]="نوح",["Dodos Rising"]="دودوز رايزينغ",["Donnie"]="دوني",["Leonida"]="ليونيدا",
         ["Vicki"]="فيكي",["Kyle"]="كايل",["Raul"]="راؤول",["Dre'Quan"]="دري كوان",["Karim"]="كريم",["Boobie"]="بوبي",
         ["Wade"]="وايد",["Billy"]="بيلي",["Kenton"]="كينتون",["Andy"]="آندي",["Shirley"]="شيرلي",["Brian"]="براين",
         ["John"]="جون",["Arthur"]="آرثر",["Marston"]="مارستون",["Atreus"]="أتريوس",["Kratos"]="كريتوس",["Mimir"]="ميمير",
@@ -23,7 +23,7 @@ public static class ArabicGameNames
         foreach(var known in Names.Keys.OrderByDescending(k=>k.Length)){
             if(!plain.EndsWith(" "+known,StringComparison.OrdinalIgnoreCase))continue;
             var prefix=plain[..^(known.Length+1)].Trim();
-            if(prefix.Length<=6&&Regex.Matches(prefix,@"[A-Za-z]+").All(m=>Regex.IsMatch(m.Value,@"^(?:[psefvicgl]|ji)$",RegexOptions.IgnoreCase)))return known;
+            if(prefix.Length<=6&&Regex.Matches(prefix,@"[A-Za-z]+").All(m=>Regex.IsMatch(m.Value,@"^(?:[psefvicglou]|ji)$",RegexOptions.IgnoreCase)))return known;
         }
         return value;}
     public static string? Speaker(string name)=>Names.GetValueOrDefault(CanonicalSpeaker(name));
@@ -37,6 +37,11 @@ public static class ArabicGameNames
             if(Regex.IsMatch(source,pattern,RegexOptions.IgnoreCase|RegexOptions.CultureInvariant))
                 output=Regex.Replace(output,pattern,arabic,RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
         }
-        return output;
+        return string.Join('\n',output.Split('\n').Select(row=>{
+            var (label,body)=CaptionAppearance.SplitSpeaker(row);if(label.Length==0)return row;
+            var name=label.TrimEnd(':','：').Trim();if(!Names.Values.Contains(name))return row;
+            var (again,rest)=CaptionAppearance.SplitSpeaker(body);
+            return again.TrimEnd(':','：').Trim()==name?label+" "+rest:row;
+        }));
     }
 }

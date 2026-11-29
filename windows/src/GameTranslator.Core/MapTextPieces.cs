@@ -6,12 +6,13 @@ namespace GameTranslator.Core;
 /// Keep visual wraps inside their paragraph; one rejected title must not hide the description.</summary>
 public static class MapTextPieces
 {
+    public static string CleanRow(string row)=>Regex.Replace(row.Trim(),@"^[JL]\s+(?<name>Jason|Lucia) only$","${name} only",RegexOptions.IgnoreCase);
     public static string[] Split(string source)
     {
         var result=new List<string>();var paragraph=new List<string>();
         void Flush(){if(paragraph.Count>0){result.Add(string.Join(' ',paragraph));paragraph.Clear();}}
         foreach(var raw in source.Replace("\r\n","\n").Split('\n')){
-            var row=raw.Trim();if(row.Length==0){Flush();continue;}
+            var row=CleanRow(raw);if(row.Length==0){Flush();continue;}
             // The OCR J/n are the two recorded mission icons, not part of the sentence.
             if(row.Equals("J Jason only",StringComparison.OrdinalIgnoreCase))row="Jason only";
             if(Regex.IsMatch(row,@"^n MEET DRE'QU[ÅA]N$",RegexOptions.IgnoreCase))row=row[2..];

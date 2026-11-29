@@ -5,6 +5,14 @@ using GameTranslator.Shell;
 namespace GameTranslator.Shell.Tests;
 public class RebuildPreviewTests
 {
+    [Fact]public void UpgradeCapturesTheUsersCurrentLayoutOnceWithoutResettingIt()
+    {
+        var store=new MemoryStore();foreach(var key in new[]{"v024-rebuild-areas","dialogue-and-message-isolation-v1","readable-message-fonts-v1","phone-identity-fixed-size-v1"})store.Save(key,true);
+        using var controller=AppControllerTests.Make(store:store);var phone=ReadingArea.Phone() with{FontSize=35,Source=new(.145,.857,.42,.735),Output=new(.1,.8,.05,.35)};controller.ReadingAreas=[phone];
+        controller.Settings=controller.Settings with{Region=new(.717,.906,.094,.896),Style=controller.Settings.Style with{FontSize=33,Appearance=new(MatchSize:false)}};
+        var before=controller.CaptureReadingLayout();controller.PrepareRebuildAreas();Assert.Equal(before.Areas,controller.ReadingBaseline.Areas);Assert.Equal(phone,controller.ReadingAreas.Single());Assert.Equal(before.Areas[0].Source,controller.Settings.Region);
+        controller.ReadingAreas=[phone with{FontSize=30}];controller.PrepareRebuildAreas();Assert.Equal(35,controller.ReadingBaseline.Areas.Single(a=>a.Id==phone.Id).FontSize);
+    }
     [Fact]public void DisabledCardReportsStoppedAndRecordsItsConfigurationTransition()
     {
         using var controller=AppControllerTests.Make();var area=ReadingArea.Instructions();var traces=new List<AreaTrace>();controller.AreaTraceObserved+=traces.Add;

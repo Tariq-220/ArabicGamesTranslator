@@ -15,6 +15,7 @@ public sealed class ReadingAreaSession : IDisposable
         public Reading SourceReading=Reading.Empty;
         public long Since, Seen, ReadAt=long.MinValue/2, Revision, Generation;
         public Frame? CachedFrame;public Reading CachedReading=Reading.Empty;public long CachedAt;
+        public long PhoneFallbackAt=long.MinValue/2,FullPhoneUntil=long.MinValue/2;
         public CancellationTokenSource? ActiveTranslation;
         public int Misses;public long MissingSince;public bool Busy, Visible,ConfirmNotification;public long RetryAt;public int Failures;
         public CropRegion? Output;public PanelLayout? Panel,LastPanel,LastSourcePanel;public Frame? PanelFrame;public long LastEmit;public string LastRejected="";
@@ -90,11 +91,25 @@ public sealed class ReadingAreaSession : IDisposable
             var source=s.Area.Source;var actualSource=new TextBox(source.Left,source.Top,source.Right,source.Bottom);
             var crop=frame.Crop((int)(source.Left*frame.Width),(int)(source.Top*frame.Height),
                 Math.Max(1,(int)((source.Right-source.Left)*frame.Width)),Math.Max(1,(int)((source.Bottom-source.Top)*frame.Height)));
-            if(s.Area.Kind==ReadingAreaKind.Phone&&s.Area.Structured&&s.Area.AutoDetect){var detected=SpatialText.FindPhone(crop);var phone=s.Phone.Locate(detected,now());if(phone is null||detected is null&&!SpatialText.PhoneSurfacePresent(crop,phone)){Status?.Invoke(s.Area.Id,"لم تُكتشف حدود الجوال؛ حدّد مربع الشاشة ثم أوقف الكشف التلقائي عند الحاجة.");Observe(s,"",null,crop);return;}actualSource=new TextBox(phone.Left,phone.Top,phone.Right,phone.Bottom).PlacedIn(actualSource);crop=RegionCropper.Crop(crop,phone); }
+            Frame? fullPhone=null;var selectedSource=actualSource;
+            if(s.Area.Kind==ReadingAreaKind.Phone&&s.Area.Structured&&s.Area.AutoDetect){
+                fullPhone=crop;
+                if(now()>=s.FullPhoneUntil){var detected=SpatialText.FindPhone(crop);var phone=s.Phone.Locate(detected,now());
+                    if(phone is not null&&(detected is not null||SpatialText.PhoneSurfacePresent(crop,phone))){actualSource=new TextBox(phone.Left,phone.Top,phone.Right,phone.Bottom).PlacedIn(actualSource);crop=RegionCropper.Crop(crop,phone);}
+                    else if(!SpatialText.PhoneSurfacePresent(crop,new(0,1,0,1))||now()-s.PhoneFallbackAt<1000){Observe(s,"",null,crop);return;}else s.PhoneFallbackAt=now();
+                }
+            }
             if(s.Area.Kind==ReadingAreaKind.Notification&&s.Area.Structured&&s.Area.AutoDetect){var message=SpatialText.FindMessage(crop);if(message is null){Status?.Invoke(s.Area.Id,"لم تُكتشف بطاقة التنبيه؛ راجع مربع القراءة أو استخدم حدوده مباشرة.");Observe(s,"",null,crop);return;}actualSource=new TextBox(message.Left,message.Top,message.Right,message.Bottom).PlacedIn(actualSource);crop=RegionCropper.Crop(crop,message); }
             lifetime.Token.ThrowIfCancellationRequested();
             var unchanged=ReuseIdenticalFrames&&s.CachedFrame is {} previous&&now()-s.CachedAt<1000&&previous.Width==crop.Width&&previous.Height==crop.Height&&previous.Stride==crop.Stride&&previous.Pixels.AsSpan().SequenceEqual(crop.Pixels);
             var reading=unchanged?s.CachedReading:s.Area.Kind==ReadingAreaKind.Instructions?s.Reader.ReadLines(crop,true):s.Reader.ReadSpatial(crop);
+            // An automatically detected inner light rectangle can omit the contact/header.
+            // Recover only inside the original user box, at most one extra read per second.
+            if(fullPhone is not null&&crop!=fullPhone&&!PhoneReadingEvidence.Incompatible(reading)&&!PhoneReadingEvidence.Accepts(crop,reading,source,true,false)&&now()-s.PhoneFallbackAt>=1000){
+                s.PhoneFallbackAt=now();var complete=s.Reader.ReadSpatial(fullPhone);
+                if(PhoneReadingEvidence.Accepts(fullPhone,complete,source,false,false)){reading=complete;crop=fullPhone;actualSource=selectedSource;s.FullPhoneUntil=now()+1500;}
+            }
+            if(fullPhone is not null&&crop==fullPhone&&PhoneReadingEvidence.Accepts(crop,reading,source,false,false))s.FullPhoneUntil=now()+1500;
             lock(gate){if(disposed||!states.Contains(s))return;}
             if(ReuseIdenticalFrames&&!unchanged){s.CachedReading=reading;s.CachedAt=now();s.CachedFrame=new Frame((byte[])crop.Pixels.Clone(),crop.Width,crop.Height,crop.Stride);}
             if(s.Area.Kind==ReadingAreaKind.Menu&&s.Area.AutoDetect)reading=MenuReading.Select(crop,reading,!states.Any(x=>x.Area.Kind==ReadingAreaKind.MapCard));
@@ -108,7 +123,9 @@ public sealed class ReadingAreaSession : IDisposable
                 if(originalCount>0&&reading.Lines.Count==0){ClearConflicting(s);return;}
             }
             // Paragraph/line boundaries are retained for menus; messages are not mixed into dialogue.
-            if(s.Area.Kind==ReadingAreaKind.MapCard)reading=new Reading(reading.Lines.Where(l=>l.Box is {} b&&SpatialText.HasDarkBackground(crop,b)));
+            if(s.Area.Kind==ReadingAreaKind.MapCard){var rawMap=reading;reading=new Reading(reading.Lines.Where(l=>l.Box is {} b&&SpatialText.HasDarkBackground(crop,b)));
+                if(rawMap.Lines.Count>0&&reading.Lines.Count==0){var key=Key(rawMap.Text);if(s.LastRejected!=key){s.LastRejected=key;Trace?.Invoke(new(s.Area.Id,s.Area.Name,rawMap.Text,"","ignored_unverified_map"));}Observe(s,"",null,crop);Status?.Invoke(s.Area.Id,"قرأ OCR نصًا، لكن لم تتأكد خلفية وصف الخريطة داخل المربع؛ راجع منطقة القراءة.");return;}
+            }
             reading=AuxiliaryReadingEvidence.Select(reading,s.Area.Kind);
             if(reading.Lines.Count>0)lock(gate)s.SourceReading=reading;
             var messageArea=s.Area.Kind is ReadingAreaKind.Phone or ReadingAreaKind.Notification;
@@ -122,7 +139,7 @@ public sealed class ReadingAreaSession : IDisposable
                 Status?.Invoke(s.Area.Id,"هذا حوار أو نص خريطة، وليس رسالة جوال؛ بقي متاحًا لقناته الأصلية.");
                 if(log)Trace?.Invoke(new(s.Area.Id,s.Area.Name,originalMessage.Text,"","ignored_wrong_content"));return;
             }
-            if(!phoneAccepted){Status?.Invoke(s.Area.Id,"لم تتأكد محادثة الجوال؛ اختر منطقة شاشة الجوال أو بطاقة جوال السيارة.");Observe(s,"",null,crop);return;}
+            if(!phoneAccepted){var key=Key(originalMessage.Text);if(key.Length>0&&s.LastRejected!=key){s.LastRejected=key;Trace?.Invoke(new(s.Area.Id,s.Area.Name,originalMessage.Text,"","ignored_unverified_phone"));}Status?.Invoke(s.Area.Id,"لم تتأكد محادثة الجوال؛ اختر منطقة شاشة الجوال أو بطاقة جوال السيارة.");Observe(s,"",null,crop);return;}
             if(messageArea){
                 if(panel is not {Cells.Count:>0}){Status?.Invoke(s.Area.Id,"قُرئ نص بلا مواضع رسائل؛ بانتظار قراءة مكانية، دون تحويله إلى مربع حوار.");Observe(s,"",null,crop);return;}
                 // Claim the measured cells before page stabilization or translation. Different OCR
