@@ -16,10 +16,13 @@ public sealed class SpeakerReadingContinuity
             speaker=name;body=normalized;confirmedAt=now;return source;
         }
         if(speaker.Length==0||now-confirmedAt>1500||normalized.Length<8||normalized!=body)return source;
-        if(name.Length==0||OneEdit(name,speaker))return speaker+": "+text;
+        if(name.Length==0||OneEdit(name,speaker)||RecordedLostLocalsLabel(name,speaker))return speaker+": "+text;
         return source;
     }
     public void Reset(){speaker="";body="";confirmedAt=long.MinValue/2;}
+    // Recorded "Locals" -> "Is" truncation. This is deliberately contextual:
+    // never interpret an isolated "Is" label as Locals without the identical body.
+    private static bool RecordedLostLocalsLabel(string damaged,string confirmed)=>ArabicGameNames.CanonicalSpeaker(confirmed.TrimEnd(':','：')).Equals("Locals",StringComparison.OrdinalIgnoreCase)&&damaged.TrimEnd(':','：').Trim() is "Is" or "ls";
     internal static bool OneEdit(string first,string second)
     {
         var a=string.Concat(first.Where(char.IsLetterOrDigit)).ToLowerInvariant();var b=string.Concat(second.Where(char.IsLetterOrDigit)).ToLowerInvariant();
@@ -33,6 +36,6 @@ public sealed class SpeakerReadingContinuity
         var(a,x)=CaptionAppearance.SplitSpeaker(newer);var(b,y)=CaptionAppearance.SplitSpeaker(previous);
         if(a.Length==0||b.Length==0||TextMatch.Normalize(x)!=TextMatch.Normalize(y)||x.Contains('?')!=y.Contains('?'))return false;
         var known=ArabicGameNames.Speaker(a.TrimEnd(':','：'));var before=ArabicGameNames.Speaker(b.TrimEnd(':','：'));
-        return known is not null&&before is null&&OneEdit(a,b);
+        return known is not null&&before is null&&(OneEdit(a,b)||RecordedLostLocalsLabel(b,a));
     }
 }

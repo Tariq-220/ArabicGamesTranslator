@@ -7,6 +7,16 @@ public sealed class RereadGuard {
   if(string.IsNullOrWhiteSpace(text)){if(now-seen>800)Reset();return text;}
   if(text==last){seen=now;return text;}
   if(last.Length>0&&now-seen<=1500&&text.Length<=400&&last.Length<=400){
+   var (oldLabel,oldBody)=CaptionAppearance.SplitSpeaker(last);var (newLabel,newBody)=CaptionAppearance.SplitSpeaker(text);
+   // Recorded fade: "Jason: Hey, babe. what you doing? You busy?" ->
+   // "babe. what you doing? You busy?". A missing label and greeting are not
+   // a new reply. Named replies, numbers, negation and question changes survive.
+   if(now-seen<=1200&&oldLabel.Length>0&&ArabicGameNames.Speaker(oldLabel.TrimEnd(':','：')) is not null&&newLabel.Length==0){
+    var a=TextMatch.Normalize(oldBody);var b=TextMatch.Normalize(newBody);
+    bool Negative(string value)=>System.Text.RegularExpressions.Regex.IsMatch(value,@"\b(?:no|not|never|cannot)\b|n['’]t\b",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    if(b.Split(' ',StringSplitOptions.RemoveEmptyEntries).Length>=4&&b.Length>=a.Length*.8&&(a==b||a.EndsWith(" "+b,StringComparison.Ordinal))
+        &&oldBody.Contains('?')==newBody.Contains('?')&&Negative(oldBody)==Negative(newBody)&&string.Concat(oldBody.Where(char.IsDigit))==string.Concat(newBody.Where(char.IsDigit)))return last;
+   }
    var before=Words(last);var after=Words(text);
    // Losing an unfinished tail shortly after a full reading is a common fade-out artifact.
    if(now-seen<=650&&before.Length>=3&&after.Length>=2&&after.Length<before.Length&&!EndsSentence(text)&&IsPrefix(after,before))return last;
