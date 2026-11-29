@@ -25,6 +25,7 @@ public class ReleaseParity065Test {
   assertEquals("سلّم الطرد إلى كشك سيليريكا.",CaptionPolicy.localize("Deliver to the Cellerica stall.","سلّم الطرد إلى كشك Cellerica."));assertEquals("اسأل أحد السكان.",CaptionPolicy.localize("Ask a local resident.","اسأل أحد السكان."));
   assertEquals("حسناً، لاحقاً يا بريك",CaptionPolicy.repetition("Alright later, brec.","حسناً، لاحقاً يا بريك حسناً، لاحقاً يا بريك"));assertNotEquals(CaptionPolicy.key("Are you ready?"),CaptionPolicy.key("Are you ready."));
  }
+ @Test public void PicturedObjectiveUsesTheExactReviewedInstruction(){assertEquals("ضع العبوات الناسفة عند أحد أبراج الاتصالات.",FormalArabic.ready("Plant the charges at one of the cell towers"));assertNull(FormalArabic.ready("He said plant the charges at one of the cell towers later."));}
  @Test public void ObjectiveUsesOneLineHeightAndExpandsSideways()throws Exception{
   JSONObject card=ReadingCards.card("mission","المهمة","instructions",ReadingCards.box(.1,.93,.9,.99),ReadingCards.box(.4,.91,.6,.99),true).put("fontSize",32);
   JSONObject value=CaptionPolicy.objective(card,"Plant the charges at one of the cell towers","ضع العبوات الناسفة عند أحد أبراج الاتصالات"),panel=value.getJSONObject("panel"),box=value.getJSONObject("output");

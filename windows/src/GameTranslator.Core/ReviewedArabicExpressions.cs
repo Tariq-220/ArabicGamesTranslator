@@ -9,6 +9,7 @@ public static class ReviewedArabicExpressions
         var (label,body)=CaptionAppearance.SplitSpeaker(source);
         var key=body.Trim().ToLowerInvariant().Replace('’','\'');
         var translated=key switch {
+            "plant the charges at one of the cell towers" or "plant the charges at one of the cell towers."=>"ضع العبوات الناسفة عند أحد أبراج الاتصالات.",
             "suck my fuckin' nuts!" or "suck my fucking nuts!" or "suck my balls!"=>"تبًّا لك، أيها الوغد!",
             _=>null
         };

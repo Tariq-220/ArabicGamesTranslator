@@ -2,6 +2,11 @@ using GameTranslator.Core;
 namespace GameTranslator.Core.Tests;
 public class LatencyRecoveryTests_065
 {
+    [Fact]public void ThePicturedObjectiveHasAnExactReviewedTranslationWithoutRewritingOtherSentences()
+    {
+        Assert.Equal("ضع العبوات الناسفة عند أحد أبراج الاتصالات.",ReviewedArabicExpressions.Find("Plant the charges at one of the cell towers"));
+        Assert.Null(ReviewedArabicExpressions.Find("He told us to plant the charges at one of the cell towers later."));
+    }
     [Theory][InlineData("• Mia: Baby, your mama is a genius.")][InlineData("o. Mia: Baby, your mama is a genius.")][InlineData("L Mia: Baby, your mama is a genius.")][InlineData("i, Mia: Baby, your mama is a genius.")]
     public void RecordedMiaPrefixesShareTheSameSourceKey(string source)=>Assert.Equal("Mia: Baby, your mama is a genius.",ArabicGameNames.NormalizeSpeakerLabels(source));
     [Fact]public async Task RecordedMiaVariantDoesNotStackOrRequestAnotherTranslation()

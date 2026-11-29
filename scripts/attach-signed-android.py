@@ -44,7 +44,7 @@ if stable:
  for name,a in sorted(assets.items()):
   digest=a.get('digest','');assert re.fullmatch(r'sha256:[a-f0-9]{64}',digest),'Missing canonical checksum';checks.append(digest[7:]+'  '+name+'\n')
  sums=out/'SHA256SUMS-All.txt';sums.write_text(''.join(checks));subprocess.run(['gh','release','upload',tag,str(sums),'--repo',repo,'--clobber'],check=True)
-if stable or os.environ.get('PUBLISH_PREVIEW')=='true':
+if os.environ.get('PUBLISH_PREVIEW')=='true':
  if not standalone:
   assert all(f"ArabicGames-Windows-{info['version']}-{part}.zip" in assets for part in ['Full-Install','Update'])
  subprocess.run(['gh','release','edit',tag,'--repo',repo,'--draft=false','--prerelease=false' if stable or standalone else '--prerelease','--latest' if stable else '--latest=false'],check=True);print('Published complete verified release:',tag)
