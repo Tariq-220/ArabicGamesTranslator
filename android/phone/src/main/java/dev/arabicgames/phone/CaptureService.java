@@ -36,7 +36,7 @@ public final class CaptureService extends Service {
  private final AtomicBoolean busy=new AtomicBoolean();
  private final DialogueWorkQueue localQueue=new DialogueWorkQueue();private volatile long lastLocalOcr;
  private boolean isLocal(){return engine!=null&&(AiPreferences.NATIVE.equals(engine.provider)||AiPreferences.LOCAL.equals(engine.provider));}
- private boolean localOcrAllowed(){return SystemClock.elapsedRealtime()-lastLocalOcr>=(isLocal()?LocalTiming.interval(this):200);}
+ private boolean localOcrAllowed(){return SystemClock.elapsedRealtime()-lastLocalOcr>=(isLocal()?LocalTiming.interval(this):ReadingOptions.captureMs(this));}
  private final SubtitleGate gate=new SubtitleGate();
  private volatile AiPreferences.Config engine;
  private String primaryRegion="";private PhoneAreas areas;private final java.util.concurrent.ExecutorService areaWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -117,7 +117,7 @@ public final class CaptureService extends Service {
   Image image=null;Bitmap cropped=null;
   long now=SystemClock.elapsedRealtime();
   try {
-   image=from.acquireLatestImage();if(image==null||closed||!ready||!localOcrAllowed()||now-sampled<(isLocal()?LocalTiming.interval(this):300)||!busy.compareAndSet(false,true))return;
+   image=from.acquireLatestImage();if(image==null||closed||!ready||!localOcrAllowed()||now-sampled<(isLocal()?LocalTiming.interval(this):ReadingOptions.captureMs(this))||!busy.compareAndSet(false,true))return;
    sampled=now;int generation=epoch;
    Image.Plane p=image.getPlanes()[0];ByteBuffer buffer=p.getBuffer();int paddedWidth=p.getRowStride()/p.getPixelStride();
    Bitmap full=Bitmap.createBitmap(paddedWidth,image.getHeight(),Bitmap.Config.ARGB_8888);full.copyPixelsFromBuffer(buffer);
@@ -198,7 +198,7 @@ public final class CaptureService extends Service {
      int bitmapWidth=bitmap.getWidth(),bitmapHeight=bitmap.getHeight();bitmap.recycle();if(closed||generation!=epoch){busy.set(false);return;}
      String observed=ReadingRegion.sourceLimit(SubtitleGate.normalize(dialogueText(result,bitmapWidth,bitmapHeight)));Status.observedOcr=observed;String cleaned=getSharedPreferences("reading",0).getBoolean("dialogueOnly",true)?CaptionNoise.clean(this,observed,AiPreferences.game(this)):observed;String text=DialogueProfile.english(cleaned,AiPreferences.game(this));long readDone=SystemClock.elapsedRealtime();
      if(text.isEmpty()){PipelineMetrics.empty.incrementAndGet();if(!observed.isEmpty()&&cleaned.isEmpty())PipelineMetrics.filtered.incrementAndGet();
-      if(readDone-lastText>1200&&readDone-lastPresentedAt>=700){gate.absent();lease.clear();if(!Status.arabic.isEmpty()){Status.arabic="";if(server!=null)server.clear();}}
+      if(readDone-lastText>ReadingOptions.goneMs(this)&&readDone-lastPresentedAt>=700){gate.absent();lease.clear();if(!Status.arabic.isEmpty()){Status.arabic="";if(server!=null)server.clear();}}
       if(!observed.isEmpty()&&cleaned.isEmpty())Status.message="تم تجاهل قوائم Xbox أو أسماء الطاقم. خيار الحوار فقط من قائمة الجلسة.";else if(readDone-started>10000&&readDone-lastText>10000)Status.message="لم يظهر نص: فعّل ترجمة اللعبة الإنجليزية. قد يكون البث أسود أو محميًا من الالتقاط؛ لا يمكن قراءة محتوى محمي.";
       busy.set(false);return;
      }
@@ -210,7 +210,7 @@ public final class CaptureService extends Service {
      if(reviewed!=null){Status.source=text;publishReady(text,reviewed,now,readDone,generation,"تصحيحك المعتمد — بدون طلب محرك");return;}
      String packed=GameNames.same(pack.game,AiPreferences.game(this))?pack.find(text):null;
      if(packed!=null&&!FormalArabic.needsRephrase(text,packed)&&!gate.alreadyShown(text)){Status.source=text;publishReady(text,packed,now,readDone,generation,"حزمة عربية: "+pack.game);return;}
-     if(!gate.accept(text,readDone,isLocal()?LocalTiming.settle(this):180)){busy.set(false);return;}
+     if(!gate.accept(text,now,isLocal()?LocalTiming.settle(this):ReadingOptions.settleMs(this))){busy.set(false);return;}
      Status.source=text;String known=gate.cached(text);
      if(known!=null){publishReady(text,known,now,readDone,generation,"ذاكرة الترجمة — "+(engine!=null&&engine.cloud()?engine.label():"محلي"));return;}
      if(engine!=null&&(engine.cloud()||AiPreferences.NATIVE.equals(engine.provider)||AiPreferences.LOCAL.equals(engine.provider))){
@@ -241,16 +241,16 @@ public final class CaptureService extends Service {
    translator.translate(text).addOnSuccessListener(result::complete).addOnFailureListener(result::completeExceptionally);return result;
   }
   java.util.concurrent.ExecutorService queue=selected.cloud()?areaWorker:aiWorker;
-  queue.execute(()->{if(closed){result.completeExceptionally(new IllegalStateException("Closed"));return;}try{LocalModels.Session local=localSession;String arabic=AiPreferences.NATIVE.equals(selected.provider)?(local==null?"":local.translate(text)):AiClient.translate(selected,text,java.util.Collections.emptyList());if(arabic.trim().isEmpty())throw new java.io.IOException("Empty translation");result.complete(FormalArabic.normalize(arabic));}catch(Exception error){result.completeExceptionally(error);}});return result;
+  queue.execute(()->{if(closed){result.completeExceptionally(new IllegalStateException("Closed"));return;}try{LocalModels.Session local=localSession;String arabic=AiPreferences.NATIVE.equals(selected.provider)?(local==null?"":local.translate(text)):AiClient.translate(selected,text,java.util.Collections.emptyList());if(arabic.trim().isEmpty())throw new java.io.IOException("Empty translation");result.complete(CaptionPolicy.repetition(text,CaptionPolicy.localize(text,FormalArabic.normalize(arabic))));}catch(Exception error){result.completeExceptionally(error);}});return result;
  }
  private void publish(String text,String arabic,long captured,long readDone,long translated,int generation,String origin){publish(text,arabic,captured,readDone,translated,generation,origin,true);}
  private void publish(String text,String arabic,long captured,long readDone,long translated,int generation,String origin,boolean releaseFrame){publish(text,arabic,captured,readDone,translated,generation,origin,releaseFrame,-1,0);}
  private void publish(String text,String arabic,long captured,long readDone,long translated,int generation,String origin,boolean releaseFrame,long inferenceMs,long queueMs){
   if(!origin.startsWith("تصحيحك المعتمد"))arabic=CommunityCorrections.improve(this,AiPreferences.game(this),text,DialogueProfile.arabic(text,arabic,AiPreferences.game(this)));
-  arabic=FormalArabic.normalize(arabic);
+  arabic=CaptionPolicy.repetition(text,CaptionPolicy.localize(text,FormalArabic.normalize(arabic)));
   try{
    if(closed||generation!=epoch)return;
-   String previous=presentedArabic;long previousAt=lastPresentedAt;boolean stack=!previous.isEmpty()&&translated-previousAt<700&&!dev.arabicgames.SubtitleGate.fingerprint(presentedSource).equals(dev.arabicgames.SubtitleGate.fingerprint(text));
+   String previous=presentedArabic;long previousAt=lastPresentedAt;boolean stack=!previous.isEmpty()&&translated-previousAt<700&&!CaptionPolicy.key(presentedSource).equals(CaptionPolicy.key(text))&&!CaptionPolicy.sharesTurn(presentedSource,text);
    final String latest=arabic,display=stack?previous+"\n"+arabic:arabic;final long presentation=SystemClock.elapsedRealtime();lastPresentedAt=presentation;presentedSource=text;presentedArabic=arabic;
    PipelineMetrics.published.incrementAndGet();gate.remember(text,arabic);gate.shown(text);lease.store(text,display,translated);Status.arabic=display;
    if(getSharedPreferences("reading",0).getBoolean("history",true))DialogueStore.get(this).add(engine==null?"":engine.game,getSharedPreferences("reading",0).getString("region","subtitles"),text,arabic,origin,readDone-captured,translated-readDone,translated-captured,inferenceMs,queueMs);
