@@ -129,12 +129,12 @@ public class LatencyRecoveryTests_064
     {
         Assert.Equal(new[]{"MEET DRE'QUÅN","Jason only","Help Dre'Quan enact his plan to get back at DWNPLY."},MapTextPieces.Split("n MEET DRE'QUÅN\nJ Jason only\nHelp Dre'Quan enact his plan to get\nback at DWNPLY."));
     }
-    [Fact]public async Task RecordedUnknownFirstSpeakerIsCorrectedWithoutStackingADuplicate()
+    [Fact]public async Task RecordedDamagedFirstSpeakerIsCanonicalFromTheFirstFrame()
     {
         long at=0;var sender=new FakeSender();var engine=new SpeakerEngine();
         var pipeline=new SubtitlePipeline(new FakeReader("Nason: Yeah. yeah maybe some other time.","Jason: Yeah, yeah maybe some other time."),engine,sender,clock:()=>at){GuardDamagedRereads=true,KeepRapidReplies=true,MinimumDisplayMs=700};
         await pipeline.ProcessAsync(Frame.Blank(32,32),new());await pipeline.WaitForTranslationsAsync();at=230;await pipeline.ProcessAsync(Frame.Blank(32,32),new());await pipeline.WaitForTranslationsAsync();
-        Assert.Equal("جيسون: نعم، ربما في وقت آخر.",sender.Sent[^1]);Assert.DoesNotContain('\n',sender.Sent[^1]);Assert.True(sender.Replaces[^1]);
+        Assert.Equal("جيسون: نعم، ربما في وقت آخر.",Assert.Single(sender.Sent));Assert.Single(engine.Requested);Assert.DoesNotContain('\n',sender.Sent[^1]);
     }
     [Fact]public async Task RecordedPunctuationInDriverLabelDoesNotBecomeANewSpeaker()
     {
