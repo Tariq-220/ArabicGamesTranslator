@@ -18,7 +18,7 @@ public static partial class ArabicOutputQuality
         }
         return result.ToString();
     }
-    [GeneratedRegex(@"^(?:[-–—]\s*)?[A-Z][A-Za-z'’.-]*(?: [A-Z][A-Za-z'’.-]*){0,2}:\s*")]
+    [GeneratedRegex(@"^(?:[-–—]\s*)?\p{Lu}[\p{L}\p{M}'’.-]*(?: \p{Lu}[\p{L}\p{M}'’.-]*){0,2}:\s*")]
     private static partial Regex SpeakerLabel();
 
     public static bool Accepts(string source, string translated)
@@ -28,8 +28,17 @@ public static partial class ArabicOutputQuality
         var sourceLine=CaptionAppearance.SplitSpeaker(source);var targetLine=CaptionAppearance.SplitSpeaker(translated);
         if(sourceLine.Name.Length>0&&sourceLine.Body.Any(char.IsLetter)&&targetLine.Name.Length>0&&!targetLine.Body.Any(char.IsLetter))return false;
         // A source-grounded speaker label is metadata. An unfamiliar character name must not reject an Arabic body.
-        var speakers=source.Split('\n').Select(CaptionAppearance.SplitSpeaker).Where(p=>p.Name.Length>0).Select(p=>p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        translated=string.Join("\n",translated.Split('\n').Select(row=>{var p=CaptionAppearance.SplitSpeaker(row);return p.Name.Length>0&&speakers.Contains(p.Name)?p.Body:row;}));
+        var sourceRows=DialogueInput(source).Split('\n').Where(r=>r.Trim().Length>0).Select(CaptionAppearance.SplitSpeaker).ToArray();
+        var targetRows=translated.Split('\n').Where(r=>r.Trim().Length>0).ToArray();
+        var wrappedTurn=sourceRows.Length==1&&sourceRows[0].Name.Length>0&&targetRows.Skip(1).All(r=>CaptionAppearance.SplitSpeaker(r).Name.Length==0);
+        var speakers=sourceRows.Where(p=>p.Name.Length>0).Select(p=>SpeakerKey(p.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        translated=string.Join("\n",targetRows.Select((row,index)=>{var p=CaptionAppearance.SplitSpeaker(row);
+            // Speaker metadata can be transliterated only partly. Validate the
+            // complete body, rather than rejecting it for a Latin letter in its label.
+            var aligned=(sourceRows.Length==targetRows.Length||wrappedTurn&&index==0)&&sourceRows[index].Name.Length>0
+                &&p.Name.Any(c=>c is >= '\u0620' and <= '\u06ff')
+                &&Latin().Matches(p.Name).All(m=>SpeakerKey(sourceRows[index].Name).Contains(SpeakerKey(m.Value),StringComparison.OrdinalIgnoreCase));
+            return p.Name.Length>0&&(aligned||speakers.Contains(SpeakerKey(p.Name)))?p.Body:row;}));
         translated=ArabicGameNames.WithoutGroundedTerms(source,translated);
         var letters = translated.Where(char.IsLetter).ToArray();
         var arabic = letters.Count(c => c is >= '\u0620' and <= '\u064a' or >= '\u066e' and <= '\u06d3' or >= '\u06fa' and <= '\u06ff');
@@ -47,6 +56,7 @@ public static partial class ArabicOutputQuality
 
     private static bool SourceWord(string source, string word) => Regex.IsMatch(source,
         @"(?<![A-Za-z0-9])" + Regex.Escape(word) + @"(?![A-Za-z0-9])", RegexOptions.CultureInvariant);
+    private static string SpeakerKey(string name)=>string.Concat(name.Trim().TrimEnd(':','：').Normalize(System.Text.NormalizationForm.FormD).Where(c=>System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c)!=System.Globalization.UnicodeCategory.NonSpacingMark));
     [GeneratedRegex(@"\s+")] private static partial Regex Whitespace();
     [GeneratedRegex(@"[A-Za-z][A-Za-z0-9'-]*")] private static partial Regex Latin();
 }

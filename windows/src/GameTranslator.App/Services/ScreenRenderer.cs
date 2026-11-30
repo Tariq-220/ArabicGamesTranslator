@@ -82,13 +82,38 @@ public static class ScreenRenderer
         if(engine.Calls==0)throw new InvalidOperationException("A real OCR notification must reach translation.");
         File.AppendAllText(Path.Combine(folder,"ocr-probe.txt"),"\nEdge-clipped notification passed real Windows OCR and live message session.");
     }
+    private static void VerifyMapPhoneTransition(WindowsOcrReader reader,string folder)
+    {
+        var source=new CropRegion(.36,.94,.42,.69);
+        Frame Draw(bool phone){
+            int x=(int)(source.Left*1280),y=(int)(source.Top*720),w=(int)((source.Right-source.Left)*1280),h=(int)((source.Bottom-source.Top)*720);
+            var visual=new DrawingVisual();using(var dc=visual.RenderOpen()){
+                dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(20,45,40)),null,new Rect(0,0,1280,720));
+                void Text(string text,double px,double py,double size)=>dc.DrawText(new FormattedText(text,System.Globalization.CultureInfo.GetCultureInfo("en-US"),FlowDirection.LeftToRight,new Typeface("Segoe UI"),size,Brushes.White,1),new Point(px,py));
+                if(!phone)Text("MAP     BRIEF     PROGRESS",300,70,28);
+                dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(42,48,55)),null,new Rect(x,y,w,h));
+                Text(phone?"Randy":"Venture Apartments",x+14,y+12,21);
+                if(phone){Text("We should leave at dawn.",x+14,y+85,18);Text("I will come meet you.",x+14,y+185,18);Text("Do not bring three cars.",x+14,y+285,18);}
+                else {Text("A building with parking",x+14,y+85,20);Text("near the main road.",x+14,y+120,20);}
+            }
+            var bitmap=new RenderTargetBitmap(1280,720,96,96,PixelFormats.Pbgra32);bitmap.Render(visual);var pixels=new byte[1280*720*4];bitmap.CopyPixels(pixels,1280*4,0);return new(pixels,1280,720,1280*4);
+        }
+        long at=0;bool phoneStage=false;var map=ReadingArea.MapCard() with{Source=source,IntervalMs=16};var phoneArea=ReadingArea.Phone() with{Source=source,AutoDetect=false,IntervalMs=16};
+        var mapShown=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);var phoneShown=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);int wrongMap=0;
+        using var session=new ReadingAreaSession([map,phoneArea],()=>reader,new EvidenceTranslator(),()=>at,game:"GTA6");
+        session.Caption+=c=>{if(c.Clear)return;if(c.Id==map.Id){if(phoneStage)Interlocked.Increment(ref wrongMap);mapShown.TrySetResult();}if(c.Id==phoneArea.Id)phoneShown.TrySetResult();};
+        var mapFrame=Draw(false);foreach(var time in new[]{0,150,300}){at=time;session.ProcessAsync(mapFrame).GetAwaiter().GetResult();}mapShown.Task.WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
+        phoneStage=true;var phoneFrame=Draw(true);foreach(var time in new[]{450,600,750}){at=time;session.ProcessAsync(phoneFrame).GetAwaiter().GetResult();}phoneShown.Task.WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
+        if(wrongMap!=0)throw new InvalidOperationException("A map caption leaked into the phone scene.");
+        File.AppendAllText(Path.Combine(folder,"ocr-probe.txt"),"\nMap to phone transition passed real Windows OCR without a map caption leaking into the phone scene.");
+    }
     public static void RunArabic(Application app,string folder)
     {
         Directory.CreateDirectory(folder);app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
         VerifyOpaqueOcr(folder);
         ThemeManager.Apply(app.Resources,true);
         try {
-            if(WindowsOcrReader.Create("en") is {} phoneReader){VerifyPhoneEvidence(phoneReader,folder);VerifyClippedNotification(phoneReader,folder);}
+            if(WindowsOcrReader.Create("en") is {} phoneReader){VerifyPhoneEvidence(phoneReader,folder);VerifyClippedNotification(phoneReader,folder);VerifyMapPhoneTransition(phoneReader,folder);}
             AssertInternalPlayerSelectable();
             AssertObjectiveFontStaysReadable();
             for(int variant=0;variant<10;variant++){

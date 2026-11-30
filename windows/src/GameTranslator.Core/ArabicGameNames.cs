@@ -53,13 +53,16 @@ public static class ArabicGameNames
     public static string Dialogue(string source,string output)
     {
         output=Localize(source,output);
-        var (label,_)=CaptionAppearance.SplitSpeaker(source);var name=label.TrimEnd(':','：').Trim();
-        // Keep the Arabic sentence when OCR has only an unverified Latin author.
-        // Do not invent a character or print the OCR fragment as an English name.
-        if(!source.Contains('\n')&&name.Length>0&&Speaker(name) is null){
-            var (translatedLabel,body)=CaptionAppearance.SplitSpeaker(output);
-            if(translatedLabel.TrimEnd(':','：').Trim().Equals(name,StringComparison.OrdinalIgnoreCase)&&name.Any(c=>c is >= 'A' and <= 'Z' or >= 'a' and <= 'z')&&body.Any(c=>c is >= '\u0600' and <= '\u06ff'))return body;
-        }
+        var originalRows=ArabicOutputQuality.DialogueInput(NormalizeSpeakerLabels(source)).Split('\n').Where(r=>r.Trim().Length>0).Select(CaptionAppearance.SplitSpeaker).ToArray();
+        var translatedRows=output.Split('\n').Where(r=>r.Trim().Length>0).ToArray();
+        var wrappedTurn=originalRows.Length==1&&originalRows[0].Name.Length>0&&translatedRows.Skip(1).All(r=>CaptionAppearance.SplitSpeaker(r).Name.Length==0);
+        // A damaged, partly transliterated unknown label is not an English
+        // sentence. Keep each Arabic turn without inventing or printing an author.
+        if(originalRows.Length==translatedRows.Length||wrappedTurn)output=string.Join('\n',translatedRows.Select((row,i)=>{
+            if(wrappedTurn&&i>0)return row;
+            var original=originalRows[i];var target=CaptionAppearance.SplitSpeaker(row);
+            return original.Name.Length>0&&Speaker(original.Name.TrimEnd(':','：').Trim()) is null&&target.Name.Any(c=>c is >= 'A' and <= 'Z' or >= 'a' and <= 'z')&&target.Body.Any(c=>c is >= '\u0600' and <= '\u06ff')?target.Body:row;
+        }));
         return output;
     }
     public static string Localize(string source,string output)

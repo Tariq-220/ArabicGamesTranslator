@@ -1076,7 +1076,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         if(enabled.Count==0)return;
         areaStatus.Clear();
         var current=new ReadingAreaSession(enabled,()=>services.MakeReader(settings.SourceLanguage) ?? throw new InvalidOperationException("OCR unavailable"),
-            new ProfileTranslator(translationQueue?.Areas??MakeTranslator(),DialogueGame,validateArabic:settings.TargetLanguage=="ar",joinLines:false),reviewedLookup:text=>ReadyArabic(DialogueGame,text),isDialogue:(text,box)=>pipeline?.IsDialogueFragment(text,box)??false);
+            new ProfileTranslator(translationQueue?.Areas??MakeTranslator(),DialogueGame,validateArabic:settings.TargetLanguage=="ar",joinLines:false),reviewedLookup:text=>ReadyArabic(DialogueGame,text),isDialogue:(text,box)=>pipeline?.IsDialogueFragment(text,box)??false,game:settings.SourceLanguage.StartsWith("en",StringComparison.OrdinalIgnoreCase)?DialogueGame:null);
         current.Trace+=entry=>{if(ReferenceEquals(areaSession,current))post(()=>AreaTraceObserved?.Invoke(entry));};
         current.Status+=(id,status)=>{if(ReferenceEquals(areaSession,current))areaStatus[id]=status;};
         current.Caption+=caption=>{if(!ReferenceEquals(areaSession,current))return;server.SendArea(caption);post(()=>AreaCaptionShown?.Invoke(caption));};

@@ -2,7 +2,7 @@
 namespace GameTranslator.Core;
 
 /// <summary>Auxiliary areas never share a candidate/queue/display with dialogue.
-/// One OCR operation per submitted frame; one in-flight translation and one latest candidate per area.
+/// One area per submitted frame; one in-flight translation and one latest candidate per area.
 /// No provider or subscriber is called while holding a state lock.</summary>
 public sealed class ReadingAreaSession : IDisposable
 {
@@ -28,6 +28,8 @@ public sealed class ReadingAreaSession : IDisposable
     private readonly Func<long> now;
     private readonly Func<string,string?>? reviewed;
     private readonly Func<string,TextBox,bool>? dialogue;
+    private readonly bool requireMapScene;
+    private ITextReader? sceneReader;private Frame? sceneHeader;private TextBox? navigation;private bool onMap;private long sceneAt=long.MinValue/2;
     private readonly CancellationTokenSource lifetime=new();
     private int cursor, processing;
     private bool disposed;
@@ -44,9 +46,9 @@ public sealed class ReadingAreaSession : IDisposable
     private string RejectedOutput(string source)=>(translator as IRejectedTranslationDiagnostics)?.RejectedOutput(source)??"";
 
     public ReadingAreaSession(IEnumerable<ReadingArea> areas, Func<ITextReader> makeReader,
-        ITextTranslator translator, Func<long>? clock=null,Func<string,string?>? reviewedLookup=null,Func<string,TextBox,bool>? isDialogue=null)
+        ITextTranslator translator, Func<long>? clock=null,Func<string,string?>? reviewedLookup=null,Func<string,TextBox,bool>? isDialogue=null,string? game=null)
     {
-        this.translator=translator;this.makeReader=makeReader;reviewed=reviewedLookup;dialogue=isDialogue;now=clock??(()=>Environment.TickCount64);
+        this.translator=translator;this.makeReader=makeReader;reviewed=reviewedLookup;dialogue=isDialogue;now=clock??(()=>Environment.TickCount64);requireMapScene=MapSceneEvidence.Required(game);
         states=ReadingArea.Unique(areas).Where(a=>a.Enabled&&a.Kind!=ReadingAreaKind.Dialogue).Take(8)
             .GroupBy(a=>a.Id,StringComparer.Ordinal).Select(g=>new State(g.First().Validate(),makeReader())).ToList();
     }
@@ -88,6 +90,10 @@ public sealed class ReadingAreaSession : IDisposable
             }
             if(state is null)return;
             var s=state;s.FullWidth=frame.Width;s.FullHeight=frame.Height;
+            bool? mapScene=null;
+            if(requireMapScene&&s.Area.Kind==ReadingAreaKind.MapCard&&(s.Visible||s.Candidate.Length>0)&&!(mapScene=MapVisible(frame,true)).Value){
+                ClearConflicting(s);Status?.Invoke(s.Area.Id,"أُغلقت الخريطة؛ أُلغيت نتيجتها السابقة قبل عرضها فوق الجوال.");return;
+            }
             var source=s.Area.Source;var actualSource=new TextBox(source.Left,source.Top,source.Right,source.Bottom);
             var crop=frame.Crop((int)(source.Left*frame.Width),(int)(source.Top*frame.Height),
                 Math.Max(1,(int)((source.Right-source.Left)*frame.Width)),Math.Max(1,(int)((source.Bottom-source.Top)*frame.Height)));
@@ -136,6 +142,9 @@ public sealed class ReadingAreaSession : IDisposable
                 if(rawMap.Lines.Count>0&&reading.Lines.Count==0){var key=Key(rawMap.Text);if(s.LastRejected!=key){s.LastRejected=key;Trace?.Invoke(new(s.Area.Id,s.Area.Name,rawMap.Text,"","ignored_unverified_map"));}Observe(s,"",null,crop);Status?.Invoke(s.Area.Id,"قرأ OCR نصًا، لكن لم تتأكد خلفية وصف الخريطة داخل المربع؛ راجع منطقة القراءة.");return;}
             }
             reading=AuxiliaryReadingEvidence.Select(reading,s.Area.Kind);
+            if(requireMapScene&&s.Area.Kind==ReadingAreaKind.MapCard&&reading.Lines.Count>0&&!(mapScene??MapVisible(frame,true))){
+                ClearConflicting(s);Status?.Invoke(s.Area.Id,"الخريطة غير ظاهرة؛ أوقفت قراءة وصفها وترجمتها المعلّقة.");return;
+            }
             if(reading.Lines.Count>0)lock(gate)s.SourceReading=reading;
             var messageArea=s.Area.Kind is ReadingAreaKind.Phone or ReadingAreaKind.Notification;
             var panel=s.Area.Structured||messageArea?SpatialText.Build(crop,reading,s.Area.Kind,includeImage:false):null;
@@ -156,6 +165,13 @@ public sealed class ReadingAreaSession : IDisposable
                 if(log)Trace?.Invoke(new(s.Area.Id,s.Area.Name,originalMessage.Text,"","ignored_wrong_content"));return;
             }
             if(!phoneAccepted){var key=Key(originalMessage.Text);if(key.Length>0&&s.LastRejected!=key){s.LastRejected=key;Trace?.Invoke(new(s.Area.Id,s.Area.Name,originalMessage.Text,"","ignored_unverified_phone",Error:PhoneReadingEvidence.Describe(crop,originalMessage,locatedPhone)));}Status?.Invoke(s.Area.Id,"لم تتأكد محادثة الجوال؛ اختر منطقة شاشة الجوال أو بطاقة جوال السيارة.");Observe(s,"",null,crop);return;}
+            if(requireMapScene&&s.Area.Kind==ReadingAreaKind.Phone&&reading.Lines.Count>0){
+                bool mapPending;lock(gate)mapPending=states.Any(x=>x.Area.Kind==ReadingAreaKind.MapCard&&(x.Visible||x.Candidate.Length>0));
+                if(MapVisible(frame,!knownPhonePage||mapPending)){
+                    ClearConflicting(s);Status?.Invoke(s.Area.Id,"هذه صفحة الخريطة؛ أوقفت بطاقة الجوال حتى تظهر محادثته.");return;
+                }
+                ClearMapOwners();
+            }
             if(messageArea){
                 if(panel is not {Cells.Count:>0}){Status?.Invoke(s.Area.Id,"قُرئ نص بلا مواضع رسائل؛ بانتظار قراءة مكانية، دون تحويله إلى مربع حوار.");Observe(s,"",null,crop);return;}
                 // Claim the measured cells before page stabilization or translation. Different OCR
@@ -185,6 +201,35 @@ public sealed class ReadingAreaSession : IDisposable
                 :lines>0?$"قُرئت {lines} أسطر · بانتظار ثبات النص":"اللوحة موجودة، لكن OCR لم يقرأ نصًا.";
         }
         Status?.Invoke(s.Area.Id,status);
+    }
+
+    private bool MapVisible(Frame frame,bool force)
+    {
+        // Inspect only the navigation strip, only after an area has plausible
+        // content. Identical headers and stable phone pages reuse their proof.
+        var header=frame.Crop(0,0,frame.Width,Math.Max(1,(int)(frame.Height*.35))).Fit(1200);var at=now();
+        if(sceneHeader is {} previous&&previous.Width==header.Width&&previous.Height==header.Height&&at-sceneAt<1500&&SameNavigation(previous,header,onMap?navigation:null))return onMap;
+        if(!force&&!onMap&&at-sceneAt<500)return false;
+        sceneHeader=header;sceneAt=at;
+        try{
+            var reading=(sceneReader??=makeReader()).ReadSpatial(header);onMap=MapSceneEvidence.Present(reading);
+            navigation=onMap?reading.Lines.Where(l=>l.Box is not null&&System.Text.RegularExpressions.Regex.IsMatch(l.Text,@"\b(?:MAP|BRIEF|PROGRESS)\b")).Select(l=>l.Box!.Value).Cast<TextBox?>().Aggregate((TextBox?)null,(a,b)=>a is {} old?old.Union(b!.Value):b):null;
+            return onMap;
+        }
+        catch{onMap=false;sceneAt=long.MinValue/2;return false;}
+    }
+    private static bool SameNavigation(Frame previous,Frame current,TextBox? navigation)
+    {
+        if(navigation is not {} b)return previous.Pixels.AsSpan().SequenceEqual(current.Pixels);
+        int left=Math.Clamp((int)(b.Left*current.Width)-3,0,current.Width),right=Math.Clamp((int)Math.Ceiling(b.Right*current.Width)+3,left,current.Width);
+        int top=Math.Clamp((int)(b.Top*current.Height)-3,0,current.Height),bottom=Math.Clamp((int)Math.Ceiling(b.Bottom*current.Height)+3,top,current.Height);
+        for(int y=top;y<bottom;y++)if(!previous.Pixels.AsSpan(y*previous.Stride+left*4,(right-left)*4).SequenceEqual(current.Pixels.AsSpan(y*current.Stride+left*4,(right-left)*4)))return false;
+        return right>left&&bottom>top;
+    }
+    private void ClearMapOwners()
+    {
+        State[] maps;lock(gate)maps=states.Where(s=>s.Area.Kind==ReadingAreaKind.MapCard&&(s.Visible||s.Candidate.Length>0)).ToArray();
+        foreach(var map in maps)ClearConflicting(map);
     }
 
     private bool SuppressDuplicate(State state,PanelLayout panel,TextBox source)
