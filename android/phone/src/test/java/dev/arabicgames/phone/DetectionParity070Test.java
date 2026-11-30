@@ -30,7 +30,7 @@ public class DetectionParity070Test {
  @Test public void PartialPhoneReadKeepsOtherMessagesForABoundedTime()throws Exception{
   Context c=RuntimeEnvironment.getApplication();c.getSharedPreferences("reading",0).edit().clear().commit();JSONObject phone=ReadingCards.card("phone","الجوال","phone",ReadingCards.box(.3,.1,.75,.95),ReadingCards.box(.05,.1,.4,.95),true);ReadingCards.save(c,new JSONArray().put(phone));
   List<JSONObject> output=new ArrayList<>();PhoneAreas areas=new PhoneAreas(c,s->CompletableFuture.completedFuture("ترجمة عربية واضحة."),output::add,null);
-  List<PhoneAreas.Row> rows=chat(.1f);accept(areas,rows);advance(200);accept(areas,chat(.1f));assertFalse(output.isEmpty());
+  List<PhoneAreas.Row> rows=chat(.1f);accept(areas,rows);advance(200);accept(areas,chat(.1f));assertFalse(output.isEmpty());assertTrue(areas.ownsSource("I will come meet you."));assertFalse(areas.ownsSource("Jason: I will come meet you."));
   advance(1500);accept(areas,new ArrayList<>(chat(.1f).subList(1,3)));JSONObject shown=output.get(output.size()-1);assertEquals(4,shown.getJSONObject("panel").getJSONArray("cells").length());
   advance(4500);accept(areas,new ArrayList<>(chat(.1f).subList(1,3)));assertEquals(3,output.get(output.size()-1).getJSONObject("panel").getJSONArray("cells").length());areas.close();
  }

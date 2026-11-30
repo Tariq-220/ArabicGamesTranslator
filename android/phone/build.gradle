@@ -13,7 +13,7 @@ android {
   unitTests.all {
    maxHeapSize = '2g'
    forkEvery = 20
-   systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
+   systemProperty 'robolectric.dependency.repo.url', System.getenv('ROBOLECTRIC_REPO') ?: 'https://repo.maven.apache.org/maven2'
    ['http.proxyHost','http.proxyPort','https.proxyHost','https.proxyPort','javax.net.ssl.trustStore'].each { key -> if(System.getProperty(key)) systemProperty key,System.getProperty(key) }
   }
  }

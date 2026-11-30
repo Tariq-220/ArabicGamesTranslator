@@ -70,6 +70,30 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
+      - name: Prefetch and verify the Android 35 UI test runtime once
+        shell: bash
+        run: |
+          python - <<'PYCODE'
+          import os,pathlib,subprocess,hashlib,re
+          version='15-robolectric-12650502-i7'
+          root=pathlib.Path(os.environ['HOME'])/'.m2/repository/org/robolectric/android-all-instrumented'/version
+          root.mkdir(parents=True,exist_ok=True)
+          prefix='android-all-instrumented-'+version
+          for extension in ['pom','jar']:
+              file=root/(prefix+'.'+extension)
+              suffix='/org/robolectric/android-all-instrumented/'+version+'/'+file.name
+              for host in ['https://repo.maven.apache.org/maven2','https://maven-central.storage-download.googleapis.com/maven2']:
+                  code=subprocess.run(['curl','--fail','--silent','--show-error','--retry','3','--retry-delay','2','--output',str(file)+'.sha512',host+suffix+'.sha512']).returncode
+                  if code:continue
+                  expected=pathlib.Path(str(file)+'.sha512').read_text().strip().split()[0]
+                  assert re.fullmatch('[a-fA-F0-9]{128}',expected)
+                  if not file.exists() or hashlib.file_digest(file.open('rb'),'sha512').hexdigest()!=expected.lower():
+                      if subprocess.run(['curl','--fail','--silent','--show-error','--retry','3','--retry-delay','2','--output',str(file),host+suffix]).returncode:continue
+                  assert hashlib.file_digest(file.open('rb'),'sha512').hexdigest()==expected.lower()
+                  break
+              else:raise RuntimeError('UI runtime download failed')
+          print('Android UI test runtime verified in the local Maven cache.')
+          PYCODE
       - name: TV and LAN protocol tests (no APK packaging)
         env:
           ROBOLECTRIC_REPO: https://maven-central.storage-download.googleapis.com/maven2
