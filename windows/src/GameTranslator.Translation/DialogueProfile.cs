@@ -14,10 +14,6 @@ public static class DialogueProfile {
  public static Reading DialogueOnly(Reading reading,TextBox area,string game){
   reading=new Reading(reading.Lines.Select(line=>line with{Text=ArabicGameNames.NormalizeSpeakerLabels(line.Text)}).Where(line=>!IsInterfaceText(line.Text)&&!IsCaptureChrome(line.Text)&&!KnownHud(line.Text)));
   if(Regex.IsMatch(game.Trim(),@"^(?:GTA\s*(?:6|VI)|Grand Theft Auto VI)$",RegexOptions.IgnoreCase)){
-   // Exact trailing-glyph readings recorded in 0.5.17; never strip letters
-   // generally from words, names, numbers, or a different sentence.
-   text=Regex.Replace(text,@"\bfull decentralizationv\b","full decentralization",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
-   text=Regex.Replace(text,@"\bprincipal agentsr\b","principal agents",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
    // Classify the complete subtitle block, not each row: a short wrapped row or a
    // detached coloured speaker at the edge still belongs to its central dialogue.
    var block=SpeakerMerge.AttachStandaloneLabels(reading).WithoutButtonPrompts().WithoutOcrNoise().SubtitleBlock(area);
@@ -50,6 +46,10 @@ public static class DialogueProfile {
   // Complete two-word utterance observed alternating during a fade. Do not
   // rewrite the same words inside longer sentences or discard a question.
   if(Regex.IsMatch(game.Trim(),@"^(?:GTA\s*(?:6|VI)|Grand Theft Auto VI)$",RegexOptions.IgnoreCase)){
+   // Exact trailing-glyph readings recorded in 0.5.17; never strip letters
+   // generally from words, names, numbers, or a different sentence.
+   text=Regex.Replace(text,@"\bfull decentralizationv\b","full decentralization",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+   text=Regex.Replace(text,@"\bprincipal agentsr\b","principal agents",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
    var(label,body)=CaptionAppearance.SplitSpeaker(text);
    if(Regex.IsMatch(body.Trim(),@"^(?:OkaL|Okaym|Okay)[\s,.;:]+(?:Shit|Shi€)[\s!.;:]*$",RegexOptions.IgnoreCase))text=(label.Length>0?label+" ":"")+"Okay. Shit.";
   }
