@@ -23,7 +23,7 @@ public class CaptionPresentationTests
  [Fact] public void InstructionsHaveAnOptionalViceCityFrameAndDistinctSourceOutputNumbers(){var a=ReadingArea.Instructions().Validate();Assert.True(a.Appearance!.Accent);Assert.Equal("tajawal",a.Appearance.Font);Assert.NotEqual(a.Source,a.Output);Assert.True(a.Source.Top>a.Output.Top);}
  [Fact] public async Task ClosedPhoneCannotReadSceneryOrCreateAFalseConversation(){
   var reader=new CountReader();var engine=new CountEngine();using var session=new ReadingAreaSession([ReadingArea.Phone()],()=>reader,engine);
-  await session.ProcessAsync(Frame.Blank(1280,720));Assert.InRange(reader.Calls,0,1);Assert.Equal(0,engine.Calls);
+  await session.ProcessAsync(Frame.Blank(1280,720));Assert.Equal(0,reader.Calls);Assert.Equal(0,engine.Calls);
  }
  [Fact] public async Task VisiblePhoneRenewsItsPanelWithoutRepeatingInference(){
   long now=0;var reader=new CountReader();var engine=new CountEngine();var f=Frame.Blank(300,600);Fill(f,0,0,300,600,235,235,235);

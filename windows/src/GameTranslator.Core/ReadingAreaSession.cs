@@ -15,8 +15,7 @@ public sealed class ReadingAreaSession : IDisposable
         public Reading SourceReading=Reading.Empty;
         public long Since, Seen, ReadAt=long.MinValue/2, Revision, Generation;
         public Frame? CachedFrame;public Reading CachedReading=Reading.Empty;public long CachedAt;
-        public long PhoneFallbackAt=long.MinValue/2,FullPhoneUntil=long.MinValue/2;public CropRegion? VerifiedPhoneFocus;
-        public long NoticeFallbackAt=long.MinValue/2,NoticeVerifiedUntil=long.MinValue/2;
+        public long PhoneFallbackAt=long.MinValue/2,FullPhoneUntil=long.MinValue/2;
         public CancellationTokenSource? ActiveTranslation;
         public int Misses;public long MissingSince;public bool Busy, Visible,ConfirmNotification;public long RetryAt;public int Failures;
         public CropRegion? Output;public PanelLayout? Panel,LastPanel,LastSourcePanel;public Frame? PanelFrame;public long LastEmit;public string LastRejected="";
@@ -95,38 +94,20 @@ public sealed class ReadingAreaSession : IDisposable
             Frame? fullPhone=null;var selectedSource=actualSource;bool locatedPhone=false,locatedNotification=false;
             if(s.Area.Kind==ReadingAreaKind.Phone&&s.Area.Structured&&s.Area.AutoDetect){
                 fullPhone=crop;locatedPhone=now()<s.FullPhoneUntil;
-                if(now()<s.FullPhoneUntil&&s.VerifiedPhoneFocus is {} remembered){actualSource=new TextBox(remembered.Left,remembered.Top,remembered.Right,remembered.Bottom).PlacedIn(actualSource);crop=RegionCropper.Crop(crop,remembered);}
-                else if(now()>=s.FullPhoneUntil){var detected=SpatialText.FindPhone(crop);var phone=s.Phone.Locate(detected,now());
+                if(now()>=s.FullPhoneUntil){var detected=SpatialText.FindPhone(crop);var phone=s.Phone.Locate(detected,now());
                     if(phone is not null&&(detected is not null||SpatialText.PhoneSurfacePresent(crop,phone))){locatedPhone=true;actualSource=new TextBox(phone.Left,phone.Top,phone.Right,phone.Bottom).PlacedIn(actualSource);crop=RegionCropper.Crop(crop,phone);}
-                    else if(now()-s.PhoneFallbackAt<1000){return;}else s.PhoneFallbackAt=now();
+                    else if(!SpatialText.PhoneSurfacePresent(crop,new(0,1,0,1))||now()-s.PhoneFallbackAt<1000){Observe(s,"",null,crop);return;}else s.PhoneFallbackAt=now();
                 }
             }
-            bool noticeFallback=false;
-            if(s.Area.Kind==ReadingAreaKind.Notification&&s.Area.Structured&&s.Area.AutoDetect){var message=SpatialText.FindMessage(crop);if(message is null){
-                if(now()>=s.NoticeVerifiedUntil&&now()-s.NoticeFallbackAt<1000)return;
-                s.NoticeFallbackAt=now();noticeFallback=true;
-            }else{locatedNotification=true;actualSource=new TextBox(message.Left,message.Top,message.Right,message.Bottom).PlacedIn(actualSource);crop=RegionCropper.Crop(crop,message);} }
+            if(s.Area.Kind==ReadingAreaKind.Notification&&s.Area.Structured&&s.Area.AutoDetect){var message=SpatialText.FindMessage(crop);if(message is null){Status?.Invoke(s.Area.Id,"لم تُكتشف بطاقة التنبيه؛ راجع مربع القراءة أو استخدم حدوده مباشرة.");Observe(s,"",null,crop);return;}locatedNotification=true;actualSource=new TextBox(message.Left,message.Top,message.Right,message.Bottom).PlacedIn(actualSource);crop=RegionCropper.Crop(crop,message); }
             lifetime.Token.ThrowIfCancellationRequested();
             var unchanged=ReuseIdenticalFrames&&s.CachedFrame is {} previous&&now()-s.CachedAt<1000&&previous.Width==crop.Width&&previous.Height==crop.Height&&previous.Stride==crop.Stride&&previous.Pixels.AsSpan().SequenceEqual(crop.Pixels);
             var reading=unchanged?s.CachedReading:s.Area.Kind==ReadingAreaKind.Instructions?s.Reader.ReadLines(crop,true):s.Reader.ReadSpatial(crop);
-            // Focus OCR positions inside an expanded user selection. No settings
-            // change and no second read; background pixels cannot veto a real page.
-            if(fullPhone is not null&&crop==fullPhone&&MessageRegionEvidence.Phone(crop,reading,actualSource) is {} focus){
-                reading=MessageRegionEvidence.Project(reading,focus);crop=RegionCropper.Crop(crop,focus);
-                actualSource=new TextBox(focus.Left,focus.Top,focus.Right,focus.Bottom).PlacedIn(actualSource);locatedPhone=true;s.VerifiedPhoneFocus=focus;s.FullPhoneUntil=now()+1500;
-            }
-            if(noticeFallback){
-                var noticeFocus=MessageRegionEvidence.Notification(crop,reading,source,(text,b)=>dialogue?.Invoke(text,b.PlacedIn(actualSource))??false);
-                if(noticeFocus is null){Status?.Invoke(s.Area.Id,"لم تتأكد بطاقة التنبيه بعد فحص النص والشكل.");Observe(s,"",null,crop);return;}
-                reading=MessageRegionEvidence.Project(reading,noticeFocus);crop=RegionCropper.Crop(crop,noticeFocus);
-                actualSource=new TextBox(noticeFocus.Left,noticeFocus.Top,noticeFocus.Right,noticeFocus.Bottom).PlacedIn(actualSource);locatedNotification=true;s.NoticeVerifiedUntil=now()+1500;
-            }
             // An automatically detected inner light rectangle can omit the contact/header.
             // Recover only inside the original user box, at most one extra read per second.
             if(fullPhone is not null&&crop!=fullPhone&&!PhoneReadingEvidence.Incompatible(reading,true)&&!PhoneReadingEvidence.Accepts(crop,reading,source,locatedPhone,false)&&now()-s.PhoneFallbackAt>=1000){
                 s.PhoneFallbackAt=now();var complete=s.Reader.ReadSpatial(fullPhone);
-                if(MessageRegionEvidence.Phone(fullPhone,complete,selectedSource) is {} recoveredFocus){reading=MessageRegionEvidence.Project(complete,recoveredFocus);crop=RegionCropper.Crop(fullPhone,recoveredFocus);actualSource=new TextBox(recoveredFocus.Left,recoveredFocus.Top,recoveredFocus.Right,recoveredFocus.Bottom).PlacedIn(selectedSource);s.VerifiedPhoneFocus=recoveredFocus;s.FullPhoneUntil=now()+1500;locatedPhone=true;}
-                else if(PhoneReadingEvidence.Accepts(fullPhone,complete,source,false,false)){reading=complete;crop=fullPhone;actualSource=selectedSource;s.VerifiedPhoneFocus=null;s.FullPhoneUntil=now()+1500;}
+                if(PhoneReadingEvidence.Accepts(fullPhone,complete,source,false,false)){reading=complete;crop=fullPhone;actualSource=selectedSource;s.FullPhoneUntil=now()+1500;}
             }
             if(fullPhone is not null&&crop==fullPhone&&PhoneReadingEvidence.Accepts(crop,reading,source,false,false))s.FullPhoneUntil=now()+1500;
             lock(gate){if(disposed||!states.Contains(s))return;}
@@ -149,9 +130,8 @@ public sealed class ReadingAreaSession : IDisposable
             if(reading.Lines.Count>0)lock(gate)s.SourceReading=reading;
             var messageArea=s.Area.Kind is ReadingAreaKind.Phone or ReadingAreaKind.Notification;
             var panel=s.Area.Structured||messageArea?SpatialText.Build(crop,reading,s.Area.Kind,includeImage:false):null;
-            var measuredSource=new CropRegion(actualSource.Top,actualSource.Bottom,actualSource.Left,actualSource.Right);
-            var knownPhonePage=s.Area.Kind==ReadingAreaKind.Phone&&panel is not null&&s.Phone.MatchesCurrentPage(panel,2);
-            var verifiedPhone=s.Area.Kind==ReadingAreaKind.Phone&&PhoneReadingEvidence.VerifiedConversation(crop,reading,measuredSource,knownPhonePage);
+            var knownPhonePage=s.Area.Kind==ReadingAreaKind.Phone&&panel is not null&&s.Phone.MatchesCurrentPage(panel);
+            var verifiedPhone=s.Area.Kind==ReadingAreaKind.Phone&&PhoneReadingEvidence.VerifiedConversation(crop,reading,source,knownPhonePage);
             // A bounded detected notification may contain a quoted/sender label.
             // Physical overlap with an observed dialogue still belongs to dialogue.
             var verifiedNotice=locatedNotification&&reading.Lines.Any(l=>l.Box is {} b&&SpatialText.HasMessageSurface(crop,b))
@@ -160,14 +140,13 @@ public sealed class ReadingAreaSession : IDisposable
             var originalMessage=reading;var wrongSource=messageArea&&PhoneReadingEvidence.Incompatible(reading,verifiedAuthors);
             if(s.Area.Kind==ReadingAreaKind.Phone)reading=PhoneReadingEvidence.WithoutGameplay(reading,verifiedPhone?crop:null);
             if(!reading.Lines.SequenceEqual(originalMessage.Lines))panel=SpatialText.Build(crop,reading,s.Area.Kind,includeImage:false);
-            var phoneAccepted=s.Area.Kind!=ReadingAreaKind.Phone||PhoneReadingEvidence.Accepts(crop,reading,measuredSource,locatedPhone,knownPhonePage);
+            var phoneAccepted=s.Area.Kind!=ReadingAreaKind.Phone||PhoneReadingEvidence.Accepts(crop,reading,source,locatedPhone,knownPhonePage);
             if(messageArea&&(PhoneReadingEvidence.Incompatible(reading,verifiedAuthors)||wrongSource&&!phoneAccepted||s.Area.Kind==ReadingAreaKind.Notification&&wrongSource)){
                 var rejected=Key(originalMessage.Text);var log=s.LastRejected!=rejected;ClearConflicting(s);s.LastRejected=rejected;
                 Status?.Invoke(s.Area.Id,"هذا حوار أو نص خريطة، وليس رسالة جوال؛ بقي متاحًا لقناته الأصلية.");
                 if(log)Trace?.Invoke(new(s.Area.Id,s.Area.Name,originalMessage.Text,"","ignored_wrong_content"));return;
             }
             if(!phoneAccepted){var key=Key(originalMessage.Text);if(key.Length>0&&s.LastRejected!=key){s.LastRejected=key;Trace?.Invoke(new(s.Area.Id,s.Area.Name,originalMessage.Text,"","ignored_unverified_phone",Error:PhoneReadingEvidence.Describe(crop,originalMessage,locatedPhone)));}Status?.Invoke(s.Area.Id,"لم تتأكد محادثة الجوال؛ اختر منطقة شاشة الجوال أو بطاقة جوال السيارة.");Observe(s,"",null,crop);return;}
-            if(s.Area.Kind==ReadingAreaKind.Phone&&s.VerifiedPhoneFocus is not null)s.FullPhoneUntil=now()+1500;
             if(messageArea){
                 if(panel is not {Cells.Count:>0}){Status?.Invoke(s.Area.Id,"قُرئ نص بلا مواضع رسائل؛ بانتظار قراءة مكانية، دون تحويله إلى مربع حوار.");Observe(s,"",null,crop);return;}
                 // Claim the measured cells before page stabilization or translation. Different OCR
@@ -270,7 +249,7 @@ public sealed class ReadingAreaSession : IDisposable
             if(WithoutMessageText(input,new(source.Left,source.Top,source.Right,source.Bottom),false).Lines.Count<input.Lines.Count)ClearConflicting(other);
         }
     }
-    private void ClearConflicting(State s){AreaCaption? clear=null;CancellationTokenSource? cancel;lock(gate){cancel=s.ActiveTranslation;var hadContent=s.Visible||s.Candidate.Length>0;s.Visible=false;s.Candidate=s.Sent=s.LastResult="";s.LastPanel=s.LastSourcePanel=s.Panel=s.OwnedMessages=null;s.PhoneBounds=null;s.Phone.Reset();s.VerifiedPhoneFocus=null;s.FullPhoneUntil=0;s.Generation++;if(hadContent){s.Revision++;clear=Make(s,"",true);}}try{cancel?.Cancel();}catch(ObjectDisposedException){}Status?.Invoke(s.Area.Id,"النص تابع لمنطقة أخرى؛ مُنع العرض المكرر.");if(clear is not null)Caption?.Invoke(clear);}
+    private void ClearConflicting(State s){AreaCaption? clear=null;CancellationTokenSource? cancel;lock(gate){cancel=s.ActiveTranslation;var hadContent=s.Visible||s.Candidate.Length>0;s.Visible=false;s.Candidate=s.Sent=s.LastResult="";s.LastPanel=s.LastSourcePanel=s.Panel=s.OwnedMessages=null;s.PhoneBounds=null;s.Phone.Reset();s.Generation++;if(hadContent){s.Revision++;clear=Make(s,"",true);}}try{cancel?.Cancel();}catch(ObjectDisposedException){}Status?.Invoke(s.Area.Id,"النص تابع لمنطقة أخرى؛ مُنع العرض المكرر.");if(clear is not null)Caption?.Invoke(clear);}
 
     private void Observe(State s,string text,PanelLayout? panel,Frame frame)
     {
@@ -283,7 +262,7 @@ public sealed class ReadingAreaSession : IDisposable
             {
                 if(s.Misses==0)s.MissingSince=at;
                 var gone=s.Area.Kind==ReadingAreaKind.Notification?Math.Max(timing.GoneMs,s.Area.Appearance?.NotificationHoldMs??1200):timing.GoneMs;
-                if((s.Visible||s.Candidate.Length>0)&&++s.Misses>=2&&at-s.MissingSince>=gone){s.Visible=false;s.Sent="";s.Candidate="";s.LastResult="";s.LastPanel=s.LastSourcePanel=null;s.PanelFrame=null;s.OwnedMessages=null;s.PhoneBounds=null;s.Phone.Reset();s.VerifiedPhoneFocus=null;s.FullPhoneUntil=0;s.Generation++;s.Revision++;clear=Make(s,"",true);}
+                if((s.Visible||s.Candidate.Length>0)&&++s.Misses>=2&&at-s.MissingSince>=gone){s.Visible=false;s.Sent="";s.Candidate="";s.LastResult="";s.LastPanel=s.LastSourcePanel=null;s.PanelFrame=null;s.OwnedMessages=null;s.PhoneBounds=null;s.Phone.Reset();s.Generation++;s.Revision++;clear=Make(s,"",true);}
             }
             else
             {
