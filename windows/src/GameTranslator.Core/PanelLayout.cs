@@ -117,7 +117,10 @@ public static class SpatialText
     }
     public static CropRegion? FindPhone(Frame frame)=>FindPanel(frame,true,175)??FindPanel(frame,true,145)??FindPanel(frame,true,115);
     public static CropRegion? FindMessage(Frame frame)=>FindPanel(frame,false,155)??FindPanel(frame,false,125);
-    private static CropRegion? FindPanel(Frame frame,bool phone,int threshold)
+    // Only a pixel candidate. A clipped/tall card must additionally pass sender,
+    // message surface and dialogue ownership checks before it may be displayed.
+    public static CropRegion? FindExtendedMessage(Frame frame)=>FindPanel(frame,false,155,true)??FindPanel(frame,false,125,true);
+    private static CropRegion? FindPanel(Frame frame,bool phone,int threshold,bool extendedMessage=false)
     {
         if(frame.Width<90||frame.Height<(phone?150:60))return null;
         const int step=6;int w=frame.Width/step,h=frame.Height/step;var light=new bool[w*h];
@@ -136,8 +139,10 @@ public static class SpatialText
             components.Add((l,t,r,b,n));
             var pw=(r-l+1)*step;var ph=(b-t+1)*step;
             // A notification is a compact, bounded card, not the light road reaching the ROI edge.
-            if(!phone&&(pw>frame.Width*.95||ph>frame.Height*.65||pw<ph*1.5||n<(r-l+1)*(b-t+1)*.82))continue;
-            if(phone?(pw<frame.Width*.14||ph<frame.Height*.38||ph<pw*1.1||ph>pw*4.5||n<((r-l+1)*(b-t+1))*.38):(pw<frame.Width*.4||ph<frame.Height*.14||ph>pw*.85||n<((r-l+1)*(b-t+1))*.65))continue;
+            if(!phone&&(extendedMessage
+                ?ph>pw*1.15||n<(r-l+1)*(b-t+1)*.82
+                :pw>frame.Width*.95||ph>frame.Height*.65||pw<ph*1.5||n<(r-l+1)*(b-t+1)*.82))continue;
+            if(phone?(pw<frame.Width*.14||ph<frame.Height*.38||ph<pw*1.1||ph>pw*4.5||n<((r-l+1)*(b-t+1))*.38):(pw<frame.Width*.4||ph<frame.Height*.14||ph>pw*(extendedMessage?1.15:.85)||n<((r-l+1)*(b-t+1))*.65))continue;
             if(best is null||n>best.Value.Count)best=(l,t,r,b,n);
         }
         if(phone){

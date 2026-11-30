@@ -114,7 +114,9 @@ public sealed class DeepLTranslator : ITextTranslator, IOnlineTranslator
         {
             lastFailureCode=FailureCode(error);
             Report(error is DeepLException deepL ? deepL.State : OnlineKeyState.Unreachable);
-            var pause=error is DeepLException failed?failed.RetryDelay:TimeSpan.FromSeconds(2);
+            // A timed-out transport is not an upstream Retry-After. Refusing the
+            // next reply locally used to lose every short turn for two seconds.
+            var pause=TransportPause(error);
             _pausedUntil = now() + pause;
             return cachedFallback??await FallbackAsync(text, cancellationToken).ConfigureAwait(false);
         }
@@ -150,7 +152,7 @@ public sealed class DeepLTranslator : ITextTranslator, IOnlineTranslator
             Rephrased(retry);return result;
         }catch(Exception error)when(error is HttpRequestException or TaskCanceledException or DeepLException&&!cancellationToken.IsCancellationRequested){
             lastFailureCode=FailureCode(error);
-            Report(error is DeepLException deepL?deepL.State:OnlineKeyState.Unreachable);_pausedUntil=now()+(error is DeepLException failed?failed.RetryDelay:TimeSpan.FromSeconds(2));
+            Report(error is DeepLException deepL?deepL.State:OnlineKeyState.Unreachable);_pausedUntil=now()+TransportPause(error);
             foreach(var i in missing)result[i]=retry.Contains(texts[i])&&_cache.TryGetReadable(texts[i],out var old)&&ArabicOutputQuality.Accepts(texts[i],old)?old:await FallbackAsync(texts[i],cancellationToken).ConfigureAwait(false);return result;
         }
     }
@@ -200,6 +202,7 @@ public sealed class DeepLTranslator : ITextTranslator, IOnlineTranslator
         TaskCanceledException=>"deepl_timeout",
         _=>"deepl_transport"
     };
+    private static TimeSpan TransportPause(Exception error)=>error is DeepLException failure&&failure.Code!="deepl_recovery_timeout"?failure.RetryDelay:TimeSpan.Zero;
 
     // Retry a fast transient failure once inside the same dialogue request. A
     // request that already spent its timeout must not block following replies

@@ -16,19 +16,28 @@ public static class ArabicGameNames
         ["Wade"]="وايد",["Billy"]="بيلي",["Kenton"]="كينتون",["Andy"]="آندي",["Shirley"]="شيرلي",["Brian"]="براين",
         ["John"]="جون",["Arthur"]="آرثر",["Marston"]="مارستون",["Atreus"]="أتريوس",["Kratos"]="كريتوس",["Mimir"]="ميمير",
         ["Andrea"]="أندريا",["Felipe"]="فيليبي",["Nicole"]="نيكول",["Sinfrontera"]="سينفرونتيرا",
+        ["Randy"]="راندي",["Manuel"]="مانويل",["Owner's Girlfriend"]="صديقة المالك",["Guardia Brother"]="شقيق غوارديا",
         ["DWNPLY"]="داونبلاي",["San4San"]="سان فور سان",["Only Raw Records"]="أونلي راو ريكوردز",["WhatUp"]="وات أب",["Dre'Quån"]="دري كوان",["Jack of Hearts"]="جاك أوف هارتس",["Bayside Apartments"]="شقق بايسايد",["Cellerica"]="سيليريكا"
     };
     // Label-only OCR variants recorded in 0.5.15. Never apply these to dialogue bodies.
     private static readonly IReadOnlyDictionary<string,string> LabelAliases=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){
         ["Liason"]="Jason",["Oason"]="Jason",["Nason"]="Jason",["ason"]="Jason",["•son"]="Jason",
         ["ucia"]="Lucia",["iucia"]="Lucia",["Aucia"]="Lucia",["OLucia"]="Lucia",["VI-ucia"]="Lucia",["-Lucia"]="Lucia",["ILocal"]="Local",["[Local"]="Local",
-        ["جايسون"]="Jason",["Sintrontera"]="Sinfrontera",["S intron tera"]="Sinfrontera"
+        ["جايسون"]="Jason",["Sintrontera"]="Sinfrontera",["S intron tera"]="Sinfrontera",
+        ["iGuardia Brother"]="Guardia Brother",["aff Member"]="Staff Member",["r Manuel"]="Manuel"
     };
+    // Screen terminology is not a list of people: it must not qualify a map
+    // heading or vehicle model as a phone contact.
+    private static readonly IReadOnlyDictionary<string,string> ScreenTerms=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){
+        ["Leaf Links"]="ليف لينكس",["Mamba GT"]="مامبا جي تي",["Auto World"]="أوتو وورلد",["Pay 'N' Sprays"]="باي إن سبرايز",["G T"]="جي تي"
+    };
+    private static readonly Regex[] PreservedTerms=new[]{"NINEININE","GT King","Buckin' Set"}.Select(t=>new Regex(@"(?<![A-Za-z0-9])"+Regex.Escape(t)+@"(?![A-Za-z0-9])",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant)).ToArray();
+    internal static string WithoutGroundedTerms(string source,string translated){foreach(var term in PreservedTerms)if(term.IsMatch(source))translated=term.Replace(translated,"");return translated;}
     private static readonly Dictionary<string,string> SpeakerKeys=Names.Select(p=>new KeyValuePair<string,string>(p.Key,p.Key)).Concat(Names.Select(p=>new KeyValuePair<string,string>(p.Value,p.Key))).Concat(LabelAliases).GroupBy(p=>p.Key,StringComparer.OrdinalIgnoreCase).ToDictionary(g=>g.Key,g=>g.First().Value,StringComparer.OrdinalIgnoreCase);
     private static readonly string[] OrderedNames=Names.Keys.OrderByDescending(k=>k.Length).ToArray();
     private static readonly HashSet<string> ArabicLabels=Names.Values.ToHashSet(StringComparer.Ordinal);
     // Do not churn Regex's small global cache for every term on every caption/cache lookup.
-    private static readonly (string Arabic,Regex Pattern,Regex? Declaration)[] Terms=Names.Select(p=>(p.Value,new Regex(@"(?<![A-Za-z])"+Regex.Escape(p.Key)+@"(?![A-Za-z])",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant),p.Key is "Local" or "Locals" or "Driver"?new Regex(@"(?im)^\s*"+Regex.Escape(p.Key)+@"\s*[:：]"):null)).ToArray();
+    private static readonly (string Arabic,Regex Pattern,Regex? Declaration)[] Terms=Names.Concat(ScreenTerms).OrderByDescending(p=>p.Key.Length).Select(p=>(p.Value,new Regex(@"(?<![A-Za-z])"+Regex.Escape(p.Key)+@"(?![A-Za-z])",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant),p.Key is "Local" or "Locals" or "Driver"?new Regex(@"(?im)^\s*"+Regex.Escape(p.Key)+@"\s*[:：]"):p.Key=="Randy"?new Regex(@"(?<![A-Za-z])Randy(?![A-Za-z])"):null)).ToArray();
     private static readonly Regex LabelPattern=new(@"(?m)^(?<label>[^:\r\n]{1,40})(?<colon>[:：])");
     public static string CanonicalSpeaker(string name){var value=name.Trim();if(SpeakerKeys.TryGetValue(value,out var key))return key;var plain=string.Concat(value.Normalize(NormalizationForm.FormD).Where(c=>CharUnicodeInfo.GetUnicodeCategory(c)!=UnicodeCategory.NonSpacingMark)).Normalize(NormalizationForm.FormC);if(SpeakerKeys.TryGetValue(plain,out key))return key;
         // Strip only short OCR fragments before an exact known speaker label.

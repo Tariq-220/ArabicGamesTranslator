@@ -66,13 +66,29 @@ public static class ScreenRenderer
             File.AppendAllText(Path.Combine(folder,"ocr-probe.txt"),"\nPhone evidence "+(realPhone?"genuine phone shown":"gameplay/HUD rejected without provider call")+": "+reading.Text.Replace('\n',' '));
         }
     }
+    private static void VerifyClippedNotification(WindowsOcrReader reader,string folder)
+    {
+        var source=new CropRegion(.65,.99,.68,.99);int x=(int)(source.Left*1280),y=(int)(source.Top*720),w=(int)((source.Right-source.Left)*1280),h=(int)((source.Bottom-source.Top)*720);
+        var drawing=new DrawingVisual();using(var dc=drawing.RenderOpen()){
+            dc.DrawRectangle(Brushes.DarkSlateBlue,null,new Rect(0,0,1280,720));dc.DrawRectangle(Brushes.White,null,new Rect(x,y,w,h));
+            void Text(string value,int offsetY)=>dc.DrawText(new FormattedText(value,System.Globalization.CultureInfo.GetCultureInfo("en-US"),FlowDirection.LeftToRight,new Typeface("Segoe UI"),24,Brushes.Black,1),new Point(x+16,y+offsetY));
+            Text("Randy",14);Text("You are looking for",70);Text("something like this.",106);
+        }
+        var bitmap=new RenderTargetBitmap(1280,720,96,96,PixelFormats.Pbgra32);bitmap.Render(drawing);var pixels=new byte[1280*720*4];bitmap.CopyPixels(pixels,1280*4,0);var frame=new Frame(pixels,1280,720,1280*4);
+        var crop=RegionCropper.Crop(frame,source);if(SpatialText.FindMessage(crop) is not null||SpatialText.FindExtendedMessage(crop) is null)throw new InvalidOperationException("Notification probe must exercise an edge-clipped card.");
+        long at=0;var engine=new EvidenceTranslator();using var session=new ReadingAreaSession([ReadingArea.Notification() with{Source=source}],()=>reader,engine,()=>at);
+        var shown=new TaskCompletionSource<AreaCaption>(TaskCreationOptions.RunContinuationsAsynchronously);session.Caption+=c=>{if(!c.Clear&&c.Panel?.Kind=="notification")shown.TrySetResult(c);};
+        session.ProcessAsync(frame).GetAwaiter().GetResult();at=500;session.ProcessAsync(frame).GetAwaiter().GetResult();shown.Task.WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
+        if(engine.Calls==0)throw new InvalidOperationException("A real OCR notification must reach translation.");
+        File.AppendAllText(Path.Combine(folder,"ocr-probe.txt"),"\nEdge-clipped notification passed real Windows OCR and live message session.");
+    }
     public static void RunArabic(Application app,string folder)
     {
         Directory.CreateDirectory(folder);app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
         VerifyOpaqueOcr(folder);
         ThemeManager.Apply(app.Resources,true);
         try {
-            if(WindowsOcrReader.Create("en") is {} phoneReader)VerifyPhoneEvidence(phoneReader,folder);
+            if(WindowsOcrReader.Create("en") is {} phoneReader){VerifyPhoneEvidence(phoneReader,folder);VerifyClippedNotification(phoneReader,folder);}
             AssertInternalPlayerSelectable();
             AssertObjectiveFontStaysReadable();
             for(int variant=0;variant<10;variant++){

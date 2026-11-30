@@ -91,7 +91,7 @@ public sealed class ReadingAreaSession : IDisposable
             var source=s.Area.Source;var actualSource=new TextBox(source.Left,source.Top,source.Right,source.Bottom);
             var crop=frame.Crop((int)(source.Left*frame.Width),(int)(source.Top*frame.Height),
                 Math.Max(1,(int)((source.Right-source.Left)*frame.Width)),Math.Max(1,(int)((source.Bottom-source.Top)*frame.Height)));
-            Frame? fullPhone=null;var selectedSource=actualSource;bool locatedPhone=false,locatedNotification=false;
+            Frame? fullPhone=null;var selectedSource=actualSource;bool locatedPhone=false,locatedNotification=false,verifyNotification=false;
             if(s.Area.Kind==ReadingAreaKind.Phone&&s.Area.Structured&&s.Area.AutoDetect){
                 fullPhone=crop;locatedPhone=now()<s.FullPhoneUntil;
                 if(now()>=s.FullPhoneUntil){var detected=SpatialText.FindPhone(crop);var phone=s.Phone.Locate(detected,now());
@@ -99,7 +99,12 @@ public sealed class ReadingAreaSession : IDisposable
                     else if(!SpatialText.PhoneSurfacePresent(crop,new(0,1,0,1))||now()-s.PhoneFallbackAt<1000){Observe(s,"",null,crop);return;}else s.PhoneFallbackAt=now();
                 }
             }
-            if(s.Area.Kind==ReadingAreaKind.Notification&&s.Area.Structured&&s.Area.AutoDetect){var message=SpatialText.FindMessage(crop);if(message is null){Status?.Invoke(s.Area.Id,"لم تُكتشف بطاقة التنبيه؛ راجع مربع القراءة أو استخدم حدوده مباشرة.");Observe(s,"",null,crop);return;}locatedNotification=true;actualSource=new TextBox(message.Left,message.Top,message.Right,message.Bottom).PlacedIn(actualSource);crop=RegionCropper.Crop(crop,message); }
+            if(s.Area.Kind==ReadingAreaKind.Notification&&s.Area.Structured&&s.Area.AutoDetect){
+                var message=SpatialText.FindMessage(crop);
+                if(message is null&&(source.Right-source.Left)*(source.Bottom-source.Top)<=.20&&source.Bottom-source.Top<=.45){message=SpatialText.FindExtendedMessage(crop);verifyNotification=message is not null;}
+                if(message is null){Status?.Invoke(s.Area.Id,"لم تُكتشف بطاقة التنبيه؛ راجع مربع القراءة أو استخدم حدوده مباشرة.");Observe(s,"",null,crop);return;}
+                locatedNotification=true;actualSource=new TextBox(message.Left,message.Top,message.Right,message.Bottom).PlacedIn(actualSource);crop=RegionCropper.Crop(crop,message);
+            }
             lifetime.Token.ThrowIfCancellationRequested();
             var unchanged=ReuseIdenticalFrames&&s.CachedFrame is {} previous&&now()-s.CachedAt<1000&&previous.Width==crop.Width&&previous.Height==crop.Height&&previous.Stride==crop.Stride&&previous.Pixels.AsSpan().SequenceEqual(crop.Pixels);
             var reading=unchanged?s.CachedReading:s.Area.Kind==ReadingAreaKind.Instructions?s.Reader.ReadLines(crop,true):s.Reader.ReadSpatial(crop);
@@ -112,6 +117,10 @@ public sealed class ReadingAreaSession : IDisposable
             if(fullPhone is not null&&crop==fullPhone&&PhoneReadingEvidence.Accepts(crop,reading,source,false,false))s.FullPhoneUntil=now()+1500;
             lock(gate){if(disposed||!states.Contains(s))return;}
             if(ReuseIdenticalFrames&&!unchanged){s.CachedReading=reading;s.CachedAt=now();s.CachedFrame=new Frame((byte[])crop.Pixels.Clone(),crop.Width,crop.Height,crop.Stride);}
+            if(verifyNotification&&!NotificationReadingEvidence.Accepts(crop,reading,(text,b)=>dialogue?.Invoke(text,b.PlacedIn(actualSource))??false)){
+                var rejected=Key(reading.Text);if(s.LastRejected!=rejected){s.LastRejected=rejected;Trace?.Invoke(new(s.Area.Id,s.Area.Name,reading.Text,"","ignored_unverified_notification"));}
+                Status?.Invoke(s.Area.Id,"اكتُشف شكل بطاقة؛ بانتظار اسم المرسل ونص رسالة واضح، دون أخذ حوار اللعبة.");Observe(s,"",null,crop);return;
+            }
             if(s.Area.Kind==ReadingAreaKind.Menu&&s.Area.AutoDetect)reading=MenuReading.Select(crop,reading,!states.Any(x=>x.Area.Kind==ReadingAreaKind.MapCard));
             if(s.Area.Kind is not (ReadingAreaKind.Phone or ReadingAreaKind.Notification)){
                 var originalCount=reading.Lines.Count;reading=WithoutMessageText(reading,actualSource,false);
