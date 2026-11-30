@@ -19,7 +19,7 @@ public class DialogueRecoveryTests_069
     [Fact]public async Task AuthorRepairDoesNotPermitUntranslatedDialogueOrUnknownAuthorsToBeRenamed()
     {
         await Assert.ThrowsAsync<TranslatorException>(()=>new ProfileTranslator(new Output("Di جيسون: the best investment."),"GTA6").TranslateAsync("Di Jason: The best investment."));
-        Assert.Equal("Dr Jason: ابق هنا.",await new ProfileTranslator(new Output("Dr Jason: ابق هنا."),"GTA6").TranslateAsync("Dr Jason: Stay here."));
+        Assert.Equal("الدكتور جيسون: ابق هنا.",await new ProfileTranslator(new Output("الدكتور جيسون: ابق هنا."),"GTA6").TranslateAsync("Dr Jason: Stay here."));
     }
     [Fact]public void ExactRecordedTrailingGlyphRepairPreservesNumbersNegationAndOtherWords()
     {
