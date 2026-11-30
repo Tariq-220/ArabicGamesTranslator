@@ -85,7 +85,7 @@ public static class ScreenRenderer
                 var tabs=grid.Children.OfType<System.Windows.Controls.TabControl>().Single();tabs.SelectedIndex=selected;
                 window.Show();window.UpdateLayout();
                 var release=LogicalElements(grid).OfType<System.Windows.Controls.TextBlock>().SelectMany(t=>t.Inlines.OfType<System.Windows.Documents.Run>()).Single(r=>Equals(r.Tag,"release-version"));
-                if(release.Text!=ArabicRelease.Version||release.FlowDirection!=FlowDirection.LeftToRight||release.Language.IetfLanguageTag!="en-US"||release.Text.Any(c=>c is >= '\u0660' and <= '\u0669'))throw new InvalidOperationException("Release version must use left-to-right ASCII digits.");
+                if(release.Text!=ArabicRelease.Version||release.FlowDirection!=FlowDirection.LeftToRight||!release.Language.IetfLanguageTag.Equals("en-US",StringComparison.OrdinalIgnoreCase)||release.Text.Any(c=>c is >= '\u0660' and <= '\u0669'))throw new InvalidOperationException($"Release version must use left-to-right ASCII digits: {release.Text}, {release.FlowDirection}, {release.Language.IetfLanguageTag}.");
                 if(!new Typeface(release.FontFamily,FontStyles.Normal,FontWeights.Normal,FontStretches.Normal).TryGetGlyphTypeface(out var versionFont)||release.Text.Any(c=>!versionFont.CharacterToGlyphMap.TryGetValue(c,out var glyph)||glyph==0))throw new InvalidOperationException("Release version contains a missing glyph.");
                 if(controller.Settings.Style.FontSize!=22||controller.Settings.Style.Background!=40||controller.Settings.Style.BottomPercent!=11)throw new InvalidOperationException("Saved subtitle style was overwritten on startup.");
                 if(selected==1){
