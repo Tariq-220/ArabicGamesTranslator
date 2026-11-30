@@ -16,6 +16,7 @@ public sealed class ReadingAreaSession : IDisposable
         public long Since, Seen, ReadAt=long.MinValue/2, Revision, Generation;
         public Frame? CachedFrame;public Reading CachedReading=Reading.Empty;public long CachedAt;
         public long PhoneFallbackAt=long.MinValue/2,FullPhoneUntil=long.MinValue/2;
+        public long NoticeFallbackAt=long.MinValue/2,NoticeVerifiedUntil=long.MinValue/2;
         public CancellationTokenSource? ActiveTranslation;
         public int Misses;public long MissingSince;public bool Busy, Visible,ConfirmNotification;public long RetryAt;public int Failures;
         public CropRegion? Output;public PanelLayout? Panel,LastPanel,LastSourcePanel;public Frame? PanelFrame;public long LastEmit;public string LastRejected="";
@@ -96,13 +97,29 @@ public sealed class ReadingAreaSession : IDisposable
                 fullPhone=crop;locatedPhone=now()<s.FullPhoneUntil;
                 if(now()>=s.FullPhoneUntil){var detected=SpatialText.FindPhone(crop);var phone=s.Phone.Locate(detected,now());
                     if(phone is not null&&(detected is not null||SpatialText.PhoneSurfacePresent(crop,phone))){locatedPhone=true;actualSource=new TextBox(phone.Left,phone.Top,phone.Right,phone.Bottom).PlacedIn(actualSource);crop=RegionCropper.Crop(crop,phone);}
-                    else if(!SpatialText.PhoneSurfacePresent(crop,new(0,1,0,1))||now()-s.PhoneFallbackAt<1000){Observe(s,"",null,crop);return;}else s.PhoneFallbackAt=now();
+                    else if(now()-s.PhoneFallbackAt<1000){return;}else s.PhoneFallbackAt=now();
                 }
             }
-            if(s.Area.Kind==ReadingAreaKind.Notification&&s.Area.Structured&&s.Area.AutoDetect){var message=SpatialText.FindMessage(crop);if(message is null){Status?.Invoke(s.Area.Id,"لم تُكتشف بطاقة التنبيه؛ راجع مربع القراءة أو استخدم حدوده مباشرة.");Observe(s,"",null,crop);return;}locatedNotification=true;actualSource=new TextBox(message.Left,message.Top,message.Right,message.Bottom).PlacedIn(actualSource);crop=RegionCropper.Crop(crop,message); }
+            bool noticeFallback=false;
+            if(s.Area.Kind==ReadingAreaKind.Notification&&s.Area.Structured&&s.Area.AutoDetect){var message=SpatialText.FindMessage(crop);if(message is null){
+                if(now()>=s.NoticeVerifiedUntil&&now()-s.NoticeFallbackAt<1000)return;
+                s.NoticeFallbackAt=now();noticeFallback=true;
+            }else{locatedNotification=true;actualSource=new TextBox(message.Left,message.Top,message.Right,message.Bottom).PlacedIn(actualSource);crop=RegionCropper.Crop(crop,message);} }
             lifetime.Token.ThrowIfCancellationRequested();
             var unchanged=ReuseIdenticalFrames&&s.CachedFrame is {} previous&&now()-s.CachedAt<1000&&previous.Width==crop.Width&&previous.Height==crop.Height&&previous.Stride==crop.Stride&&previous.Pixels.AsSpan().SequenceEqual(crop.Pixels);
             var reading=unchanged?s.CachedReading:s.Area.Kind==ReadingAreaKind.Instructions?s.Reader.ReadLines(crop,true):s.Reader.ReadSpatial(crop);
+            // Focus OCR positions inside an expanded user selection. No settings
+            // change and no second read; background pixels cannot veto a real page.
+            if(fullPhone is not null&&crop==fullPhone&&MessageRegionEvidence.Phone(crop,reading,actualSource) is {} focus){
+                reading=MessageRegionEvidence.Project(reading,focus);crop=RegionCropper.Crop(crop,focus);
+                actualSource=new TextBox(focus.Left,focus.Top,focus.Right,focus.Bottom).PlacedIn(actualSource);locatedPhone=true;s.FullPhoneUntil=now()+1500;
+            }
+            if(noticeFallback){
+                var noticeFocus=MessageRegionEvidence.Notification(crop,reading,source,(text,b)=>dialogue?.Invoke(text,b.PlacedIn(actualSource))??false);
+                if(noticeFocus is null){Status?.Invoke(s.Area.Id,"لم تتأكد بطاقة التنبيه بعد فحص النص والشكل.");Observe(s,"",null,crop);return;}
+                reading=MessageRegionEvidence.Project(reading,noticeFocus);crop=RegionCropper.Crop(crop,noticeFocus);
+                actualSource=new TextBox(noticeFocus.Left,noticeFocus.Top,noticeFocus.Right,noticeFocus.Bottom).PlacedIn(actualSource);locatedNotification=true;s.NoticeVerifiedUntil=now()+1500;
+            }
             // An automatically detected inner light rectangle can omit the contact/header.
             // Recover only inside the original user box, at most one extra read per second.
             if(fullPhone is not null&&crop!=fullPhone&&!PhoneReadingEvidence.Incompatible(reading,true)&&!PhoneReadingEvidence.Accepts(crop,reading,source,locatedPhone,false)&&now()-s.PhoneFallbackAt>=1000){
