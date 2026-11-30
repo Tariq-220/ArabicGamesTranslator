@@ -543,6 +543,16 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     /// <returns>Kilit bırakıldıktan sonra çağrılacak olaylar (paketten gelen satır).</returns>
     private Action? Enqueue(string source, TextBox? box, ReadInfo? read = null)
     {
+        // A label appearing/disappearing does not make an exact body a second
+        // utterance. Reuse an active request or the still-visible recent result;
+        // failed/cleared requests remain retryable and later repetitions are new.
+        if(GuardDamagedRereads&&DialogueBlockOnly){
+            var same=Requests.FirstOrDefault(r=>!r.Superseded&&now()-r.QueuedAt<=1500&&DialogueIdentity.SameUtterance(source,r.Source));
+            if(same is not null){same.LeftAt=null;lineOnScreen=same.Number;return null;}
+            if(DisplayText.Length>0&&LastPair is {} visible&&now()-lastPresentedAt<=1500&&DialogueIdentity.SameUtterance(source,visible.Source)){
+                lineOnScreen=lastShown;lastSent=(source,ReadingScore(source),now());return null;
+            }
+        }
         var request = new Request(++lastRequested, source, box, session) { Read = read ?? currentRead ?? new ReadInfo(now(), null, null),QueuedAt=now() };
         lineOnScreen = request.Number;
         lastSent = (source, ReadingScore(source), now());
@@ -593,7 +603,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         lock(gate){
             if(!ExpireWhenSourceGone||DisplayText.Length==0||LastPair is not {} pair||now()-Math.Max(lastPresentedAt,lastRenewedAt)<500)return;
             var text=TextMatch.Normalize(source);var shown=TextMatch.Normalize(pair.Source);
-            if(text.Length<2||TextMatch.DifferentSpeakers(source,pair.Source)||!TextMatch.IsSimilar(text,shown,.94))return;
+            if(text.Length<2||!(DialogueBlockOnly&&DialogueIdentity.SameUtterance(source,pair.Source))&&(TextMatch.DifferentSpeakers(source,pair.Source)||!TextMatch.IsSimilar(text,shown,.94)))return;
             lastRenewedAt=now();DisplayDurationMs=SourceLeaseMs;
             sender.SendSubtitleWithLineHeight(DisplayText,SourceLeaseMs,LastBox,CaptionSizing.LineHeight(pair.Source,LastBox),replaces:true);
             renewed=true;
@@ -603,7 +613,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     private void Present(string source,string translated,TextBox? box,int duration)
     {
         translated=ArabicGameNames.Dialogue(source,translated);
-        var replaces=RevisesShown(source)||LastPair is {} last&&(TextMatch.Normalize(ArabicGameNames.Dialogue(last.Source,last.Translation))==TextMatch.Normalize(translated)||now()-lastPresentedAt<=1500&&SpeakerReadingContinuity.CorrectsLabel(source,last.Source)||now()-lastPresentedAt<=2500&&DialogueTurnOverlap.SharesTurn(source,last.Source));
+        var replaces=RevisesShown(source)||LastPair is {} last&&(TextMatch.Normalize(ArabicGameNames.Dialogue(last.Source,last.Translation))==TextMatch.Normalize(translated)||now()-lastPresentedAt<=1500&&(DialogueBlockOnly&&DialogueIdentity.SameUtterance(source,last.Source)||SpeakerReadingContinuity.CorrectsLabel(source,last.Source))||now()-lastPresentedAt<=2500&&DialogueTurnOverlap.SharesTurn(source,last.Source));
         // Keep at most the preceding reply. Never hold up inference to make a caption readable.
         DisplayText=KeepRapidReplies&&!replaces&&DisplayText.Length>0&&LastPair is {} previous&&now()-lastPresentedAt<MinimumDisplayMs
             ?ArabicGameNames.Dialogue(previous.Source,previous.Translation)+"\n"+translated:translated;

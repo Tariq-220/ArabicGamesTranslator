@@ -13,6 +13,10 @@ public partial class AboutWindow : Window
     {
         InitializeComponent();
         Version.Text = Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "";
+        Version.FlowDirection=FlowDirection.LeftToRight;
+        Version.FontFamily=new System.Windows.Media.FontFamily("Segoe UI");
+        Version.Language=System.Windows.Markup.XmlLanguage.GetLanguage("en-US");
+        System.Windows.Media.NumberSubstitution.SetSubstitution(Version,System.Windows.Media.NumberSubstitutionMethod.European);
     }
 
     public static void Open(Window? owner) => new AboutWindow { Owner = owner }.ShowDialog();
