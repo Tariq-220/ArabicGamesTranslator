@@ -5,6 +5,34 @@ namespace GameTranslator.Core.Tests;
 public class SceneAndDialogueTests_073
 {
     [Theory]
+    [InlineData("i Nate: Yeah, Nate. Nate.","i نيت: نعم، نيت. نيت.")]
+    [InlineData("r I Lucia: Nate! Of course. Lucia.","r أنا لوسيا: نيت! بالطبع. لوسيا.")]
+    [InlineData("r Nate: Hell yeah, let's do it.","r نيت: طبعًا، هيا نفعلها.")]
+    [InlineData("ft.. Nate: Okay, that's pretty good!","... Nate: حسنًا، هذا جيد جدًا!")]
+    [InlineData("f Nate: Hey. Luce the Juice, that's pretty rad.","f نيت: مرحبًا. لوس ذا جوس، هذا رائع جدًا.")]
+    [InlineData("•zz Raul: Lucia, what's going on?","•zz راؤول: لوسيا، ماذا يحدث؟")]
+    [InlineData("Andrea: The office is next to the North Gate of VCIA.","أندريا: المكتب يقع بجوار البوابة الشمالية لـ VCIA.")]
+    [InlineData("Dre'Quan: KD. Remember the promoter?","دري كوان: KD. أتذكر المنظم؟")]
+    [InlineData("Dre'Quan: Pulled up with DWNPLYs niggas.","دري كوان: وصلت مع رفاق DWNPLYs.")]
+    public void Latest21LogArabicWithActorFragmentsAndGroundedCodesIsNotDiscarded(string source,string target)
+        =>Assert.True(ArabicOutputQuality.Accepts(source,target));
+
+    [Theory]
+    [InlineData("Nate: C'mon! Pump it, pump iE","Nate: C'mon! Pump it, pump it")]
+    [InlineData("Nate: You gotta respect iV","Nate: You gotta respect it")]
+    [InlineData("Lucia: I know, sorry. I'm all over the place. KS.","Lucia: I know, sorry. I'm all over the place.")]
+    [InlineData("Lucia: Great for Raul! DS—","Lucia: Great for Raul!")]
+    [InlineData("Local: Suck my fucking dick!l","Local: Suck my fucking dick!")]
+    [InlineData("fkaul; Nah. no. Hmm.","Raul: Nah. no. Hmm.")]
+    [InlineData("Nate: You should respect IV.","Nate: You should respect IV.")]
+    [InlineData("Please open file.l","Please open file.l")]
+    public void LatestLogTrailingArtifactsAreRepairedWithoutRemovingNumbersOrRealCodes(string source,string expected)
+        =>Assert.Equal(expected,DialogueOcrArtifacts.Clean(source));
+
+    [Fact]public void NewCodesMustRemainSourceGroundedAndNeverPermitEnglishSentences()
+    {Assert.False(ArabicOutputQuality.Accepts("Move now.","تحرك إلى VCIA."));Assert.False(ArabicOutputQuality.Accepts("Move now.","تحرك مع KD."));Assert.False(ArabicOutputQuality.Accepts("KD, move now.","KD, move now."));}
+
+    [Theory]
     [InlineData("Quinn Friend: We should not bring 3 cars?","صديق Quinn: ألا ينبغي أن نحضر 3 سيارات؟")]
     [InlineData("Quinn Friend: We should not bring\n3 cars?","صديق Quinn: ألا ينبغي أن نحضر 3 سيارات؟")]
     [InlineData("Quinn Friend: We should not bring 3 cars?","صديق Quinn: ألا ينبغي أن نحضر\n3 سيارات؟")]

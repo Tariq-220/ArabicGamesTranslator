@@ -16,7 +16,7 @@ public static class ArabicGameNames
         ["Wade"]="وايد",["Billy"]="بيلي",["Kenton"]="كينتون",["Andy"]="آندي",["Shirley"]="شيرلي",["Brian"]="براين",
         ["John"]="جون",["Arthur"]="آرثر",["Marston"]="مارستون",["Atreus"]="أتريوس",["Kratos"]="كريتوس",["Mimir"]="ميمير",
         ["Andrea"]="أندريا",["Felipe"]="فيليبي",["Nicole"]="نيكول",["Sinfrontera"]="سينفرونتيرا",
-        ["Randy"]="راندي",["Manuel"]="مانويل",["Owner's Girlfriend"]="صديقة المالك",["Guardia Brother"]="شقيق غوارديا",
+        ["Randy"]="راندي",["Manuel"]="مانويل",["Nate"]="نيت",["Owner's Girlfriend"]="صديقة المالك",["Guardia Brother"]="شقيق غوارديا",
         ["DWNPLY"]="داونبلاي",["San4San"]="سان فور سان",["Only Raw Records"]="أونلي راو ريكوردز",["WhatUp"]="وات أب",["Dre'Quån"]="دري كوان",["Jack of Hearts"]="جاك أوف هارتس",["Bayside Apartments"]="شقق بايسايد",["Cellerica"]="سيليريكا"
     };
     // Label-only OCR variants recorded in 0.5.15. Never apply these to dialogue bodies.
@@ -24,12 +24,12 @@ public static class ArabicGameNames
         ["Liason"]="Jason",["Oason"]="Jason",["Nason"]="Jason",["ason"]="Jason",["•son"]="Jason",
         ["ucia"]="Lucia",["iucia"]="Lucia",["Aucia"]="Lucia",["OLucia"]="Lucia",["VI-ucia"]="Lucia",["-Lucia"]="Lucia",["ILocal"]="Local",["[Local"]="Local",
         ["جايسون"]="Jason",["Sintrontera"]="Sinfrontera",["S intron tera"]="Sinfrontera",
-        ["iGuardia Brother"]="Guardia Brother",["aff Member"]="Staff Member",["r Manuel"]="Manuel"
+        ["iGuardia Brother"]="Guardia Brother",["aff Member"]="Staff Member",["r Manuel"]="Manuel",["r Nate"]="Nate",["ft.. Nate"]="Nate",["r I Lucia"]="Lucia",["•zz Raul"]="Raul",["lßocal"]="Local"
     };
     // Screen terminology is not a list of people: it must not qualify a map
     // heading or vehicle model as a phone contact.
     private static readonly IReadOnlyDictionary<string,string> ScreenTerms=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){
-        ["Leaf Links"]="ليف لينكس",["Mamba GT"]="مامبا جي تي",["Auto World"]="أوتو وورلد",["Pay 'N' Sprays"]="باي إن سبرايز",["G T"]="جي تي"
+        ["Leaf Links"]="ليف لينكس",["Mamba GT"]="مامبا جي تي",["Auto World"]="أوتو وورلد",["Pay 'N' Sprays"]="باي إن سبرايز",["G T"]="جي تي",["DWNPLYs"]="داونبلاي"
     };
     private static readonly Regex[] PreservedTerms=new[]{"NINEININE","GT King","Buckin' Set"}.Select(t=>new Regex(@"(?<![A-Za-z0-9])"+Regex.Escape(t)+@"(?![A-Za-z0-9])",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant)).ToArray();
     internal static string WithoutGroundedTerms(string source,string translated){foreach(var term in PreservedTerms)if(term.IsMatch(source))translated=term.Replace(translated,"");return translated;}

@@ -6,7 +6,7 @@ namespace GameTranslator.Core;
 /// A failed translation is an error, never an English caption or an invented replacement.</summary>
 public static partial class ArabicOutputQuality
 {
-    private static readonly HashSet<string> Acronyms=new(["FIB","IAA","FPS","XP","PSN","DLC","HUD","GTA","TV","USB","HDMI","LB","RB","LT","RT","ESC","ENTER","TAB","XXX"],StringComparer.Ordinal);
+    private static readonly HashSet<string> Acronyms=new(["FIB","IAA","FPS","XP","PSN","DLC","HUD","GTA","TV","USB","HDMI","LB","RB","LT","RT","ESC","ENTER","TAB","XXX","VCIA","KD"],StringComparer.Ordinal);
     public static string DialogueInput(string text)
     {
         var result=new System.Text.StringBuilder();
@@ -36,7 +36,6 @@ public static partial class ArabicOutputQuality
             // Speaker metadata can be transliterated only partly. Validate the
             // complete body, rather than rejecting it for a Latin letter in its label.
             var aligned=(sourceRows.Length==targetRows.Length||wrappedTurn&&index==0)&&sourceRows[index].Name.Length>0
-                &&p.Name.Any(c=>c is >= '\u0620' and <= '\u06ff')
                 &&Latin().Matches(p.Name).All(m=>SpeakerKey(sourceRows[index].Name).Contains(SpeakerKey(m.Value),StringComparison.OrdinalIgnoreCase));
             return p.Name.Length>0&&(aligned||speakers.Contains(SpeakerKey(p.Name)))?p.Body:row;}));
         translated=ArabicGameNames.WithoutGroundedTerms(source,translated);
