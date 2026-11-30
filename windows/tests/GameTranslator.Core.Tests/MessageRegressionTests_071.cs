@@ -38,12 +38,12 @@ public class MessageRegressionTests_071
         Assert.Equal(2,engine.Calls);
     }
 
-    [Fact]
-    public async Task ALabelArrivingDuringInferenceReusesTheActiveRequest()
+    [Theory][InlineData(300)][InlineData(3000)]
+    public async Task ALabelArrivingDuringInferenceReusesTheActiveRequest(long labelAt)
     {
         long at=0;var engine=new Pending();var sender=new FakeSender();
         var p=new SubtitlePipeline(new FakeReader("The party can finally start!","Petra: The party can finally start!"),engine,sender,clock:()=>at){GuardDamagedRereads=true,KeepRapidReplies=true};
-        await p.ProcessAsync(Frame.Blank(64,64),new());await engine.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));at=300;
+        await p.ProcessAsync(Frame.Blank(64,64),new());await engine.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));at=labelAt;
         await p.ProcessAsync(Frame.Blank(64,64),new());engine.Result.TrySetResult("يمكن أن تبدأ الحفلة أخيرًا!");await p.WaitForTranslationsAsync();
         Assert.Equal(1,engine.Calls);Assert.Single(sender.Sent);
     }
@@ -54,6 +54,16 @@ public class MessageRegressionTests_071
         public readonly TaskCompletionSource Started=new(TaskCreationOptions.RunContinuationsAsynchronously);
         public readonly TaskCompletionSource<string> Result=new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Task<string> TranslateAsync(string source,CancellationToken token=default){Calls++;Started.TrySetResult();return Result.Task.WaitAsync(token);}
+    }
+
+    [Fact]
+    public async Task ContinuouslyVisibleLabelChangesReuseOneTranslationAfterTheFirstSecond()
+    {
+        long at=0;const string body="The party can finally start!";var engine=new Labels();var sender=new FakeSender();
+        var p=new SubtitlePipeline(new FakeReader(body,"Petra: "+body,"Petra: "+body,body,"Petra: "+body,body,"Petra: "+body),engine,sender,clock:()=>at){GuardDamagedRereads=true,KeepRapidReplies=true,ExpireWhenSourceGone=true};
+        int shown=0;p.PairShown+=(_,_)=>shown++;
+        foreach(var time in new[]{0,400,900,1400,1900,2500,3100}){at=time;await p.ProcessAsync(Frame.Blank(64,64),new());await p.WaitForTranslationsAsync();}
+        Assert.Equal(1,engine.Calls);Assert.Equal(1,shown);Assert.DoesNotContain('\n',p.DisplayText);
     }
 
     sealed class Labels:ITextTranslator

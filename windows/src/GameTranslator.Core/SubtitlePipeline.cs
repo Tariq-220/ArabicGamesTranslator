@@ -547,9 +547,9 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         // utterance. Reuse an active request or the still-visible recent result;
         // failed/cleared requests remain retryable and later repetitions are new.
         if(GuardDamagedRereads&&DialogueBlockOnly){
-            var same=Requests.FirstOrDefault(r=>!r.Superseded&&now()-r.QueuedAt<=1500&&DialogueIdentity.SameUtterance(source,r.Source));
+            var same=Requests.FirstOrDefault(r=>!r.Superseded&&DialogueIdentity.SameUtterance(source,r.Source));
             if(same is not null){same.LeftAt=null;lineOnScreen=same.Number;return null;}
-            if(DisplayText.Length>0&&LastPair is {} visible&&now()-lastPresentedAt<=1500&&DialogueIdentity.SameUtterance(source,visible.Source)){
+            if(DisplayText.Length>0&&LastPair is {} visible&&now()-Math.Max(lastPresentedAt,lastRenewedAt)<=1500&&DialogueIdentity.SameUtterance(source,visible.Source)){
                 lineOnScreen=lastShown;lastSent=(source,ReadingScore(source),now());return null;
             }
         }
