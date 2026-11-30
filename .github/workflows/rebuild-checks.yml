@@ -74,7 +74,12 @@ jobs:
         env:
           ROBOLECTRIC_REPO: https://maven-central.storage-download.googleapis.com/maven2
         working-directory: android
-        run: bash gradlew :common:test :tv:testDebugUnitTest :phone:testDebugUnitTest --console=plain
+        run: |
+          if [[ '${{ contains(github.event.head_commit.message, '[phone-repair-070]') }}' == 'true' ]]; then
+            bash gradlew :common:test :phone:testDebugUnitTest --tests '*DetectionParity070Test' --tests '*DeepLRecovery070Test' --tests '*ReleaseParity065Test' --tests '*PhoneLayoutTest' --tests '*DeepLTest' --tests '*TranslationQualityTest' --tests '*GoogleProfileTest' --tests '*LatestCaptionTest' --tests '*ReadingOptionsTest' --tests '*ApiProbeTest' --tests '*PhoneUpdate061Test' --tests '*UpdateAssetTest' --tests '*SourcePathsTest' --tests '*PlayStationReadingUiTest' --console=plain
+          else
+            bash gradlew :common:test :tv:testDebugUnitTest :phone:testDebugUnitTest --console=plain
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

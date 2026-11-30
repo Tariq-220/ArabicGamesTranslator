@@ -21,6 +21,7 @@ import java.nio.ByteBuffer;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class CaptureService extends Service {
+ private final DialogueContinuity dialogueContinuity=new DialogueContinuity();
  static volatile CaptureService current;private static volatile boolean apiTestActive;
  static void suspendForApiTest(boolean active){apiTestActive=active;CaptureService s=current;if(active&&s!=null){s.epoch++;s.presentedSource=s.presentedArabic="";s.localQueue.reset();s.gate.absent();}}
  private volatile boolean directActive;
@@ -136,7 +137,7 @@ public final class CaptureService extends Service {
   if(recognizer!=null){ensureModel();return;}
   loadPack();
    recognizer=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
-   areas=new PhoneAreas(this,this::translateArea,value->{Status.areaCaptions.put(value.optString("id"),value);if(server!=null)server.area(value);});
+   areas=new PhoneAreas(this,this::translateArea,value->{Status.areaCaptions.put(value.optString("id"),value);if(server!=null)server.area(value);});areas.batch(this::translateAreaBatch,()->engine!=null&&AiPreferences.DEEPL.equals(engine.provider));
    translator=Translation.getClient(new TranslatorOptions.Builder().setSourceLanguage(TranslateLanguage.ENGLISH).setTargetLanguage(TranslateLanguage.ARABIC).build());
    ensureModel();
  }
@@ -196,7 +197,7 @@ public final class CaptureService extends Service {
    recognizer.process(InputImage.fromBitmap(bitmap,0))
     .addOnSuccessListener(result->{
      int bitmapWidth=bitmap.getWidth(),bitmapHeight=bitmap.getHeight();bitmap.recycle();if(closed||generation!=epoch){busy.set(false);return;}
-     String observed=ReadingRegion.sourceLimit(SubtitleGate.normalize(dialogueText(result,bitmapWidth,bitmapHeight)));Status.observedOcr=observed;String cleaned=getSharedPreferences("reading",0).getBoolean("dialogueOnly",true)?CaptionNoise.clean(this,observed,AiPreferences.game(this)):observed;String text=DialogueProfile.english(cleaned,AiPreferences.game(this));long readDone=SystemClock.elapsedRealtime();
+     String observed=ReadingRegion.sourceLimit(SubtitleGate.normalize(dialogueText(result,bitmapWidth,bitmapHeight)));Status.observedOcr=observed;String cleaned=getSharedPreferences("reading",0).getBoolean("dialogueOnly",true)?CaptionNoise.clean(this,observed,AiPreferences.game(this)):observed;long readDone=SystemClock.elapsedRealtime();String text=dialogueContinuity.filter(DialogueProfile.english(cleaned,AiPreferences.game(this)),readDone,generation);
      if(text.isEmpty()){PipelineMetrics.empty.incrementAndGet();if(!observed.isEmpty()&&cleaned.isEmpty())PipelineMetrics.filtered.incrementAndGet();
       if(readDone-lastText>ReadingOptions.goneMs(this)&&readDone-lastPresentedAt>=700){gate.absent();lease.clear();if(!Status.arabic.isEmpty()){Status.arabic="";if(server!=null)server.clear();}}
       if(!observed.isEmpty()&&cleaned.isEmpty())Status.message="تم تجاهل قوائم Xbox أو أسماء الطاقم. خيار الحوار فقط من قائمة الجلسة.";else if(readDone-started>10000&&readDone-lastText>10000)Status.message="لم يظهر نص: فعّل ترجمة اللعبة الإنجليزية. قد يكون البث أسود أو محميًا من الالتقاط؛ لا يمكن قراءة محتوى محمي.";
@@ -233,15 +234,21 @@ public final class CaptureService extends Service {
   if(!DialogueProfile.rdr2(AiPreferences.game(this)))return areas==null?result.getText():areas.dialogueText(result,width,height,ReadingCards.primary(this));StringBuilder text=new StringBuilder();float[] region=ReadingRegion.bounds(getSharedPreferences("reading",0).getString("region","subtitles"));
   for(com.google.mlkit.vision.text.Text.TextBlock block:result.getTextBlocks())for(com.google.mlkit.vision.text.Text.Line line:block.getLines()){Rect box=line.getBoundingBox();String value=line.getText();float center=box==null?0:region[0]+region[2]*box.exactCenterX()/Math.max(1,width);if(DialogueProfile.interactionPrompt(value,center))continue;if(text.length()>0)text.append('\n');text.append(value);}return text.toString();
  }
+ private java.util.concurrent.CompletableFuture<java.util.List<String>> translateAreaBatch(java.util.List<String> texts){
+  var result=new java.util.concurrent.CompletableFuture<java.util.List<String>>();AiPreferences.Config selected=engine;
+  if(closed||!ready||selected==null||!AiPreferences.DEEPL.equals(selected.provider)){result.completeExceptionally(new IllegalStateException("Engine not ready"));return result;}
+  areaWorker.execute(()->{try{if(closed)throw new IllegalStateException("Closed");var translated=new java.util.ArrayList<String>();var missing=new java.util.ArrayList<String>();var indexes=new java.util.ArrayList<Integer>();for(int i=0;i<texts.size();i++){String known=reviewedArea(texts.get(i));translated.add(known==null?"":known);if(known==null){missing.add(texts.get(i));indexes.add(i);}}if(!missing.isEmpty()){var values=AiClient.sendManyIndependent(selected,missing,AiClient.endpoint(selected));for(int i=0;i<values.size();i++)if(!values.get(i).isEmpty())translated.set(indexes.get(i),CaptionPolicy.repetition(missing.get(i),CaptionPolicy.localize(missing.get(i),FormalArabic.normalize(values.get(i)))));}result.complete(translated);}catch(Exception error){result.completeExceptionally(error);}});return result;
+ }
+ private String reviewedArea(String text){String known=DialogueStore.get(this).reviewed(AiPreferences.game(this),text);if(known==null)known=FormalArabic.ready(text);if(known==null)known=CommunityCorrections.find(this,AiPreferences.game(this),text);return known;}
  private java.util.concurrent.CompletableFuture<String> translateArea(String text){
   java.util.concurrent.CompletableFuture<String> result=new java.util.concurrent.CompletableFuture<>();
-  String known=DialogueStore.get(this).reviewed(AiPreferences.game(this),text);if(known==null)known=FormalArabic.ready(text);if(known==null)known=CommunityCorrections.find(this,AiPreferences.game(this),text);if(known!=null){result.complete(known);return result;}
+  String known=reviewedArea(text);if(known!=null){result.complete(known);return result;}
   AiPreferences.Config selected=engine;if(closed||!ready||selected==null){result.completeExceptionally(new IllegalStateException("Engine not ready"));return result;}
   if(!selected.cloud()&&!AiPreferences.NATIVE.equals(selected.provider)){
    translator.translate(text).addOnSuccessListener(result::complete).addOnFailureListener(result::completeExceptionally);return result;
   }
   java.util.concurrent.ExecutorService queue=selected.cloud()?areaWorker:aiWorker;
-  queue.execute(()->{if(closed){result.completeExceptionally(new IllegalStateException("Closed"));return;}try{LocalModels.Session local=localSession;String arabic=AiPreferences.NATIVE.equals(selected.provider)?(local==null?"":local.translate(text)):AiClient.translate(selected,text,java.util.Collections.emptyList());if(arabic.trim().isEmpty())throw new java.io.IOException("Empty translation");result.complete(CaptionPolicy.repetition(text,CaptionPolicy.localize(text,FormalArabic.normalize(arabic))));}catch(Exception error){result.completeExceptionally(error);}});return result;
+  queue.execute(()->{if(closed){result.completeExceptionally(new IllegalStateException("Closed"));return;}try{LocalModels.Session local=localSession;String arabic=AiPreferences.NATIVE.equals(selected.provider)?(local==null?"":local.translate(text)):AiClient.translateIndependent(selected,text);if(arabic.trim().isEmpty())throw new java.io.IOException("Empty translation");result.complete(CaptionPolicy.repetition(text,CaptionPolicy.localize(text,FormalArabic.normalize(arabic))));}catch(Exception error){result.completeExceptionally(error);}});return result;
  }
  private void publish(String text,String arabic,long captured,long readDone,long translated,int generation,String origin){publish(text,arabic,captured,readDone,translated,generation,origin,true);}
  private void publish(String text,String arabic,long captured,long readDone,long translated,int generation,String origin,boolean releaseFrame){publish(text,arabic,captured,readDone,translated,generation,origin,releaseFrame,-1,0);}

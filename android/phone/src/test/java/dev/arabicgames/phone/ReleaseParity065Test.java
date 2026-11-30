@@ -6,7 +6,7 @@ import java.util.*;import java.util.concurrent.*;import java.lang.reflect.*;
 @RunWith(RobolectricTestRunner.class)
 public class ReleaseParity065Test {
  private Context c;
- @Before public void reset(){c=RuntimeEnvironment.getApplication();c.getSharedPreferences("reading",0).edit().clear().commit();}
+ @Before public void reset(){c=RuntimeEnvironment.getApplication();c.getSharedPreferences("reading",0).edit().clear().commit();c.getSharedPreferences("area-memory",0).edit().clear().commit();}
  @Test public void UpgradeSnapshotsTheCurrentCardsOnceWithoutMovingThem()throws Exception{
   JSONArray old=ReadingCards.defaults(c);old.getJSONObject(1).put("fontSize",36).put("source",ReadingCards.box(.2,.3,.6,.9));String raw=old.toString();
   c.getSharedPreferences("reading",0).edit().putString(ReadingCards.KEY,raw).putString(ReadingCards.BASE,"[]").commit();
@@ -27,7 +27,7 @@ public class ReleaseParity065Test {
  }
  @Test public void PicturedObjectiveUsesTheExactReviewedInstruction(){assertEquals("ضع العبوات الناسفة عند أحد أبراج الاتصالات.",FormalArabic.ready("Plant the charges at one of the cell towers"));assertNull(FormalArabic.ready("He said plant the charges at one of the cell towers later."));}
  @Test public void ObjectiveUsesOneLineHeightAndExpandsSideways()throws Exception{
-  JSONObject card=ReadingCards.card("mission","المهمة","instructions",ReadingCards.box(.1,.93,.9,.99),ReadingCards.box(.4,.91,.6,.99),true).put("fontSize",32);
+  JSONObject card=ReadingCards.card("mission","المهمة","instructions",ReadingCards.box(.1,.93,.9,.99),ReadingCards.box(.4,.91,.6,.99),true).put("fontSize",32).put("position","above");
   JSONObject value=CaptionPolicy.objective(card,"Plant the charges at one of the cell towers","ضع العبوات الناسفة عند أحد أبراج الاتصالات"),panel=value.getJSONObject("panel"),box=value.getJSONObject("output");
   assertEquals("objective",panel.getString("kind"));assertTrue(panel.getInt("height")<=60);assertTrue(box.getDouble("right")-box.getDouble("left")>.2);assertTrue(box.getDouble("bottom")<.93);assertEquals(1,panel.getJSONArray("cells").length());
  }

@@ -50,7 +50,7 @@ public final class XboxActivity extends Activity {
  }};
  private static boolean isXbox(String url){try{Uri u=Uri.parse(url);String h=u.getHost();return "https".equals(u.getScheme())&&h!=null&&(h.equals("xbox.com")||h.endsWith(".xbox.com"));}catch(Exception e){return false;}}
  @Override public void onCreate(Bundle saved){super.onCreate(saved);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);getWindow().setStatusBarColor(Ui.BG);getWindow().setNavigationBarColor(Ui.BG);
-  proximity=new ProximityDisplay(this);
+  LiveTools.attach(this);proximity=new ProximityDisplay(this);
   phoneMuted=getPreferences(0).getBoolean("phoneMuted",true);
   LinearLayout root=Ui.column(this);root.setBackgroundColor(Ui.BG);root.setPadding(Ui.dp(this,10),Ui.dp(this,4),Ui.dp(this,10),Ui.dp(this,6));
   LinearLayout heading=new LinearLayout(this);heading.setGravity(Gravity.CENTER_VERTICAL);TextView title=Ui.text(this,"Xbox · بدون كاميرا",16);heading.addView(title,new LinearLayout.LayoutParams(0,-2,1));
@@ -118,8 +118,10 @@ public final class XboxActivity extends Activity {
  private void updateButtons(){if(startButton!=null)startButton.setEnabled(!reading.requested());if(stopButton!=null)stopButton.setEnabled(reading.requested());if(soundButton!=null)soundButton.setText(phoneMuted?"صوت الجوال: مكتوم":"صوت الجوال: مسموع");}
  @Override protected void onResume(){super.onResume();resumed=true;reading.resume();if(reading.requested())Status.message="استؤنفت قراءة الفيديو.";if(browser!=null)browser.onResume();ui.removeCallbacks(poll);ui.post(poll);}
  private void openTools(Class<? extends Activity> target){toolsOpen=true;LiveTools.open(this,target);}
+ void resumeFromTools(){if(destroyed||!toolsOpen)return;reading.resume();if(browser!=null)browser.onResume();ui.removeCallbacks(poll);ui.post(poll);}
+ void pauseForBackground(){if(destroyed)return;reading.pause();requestId++;pending=false;CaptureService.pauseDirect();ui.removeCallbacks(poll);if(browser!=null)browser.onPause();}
  @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==LiveTools.REQUEST)toolsOpen=false;}
  @Override protected void onPause(){if(proximity!=null)proximity.stop();resumed=false;if(!toolsOpen){reading.pause();requestId++;pending=false;CaptureService.pauseDirect();ui.removeCallbacks(poll);if(browser!=null)browser.onPause();}super.onPause();}
  @Override public void onBackPressed(){if(darkCover!=null){exitDarkMode();return;}if(browser.canGoBack())browser.goBack();else super.onBackPressed();}
- @Override protected void onDestroy(){if(proximity!=null)proximity.stop();exitDarkMode();destroyed=true;ui.removeCallbacksAndMessages(null);CaptureService.pauseDirect();if(browser!=null){browser.stopLoading();browser.destroy();}super.onDestroy();}
+ @Override protected void onDestroy(){LiveTools.detach(this);if(proximity!=null)proximity.stop();exitDarkMode();destroyed=true;ui.removeCallbacksAndMessages(null);CaptureService.pauseDirect();if(browser!=null){browser.stopLoading();browser.destroy();}super.onDestroy();}
 }

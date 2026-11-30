@@ -1,6 +1,11 @@
 name: Build mobile preview packages
 on:
   workflow_dispatch:
+    inputs:
+      phone_only:
+        type: boolean
+        default: false
+        description: Reuse unchanged TV client; build the phone repair only
 permissions:
   contents: read
 concurrency:
@@ -39,12 +44,19 @@ jobs:
           PY
       - name: Build final phone and TV APKs for local signing
         working-directory: android
-        run: bash gradlew :phone:assembleRelease :tv:assembleRelease --console=plain
+        run: |
+          if [[ '${{ inputs.phone_only }}' == 'true' ]]; then
+            bash gradlew :phone:assembleRelease --console=plain
+          else
+            bash gradlew :phone:assembleRelease :tv:assembleRelease --console=plain
+          fi
       - name: Stage and record source identity
         run: |
           mkdir -p out/mobile
           cp android/phone/build/outputs/apk/release/phone-release.apk out/mobile/phone-for-signing.apk
-          cp android/tv/build/outputs/apk/release/tv-release.apk out/mobile/tv-for-signing.apk
+          if [[ '${{ inputs.phone_only }}' != 'true' ]]; then
+            cp android/tv/build/outputs/apk/release/tv-release.apk out/mobile/tv-for-signing.apk
+          fi
           python - <<'PY'
           import pathlib,json,hashlib,subprocess
           root=pathlib.Path('out/mobile')

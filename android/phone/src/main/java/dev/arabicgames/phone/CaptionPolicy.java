@@ -7,21 +7,23 @@ import java.util.regex.*;
 /** Source-grounded shared rules for dialogue, phone cards and objectives. No provider calls. */
 final class CaptionPolicy {
  static final Map<String,String> NAMES=new LinkedHashMap<>();static{
-  String[] en={"Jason","Lucia","Mia","Terro","Noah","Local","Locals","Tourist","Tourists","Driver","Stranger","Karim","Raul","Wade","Kenton","Andy","Brian","Billy","Vicki","Kyle","Dook","Andrea","Sinfrontera","Dre'Quan","Dre'Quån","DWNPLY","San4San","Only Raw Records","WhatUp","Jack of Hearts","Bayside Apartments","Cellerica","Dodos Rising"};
-  String[] ar={"جيسون","لوسيا","ميا","تيرو","نوح","أحد السكان","السكان","السائح","السياح","السائق","الغريب","كريم","راؤول","وايد","كينتون","آندي","براين","بيلي","فيكي","كايل","دوك","أندريا","سينفرونتيرا","دري كوان","دري كوان","داونبلاي","سان فور سان","أونلي راو ريكوردز","وات أب","جاك أوف هارتس","شقق بايسايد","سيليريكا","دودوز رايزينغ"};
+  String[] en={"In Spanish","Staff Member","Cops","Pilot","Vagrants","Vagrant","Worker","Security Guard","Security Guards","Local","Locals","Driver","Stranger","Cop","Tourist","Tourists","Officer","Man","Woman","Passenger","Automated Voice","Flamingo Man","Eddie","Valentina","Santino","Tomas","Jason","Lucia","Mia","Yago","Marta","Marta \"Bebé\"","Tyrone","Dook","Rex Byers","Winners Do","Terro","Noah","Dodos Rising","Donnie","Leonida","Vicki","Kyle","Raul","Dre'Quan","Karim","Boobie","Wade","Billy","Kenton","Andy","Shirley","Brian","John","Arthur","Marston","Atreus","Kratos","Mimir","Andrea","Felipe","Nicole","Sinfrontera","DWNPLY","San4San","Only Raw Records","WhatUp","Dre'Quån","Jack of Hearts","Bayside Apartments","Cellerica"};
+  String[] ar={"بالإسبانية","الموظف","رجال الشرطة","الطيار","المتشردون","المتشرد","العامل","حارس الأمن","حراس الأمن","أحد السكان","السكان","السائق","الغريب","الشرطي","السائح","السياح","الشرطي","الرجل","المرأة","الراكب","الصوت الآلي","رجل الفلامنغو","إدي","فالنتينا","سانتينو","توماس","جيسون","لوسيا","ميا","ياغو","مارتا","مارتا «بيبي»","تايرون","دوك","ريكس بايرز","وينرز دو","تيرو","نوح","دودوز رايزينغ","دوني","ليونيدا","فيكي","كايل","راؤول","دري كوان","كريم","بوبي","وايد","بيلي","كينتون","آندي","شيرلي","براين","جون","آرثر","مارستون","أتريوس","كريتوس","ميمير","أندريا","فيليبي","نيكول","سينفرونتيرا","داونبلاي","سان فور سان","أونلي راو ريكوردز","وات أب","دري كوان","جاك أوف هارتس","شقق بايسايد","سيليريكا"};
   for(int i=0;i<en.length;i++)NAMES.put(en[i],ar[i]);
  }
- static String name(String value){for(String key:NAMES.keySet())if(key.equalsIgnoreCase(value.trim()))return NAMES.get(key);return null;}
- static String canonical(String source){StringBuilder out=new StringBuilder();for(String row:source.split("\\n")){
-  int colon=row.indexOf(':');if(colon>0&&colon<45){String label=row.substring(0,colon).trim();for(String known:NAMES.keySet()){
-   if(label.equalsIgnoreCase(known)||label.matches("(?i)^[•–—,._ -]*[psefvicglou]?[•–—,._ -]+"+Pattern.quote(known)+"$")){row=known+row.substring(colon);break;}
-  }}if(out.length()>0)out.append('\n');out.append(row);
- }return out.toString();}
+ private static final Map<String,String> ALIASES=new HashMap<>();
+ private static final Map<String,Pattern> TERMS=new LinkedHashMap<>();
+ static {String[] bad={"Liason","Oason","Nason","ason","•son","ucia","iucia","Aucia","OLucia","VI-ucia","-Lucia","ILocal","[Local","جايسون","Sintrontera","S intron tera"};String[] good={"Jason","Jason","Jason","Jason","Jason","Lucia","Lucia","Lucia","Lucia","Lucia","Lucia","Local","Local","Jason","Sinfrontera","Sinfrontera"};for(int i=0;i<bad.length;i++)ALIASES.put(bad[i].toLowerCase(Locale.ROOT),good[i]);for(String key:NAMES.keySet())TERMS.put(key,Pattern.compile("(?i)(?<![A-Za-z])"+Pattern.quote(key)+"(?![A-Za-z])"));}
+ static String speaker(String label){String value=label.trim();for(Map.Entry<String,String> e:NAMES.entrySet())if(e.getKey().equalsIgnoreCase(value)||e.getValue().equals(value))return e.getKey();String alias=ALIASES.get(value.toLowerCase(Locale.ROOT));if(alias!=null)return alias;
+  for(String known:NAMES.keySet())if(value.toLowerCase(Locale.ROOT).endsWith(" "+known.toLowerCase(Locale.ROOT))){String prefix=value.substring(0,value.length()-known.length()).trim();if(prefix.length()<=6&&prefix.matches("(?i)(?:[•–—,._ -]*(?:[psefvicglou]|ji|jj|li|di|ea)[•–—,._ -]*)+"))return known;}return value;}
+ static String name(String value){return NAMES.get(speaker(value));}
+ static String canonical(String source){StringBuilder out=new StringBuilder();for(String row:source.split("\n")){int colon=row.indexOf(':');if(colon>0&&colon<45)row=speaker(row.substring(0,colon))+row.substring(colon);if(out.length()>0)out.append('\n');out.append(row);}return out.toString();}
  static String localize(String source,String arabic){source=canonical(source);for(Map.Entry<String,String> term:NAMES.entrySet()){
   if(Arrays.asList("Local","Locals","Driver").contains(term.getKey())&&!Pattern.compile("(?im)^"+Pattern.quote(term.getKey())+":").matcher(source).find())continue;
   String pattern="(?i)(?<![A-Za-z])"+Pattern.quote(term.getKey())+"(?![A-Za-z])";
-  if(Pattern.compile(pattern).matcher(source).find())arabic=arabic.replaceAll(pattern,Matcher.quoteReplacement(term.getValue()));
- }StringBuilder out=new StringBuilder();for(String row:arabic.split("\\n")){
+  if(TERMS.get(term.getKey()).matcher(source).find())arabic=TERMS.get(term.getKey()).matcher(arabic).replaceAll(Matcher.quoteReplacement(term.getValue()));
+ }List<String> authors=new ArrayList<>();for(String row:source.split("\\n")){int colon=row.indexOf(':');if(colon>0&&colon<45){String known=name(row.substring(0,colon));if(known!=null)authors.add(known);}}String[] translatedRows=arabic.split("\\n");List<Integer> labelled=new ArrayList<>();for(int i=0;i<translatedRows.length;i++){int colon=translatedRows[i].indexOf(':');if(colon>0&&colon<45)labelled.add(i);}if(!authors.isEmpty()&&authors.size()==labelled.size()&&arabic.matches("(?s).*[\u0600-\u06ff].*"))for(int i=0;i<authors.size();i++){int at=labelled.get(i);translatedRows[at]=authors.get(i)+": "+translatedRows[at].substring(translatedRows[at].indexOf(':')+1).trim();}arabic=String.join("\n",translatedRows);
+ StringBuilder out=new StringBuilder();for(String row:arabic.split("\\n")){
   int colon=row.indexOf(':');if(colon>0&&colon<45){String label=row.substring(0,colon).trim(),rest=row.substring(colon+1).trim();if(NAMES.containsValue(label)&&rest.startsWith(label+":"))row=label+": "+rest.substring(label.length()+1).trim();}
   if(out.length()>0)out.append('\n');out.append(row);
  }return out.toString();}
@@ -44,7 +46,7 @@ final class CaptionPolicy {
  static JSONObject objective(JSONObject card,String source,String text)throws JSONException{
   text=text.replaceAll("\\s+"," ").trim();float[] old=ReadingCards.bounds(card,"output"),reading=ReadingCards.bounds(card,"source");int font=card.optInt("fontSize",28);
   double width=Math.min(.96,Math.max(old[2],(text.length()*font*.8+font*1.3)/1920)),height=font*1.85/1080,left=Math.max(0,Math.min(1-width,old[0]+old[2]/2-width/2)),top=Math.max(0,Math.min(1-height,old[1]));
-  if(reading[1]>.3&&top+height>reading[1]-.006)top=Math.max(0,reading[1]-height-.006);
+  if(!"custom".equals(card.optString("position","custom"))&&reading[1]>.3&&top+height>reading[1]-.006)top=Math.max(0,reading[1]-height-.006);
   JSONObject cell=new JSONObject().put("source",source).put("text",text).put("box",ReadingCards.box(0,0,1,1)).put("lineHeight",font/(height*1080)).put("background","#16243E").put("foreground","#FFFFFF");
   return new JSONObject().put("output",ReadingCards.box(left,top,left+width,top+height)).put("panel",new JSONObject().put("kind","objective").put("width",(int)Math.ceil(width*1920)).put("height",(int)Math.ceil(height*1080)).put("cells",new JSONArray().put(cell)));
  }
