@@ -84,6 +84,7 @@ public static class PhoneReadingEvidence
         var bodies=lines.Where(l=>l!=contact&&PhonePanelTracker.Body(new(l.Text,"",l.Box!.Value,"#FFFFFF","#20232A",.03))&&(contact is null||l.Box!.Value.Top>contact.Box!.Value.Bottom)).ToArray();
         int groups=0;double bottom=0,height=0;
         foreach(var l in bodies){var b=l.Box!.Value;if(groups==0||b.Top-bottom>Math.Max(height,b.Bottom-b.Top)*.65)groups++;bottom=b.Bottom;height=b.Bottom-b.Top;}
+        if(knownPage&&bodies.Length>=2&&groups>=2)return true;
         if((contact is not null||knownPage)&&bodies.Length>=3&&groups>=3)return true;
         // A partial white chat may omit its contact; a prose map paragraph cannot
         // qualify without separated questions, short replies and bright messages.

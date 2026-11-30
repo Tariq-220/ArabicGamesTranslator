@@ -49,8 +49,29 @@ public class MessageDetectionTests_070
         for(int i=0;i<10;i++){at=i*50;await session.ProcessAsync(frame);}
         Assert.Equal(1,reader.Calls);Assert.Equal(0,engine.Calls);
     }
+    [Fact]public async Task APartialDimPageKeepsItsVerifiedCropAndDoesNotClearOtherBubbles()
+    {
+        long at=0;var source=new CropRegion(.129,.830,.364,.732);var frame=Frame.Blank(800,600);Array.Fill(frame.Pixels,(byte)40);
+        var full=Chat("Jason",.18);var fullWidth=(int)((source.Right-source.Left)*frame.Width);var fullHeight=(int)((source.Bottom-source.Top)*frame.Height);
+        var focus=MessageRegionEvidence.Phone(Frame.Blank(fullWidth,fullHeight),full,new(source.Left,source.Top,source.Right,source.Bottom));Assert.NotNull(focus);
+        var reader=new PartialReader(full,focus!,fullWidth);var engine=new Engine();var captions=new List<AreaCaption>();var trace=new List<AreaTrace>();
+        using var session=new ReadingAreaSession([ReadingArea.Phone() with{Source=source,IntervalMs=16}],()=>reader,engine,()=>at);session.Caption+=captions.Add;session.Trace+=trace.Add;
+        await session.ProcessAsync(frame);at=150;await session.ProcessAsync(frame);await Wait(()=>captions.Any(c=>!c.Clear&&c.Panel?.Cells.Count(x=>!string.IsNullOrWhiteSpace(x.Text))==4));
+        var original=captions.Last(c=>!c.Clear).Panel!;reader.Partial=true;
+        foreach(var time in new[]{450,750,1100,1450,1900,2300}){at=time;await session.ProcessAsync(frame);}
+        Assert.DoesNotContain(captions,c=>c.Clear);Assert.DoesNotContain(trace,t=>t.Stage=="ignored_unverified_phone");Assert.Equal(3,engine.Calls);
+        Assert.Equal(original.Cells.Select(c=>c.Box),captions.Last(c=>!c.Clear).Panel!.Cells.Select(c=>c.Box));
+    }
+    [Fact]public void TwoMatchingMessagesCanConfirmAPartialDimPageButOneCannot()
+    {
+        var frame=Frame.Blank(300,600);var rows=Chat("Jason",.18).Lines.Take(3).ToArray();
+        Assert.True(PhoneReadingEvidence.Accepts(frame,new(rows),new(.1,.9,.5,.8),true,true));
+        Assert.False(PhoneReadingEvidence.Accepts(frame,new(rows),new(.1,.9,.5,.8),true,false));
+        Assert.False(PhoneReadingEvidence.Accepts(frame,new(rows.Take(2)),new(.1,.9,.5,.8),true,true));
+    }
     static Reading Chat(string contact,double left)=>new([new(contact,new(left+.08,.15,left+.20,.19)),new("Hang on",new(left,.32,left+.26,.37)),new("Almost there!",new(left+.03,.53,left+.32,.58)),new("I will come meet you.",new(left,.74,left+.36,.79))]);
     static async Task Wait(Func<bool> done){for(int i=0;i<100&&!done();i++)await Task.Delay(10);Assert.True(done());}
     sealed class Reader(Reading reading):ITextReader{public int Calls;public string Read(Frame frame)=>reading.Text;public Reading ReadSpatial(Frame frame){Calls++;return reading;}}
+    sealed class PartialReader(Reading full,CropRegion focus,int fullWidth):ITextReader{public bool Partial;public string Read(Frame f)=>ReadSpatial(f).Text;public Reading ReadSpatial(Frame f){var rows=Partial?new Reading(full.Lines.Take(3)):full;return f.Width==fullWidth?rows:MessageRegionEvidence.Project(rows,focus);}}
     sealed class Engine:ITextTranslator{public int Calls;public List<string> Sources=[];public Task<string> TranslateAsync(string source,CancellationToken token=default){Calls++;Sources.Add(source);return Task.FromResult("ترجمة عربية واضحة.");}}
 }
