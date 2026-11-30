@@ -10,6 +10,7 @@ public static class ArabicGameNames
     private static readonly IReadOnlyDictionary<string,string> Names=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase) {
         ["In Spanish"]="بالإسبانية",["Staff Member"]="الموظف",["Cops"]="رجال الشرطة",["Pilot"]="الطيار",["Vagrants"]="المتشردون",["Vagrant"]="المتشرد",["Worker"]="العامل",["Security Guard"]="حارس الأمن",["Security Guards"]="حراس الأمن",
         ["Local"]="أحد السكان",["Locals"]="السكان",["Driver"]="السائق",["Stranger"]="الغريب",["Cop"]="الشرطي",["Tourist"]="السائح",["Tourists"]="السياح",["Officer"]="الشرطي",["Man"]="الرجل",["Woman"]="المرأة",
+        ["Passenger"]="الراكب",["Automated Voice"]="الصوت الآلي",["Flamingo Man"]="رجل الفلامنغو",["Eddie"]="إدي",["Valentina"]="فالنتينا",["Santino"]="سانتينو",["Tomas"]="توماس",
         ["Jason"]="جيسون",["Lucia"]="لوسيا",["Mia"]="ميا",["Yago"]="ياغو",["Marta"]="مارتا",["Marta \"Bebé\""]="مارتا «بيبي»",["Tyrone"]="تايرون",["Dook"]="دوك",["Rex Byers"]="ريكس بايرز",["Winners Do"]="وينرز دو",["Terro"]="تيرو",["Noah"]="نوح",["Dodos Rising"]="دودوز رايزينغ",["Donnie"]="دوني",["Leonida"]="ليونيدا",
         ["Vicki"]="فيكي",["Kyle"]="كايل",["Raul"]="راؤول",["Dre'Quan"]="دري كوان",["Karim"]="كريم",["Boobie"]="بوبي",
         ["Wade"]="وايد",["Billy"]="بيلي",["Kenton"]="كينتون",["Andy"]="آندي",["Shirley"]="شيرلي",["Brian"]="براين",
@@ -35,7 +36,7 @@ public static class ArabicGameNames
         foreach(var known in OrderedNames){
             if(!plain.EndsWith(" "+known,StringComparison.OrdinalIgnoreCase))continue;
             var prefix=plain[..^(known.Length+1)].Trim();
-            if(prefix.Length<=6&&Regex.Matches(prefix,@"[A-Za-z]+").All(m=>Regex.IsMatch(m.Value,@"^(?:[psefvicglou]|ji)$",RegexOptions.IgnoreCase)))return known;
+            if(prefix.Length<=6&&Regex.Matches(prefix,@"[A-Za-z]+").All(m=>Regex.IsMatch(m.Value,@"^(?:[psefvicglou]|ji|jj|li|di|ea)$",RegexOptions.IgnoreCase)))return known;
         }
         return value;}
     public static string? Speaker(string name)=>Names.GetValueOrDefault(CanonicalSpeaker(name));

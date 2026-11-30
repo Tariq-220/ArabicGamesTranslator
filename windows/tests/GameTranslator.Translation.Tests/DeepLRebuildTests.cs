@@ -18,12 +18,12 @@ public class DeepLRebuildTests
     private static string Context(string body)=>JsonDocument.Parse(body).RootElement.GetProperty("context").GetString()!;
     [Fact]public async Task Transient503DoesNotDisableDeepLForAMinuteOrPolluteItsContext()
     {
-        var now=DateTimeOffset.UtcNow;var service=new Service((call,_)=>call==1?new(HttpStatusCode.ServiceUnavailable):Arabic());
+        var now=DateTimeOffset.UtcNow;var service=new Service((call,_)=>call<=2?new(HttpStatusCode.ServiceUnavailable):Arabic());
         var engine=new DeepLTranslator("test:fx",null,new HttpClient(service),game:"GTA6",validateArabic:true,clock:()=>now);
         await Assert.ThrowsAsync<TranslatorException>(()=>engine.TranslateAsync("Failed dialogue."));
-        now=now.AddSeconds(1);await Assert.ThrowsAsync<TranslatorException>(()=>engine.TranslateAsync("Skipped during cooldown."));Assert.Single(service.Bodies);
-        now=now.AddSeconds(2);Assert.Equal("تحرك الآن.",await engine.TranslateAsync("Move now."));Assert.Equal(2,service.Bodies.Count);
-        Assert.DoesNotContain("Failed dialogue.",Context(service.Bodies[1]));Assert.DoesNotContain("Skipped during cooldown.",Context(service.Bodies[1]));
+        now=now.AddSeconds(1);await Assert.ThrowsAsync<TranslatorException>(()=>engine.TranslateAsync("Skipped during cooldown."));Assert.Equal(2,service.Bodies.Count);
+        now=now.AddSeconds(2);Assert.Equal("تحرك الآن.",await engine.TranslateAsync("Move now."));Assert.Equal(3,service.Bodies.Count);
+        Assert.DoesNotContain("Failed dialogue.",Context(service.Bodies[2]));Assert.DoesNotContain("Skipped during cooldown.",Context(service.Bodies[2]));
     }
     [Fact]public async Task RateLimitHonorsRetryAfterWithoutHammeringTheApi()
     {

@@ -45,6 +45,7 @@ public sealed class DeepLTranslator : ITextTranslator, IOnlineTranslator
     private readonly ConcurrentDictionary<string, byte> _names = new(StringComparer.Ordinal);
     private readonly List<string> _recent = [];
     private DateTimeOffset _pausedUntil = DateTimeOffset.MinValue;
+    private string? lastFailureCode;
 
     /// <param name="cache">Kalıcı önbellek; verilmezse yalnız bellekte tutulur.</param>
     public DeepLTranslator(string key, ITextTranslator? fallback, HttpClient? http = null, TranslationCache? cache = null,string? modelType=null,string? game=null,bool rememberDialogue=true,bool validateArabic=false,Func<DateTimeOffset>? clock=null)
@@ -65,6 +66,7 @@ public sealed class DeepLTranslator : ITextTranslator, IOnlineTranslator
 
     private void Report(OnlineKeyState? state)
     {
+        if(state is null)lastFailureCode=null;
         if (LastError == state) return;
         LastError = state;
         FailureChanged?.Invoke(state);
@@ -97,18 +99,20 @@ public sealed class DeepLTranslator : ITextTranslator, IOnlineTranslator
         var sources = missing.Select(i => SubtitleSegmenter.NormalizeCase(pieces[i].Text, names)).ToList();
         string? cachedFallback=null;
         if(validateArabic&&retry.Count>0){var old=new StringBuilder();bool complete=true;foreach(var piece in pieces){if(!piece.Translate)old.Append(piece.Text);else if(_cache.TryGetReadable(piece.Text,out var value))old.Append(value);else{complete=false;break;}}if(complete){var value=ArabicGameNames.Localize(text,old.ToString());if(ArabicOutputQuality.Accepts(text,value))cachedFallback=value;}}
-        if(now()<_pausedUntil)return cachedFallback??await FallbackAsync(text,cancellationToken).ConfigureAwait(false);
+        if(now()<_pausedUntil)return cachedFallback??await FallbackAsync(text,cancellationToken,cooldown:true).ConfigureAwait(false);
 
 
         string[] translated;
         try
         {
-            translated = sources.Count == 0 ? [] : await RequestAsync(sources, context, cancellationToken).ConfigureAwait(false);
+            translated = sources.Count == 0 ? [] : await RequestWithRecoveryAsync(sources, context,
+                rememberDialogue&&_fallback is null&&cachedFallback is null,cancellationToken).ConfigureAwait(false);
             Report(null);
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or DeepLException
                                       && !cancellationToken.IsCancellationRequested)
         {
+            lastFailureCode=FailureCode(error);
             Report(error is DeepLException deepL ? deepL.State : OnlineKeyState.Unreachable);
             var pause=error is DeepLException failed?failed.RetryDelay:TimeSpan.FromSeconds(2);
             _pausedUntil = now() + pause;
@@ -137,7 +141,7 @@ public sealed class DeepLTranslator : ITextTranslator, IOnlineTranslator
         var result=new string[texts.Count];var missing=new List<int>();var retry=new HashSet<string>(StringComparer.Ordinal);
         for(int i=0;i<texts.Count;i++){if(Cached(texts[i],retry,out var hit))result[i]=hit;else missing.Add(i);}
         if(missing.Count==0)return result;
-        if(now()<_pausedUntil){foreach(var i in missing)result[i]=retry.Contains(texts[i])&&_cache.TryGetReadable(texts[i],out var old)&&ArabicOutputQuality.Accepts(texts[i],old)?old:await FallbackAsync(texts[i],cancellationToken).ConfigureAwait(false);return result;}
+        if(now()<_pausedUntil){foreach(var i in missing)result[i]=retry.Contains(texts[i])&&_cache.TryGetReadable(texts[i],out var old)&&ArabicOutputQuality.Accepts(texts[i],old)?old:await FallbackAsync(texts[i],cancellationToken,cooldown:true).ConfigureAwait(false);return result;}
         try{
             var sources=missing.Select(i=>texts[i]).ToList();var context=Context()+"\n"+ArabicRegister.Instruction+"\nIndependent screen items (retain each item separately):\n"+string.Join("\n",sources);
             var translated=await RequestAsync(sources,context,cancellationToken).ConfigureAwait(false);Report(null);
@@ -145,6 +149,7 @@ public sealed class DeepLTranslator : ITextTranslator, IOnlineTranslator
                 result[i]=value;if(!validateArabic||ArabicOutputQuality.Accepts(texts[i],value))_cache.Store(texts[i],value);}
             Rephrased(retry);return result;
         }catch(Exception error)when(error is HttpRequestException or TaskCanceledException or DeepLException&&!cancellationToken.IsCancellationRequested){
+            lastFailureCode=FailureCode(error);
             Report(error is DeepLException deepL?deepL.State:OnlineKeyState.Unreachable);_pausedUntil=now()+(error is DeepLException failed?failed.RetryDelay:TimeSpan.FromSeconds(2));
             foreach(var i in missing)result[i]=retry.Contains(texts[i])&&_cache.TryGetReadable(texts[i],out var old)&&ArabicOutputQuality.Accepts(texts[i],old)?old:await FallbackAsync(texts[i],cancellationToken).ConfigureAwait(false);return result;
         }
@@ -186,9 +191,36 @@ public sealed class DeepLTranslator : ITextTranslator, IOnlineTranslator
         : SpeechScript.FromCache(text, _cache) is { Count: > 0 } cached ? cached
         : _fallback?.SpokenLines(text) ?? [];
 
-    private async Task<string> FallbackAsync(string text, CancellationToken cancellationToken) =>
-        _fallback is null ? throw new TranslatorException(CloudFailureStatus.From(LastError))
+    private async Task<string> FallbackAsync(string text, CancellationToken cancellationToken,bool cooldown=false) =>
+        _fallback is null ? throw new TranslatorException(CloudFailureStatus.From(LastError),detailCode:(cooldown?"deepl_cooldown_after_":"")+(lastFailureCode??"deepl_unavailable"))
             : await _fallback.TranslateAsync(text, cancellationToken).ConfigureAwait(false);
+
+    private static string FailureCode(Exception error)=>error switch {
+        DeepLException failure=>failure.Code,
+        TaskCanceledException=>"deepl_timeout",
+        _=>"deepl_transport"
+    };
+
+    // Retry a fast transient failure once inside the same dialogue request. A
+    // request that already spent its timeout must not block following replies
+    // for another full timeout. Explicit Retry-After, quota and cancellation win.
+    private async Task<string[]> RequestWithRecoveryAsync(List<string> sentences,string? context,bool recover,CancellationToken token)
+    {
+        var watch=System.Diagnostics.Stopwatch.StartNew();
+        try{return await RequestAsync(sentences,context,token).ConfigureAwait(false);}
+        catch(Exception error)when(recover&&!token.IsCancellationRequested&&watch.ElapsedMilliseconds<1000&&
+            (error is HttpRequestException||error is DeepLException {FastRetry:true}))
+        {
+            using var budget=CancellationTokenSource.CreateLinkedTokenSource(token);
+            budget.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(1,1500-watch.ElapsedMilliseconds)));
+            try{
+                await Task.Delay(150,budget.Token).ConfigureAwait(false);
+                return await RequestAsync(sentences,context,budget.Token).ConfigureAwait(false);
+            }catch(OperationCanceledException)when(!token.IsCancellationRequested){
+                throw new DeepLException(OnlineKeyState.Unreachable,code:"deepl_recovery_timeout");
+            }
+        }
+    }
 
     private async Task<string[]> RequestAsync(List<string> sentences, string? context, CancellationToken cancellationToken)
     {
@@ -201,8 +233,10 @@ public sealed class DeepLTranslator : ITextTranslator, IOnlineTranslator
         request.Headers.Authorization = new AuthenticationHeaderValue("DeepL-Auth-Key", _key);
         using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
         ThrowIfFailed(response);
-        var reply = await response.Content.ReadFromJsonAsync(DeepLJson.Default.TranslateResponse, cancellationToken).ConfigureAwait(false);
-        if (reply?.Translations is not { } list || list.Count != sentences.Count) throw new DeepLException(OnlineKeyState.Unreachable);
+        TranslateResponse? reply;
+        try{reply=await response.Content.ReadFromJsonAsync(DeepLJson.Default.TranslateResponse, cancellationToken).ConfigureAwait(false);}
+        catch(System.Text.Json.JsonException){throw new DeepLException(OnlineKeyState.Unreachable,code:"deepl_invalid_response");}
+        if (reply?.Translations is not { } list || list.Count != sentences.Count||list.Any(t=>string.IsNullOrWhiteSpace(t.Text))) throw new DeepLException(OnlineKeyState.Unreachable,code:"deepl_invalid_response");
         ActualModelType=list.Select(t=>t.ModelTypeUsed).FirstOrDefault(x=>!string.IsNullOrWhiteSpace(x));
         return [.. list.Select(t => t.Text)];
     }
@@ -243,14 +277,17 @@ public sealed class DeepLTranslator : ITextTranslator, IOnlineTranslator
         var hint=response.Headers.RetryAfter;
         var delay=hint?.Delta ?? (hint?.Date is {} date?date-DateTimeOffset.UtcNow:(TimeSpan?)null);
         if(delay is not null)delay=TimeSpan.FromSeconds(Math.Clamp(delay.Value.TotalSeconds,1,120));
-        throw new DeepLException(state,delay ?? (response.StatusCode==HttpStatusCode.TooManyRequests?TimeSpan.FromSeconds(3):state==OnlineKeyState.Unreachable?TimeSpan.FromSeconds(2):RetryAfter));
+        throw new DeepLException(state,delay ?? (response.StatusCode==HttpStatusCode.TooManyRequests?TimeSpan.FromSeconds(3):state==OnlineKeyState.Unreachable?TimeSpan.FromSeconds(2):RetryAfter),
+            "deepl_http_"+(int)response.StatusCode,delay is null&&(int)response.StatusCode is 502 or 503 or 504);
     }
 }
 
-internal sealed class DeepLException(OnlineKeyState state,TimeSpan? retryDelay=null) : Exception($"DeepL: {state}")
+internal sealed class DeepLException(OnlineKeyState state,TimeSpan? retryDelay=null,string code="deepl_unavailable",bool fastRetry=false) : Exception($"DeepL: {state}")
 {
     public OnlineKeyState State { get; } = state;
     public TimeSpan RetryDelay {get;}=retryDelay??TimeSpan.FromSeconds(2);
+    public string Code {get;}=code;
+    public bool FastRetry {get;}=fastRetry;
 }
 
 internal sealed record TranslateRequest(

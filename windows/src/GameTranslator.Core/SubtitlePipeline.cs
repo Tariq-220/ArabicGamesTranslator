@@ -779,7 +779,8 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                 }
                 if (request.Number == lineOnScreen) stabilizer.ForgetSent(LastError==TranslatorStatus.OutputRejected?Math.Min(8000,1000*(1<<Math.Max(0,failedOutputCount-1))):null);
             }
-            LineDiscarded?.Invoke(source,"translation_failed_"+(LastError?.ToString()??error.GetType().Name));
+            var detail=(error as TranslatorException)?.DetailCode;
+            LineDiscarded?.Invoke(source,"translation_failed_"+(LastError?.ToString()??error.GetType().Name)+(detail is null?"":";detail="+detail));
             TranslationResult?.Invoke(LastError);
             return;
         }

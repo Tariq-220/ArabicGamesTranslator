@@ -62,10 +62,12 @@ public enum TranslatorStatus
 }
 
 /// <summary>Kullanıcının düzeltebileceği çeviri hatası (model eksik, dil desteklenmiyor, motor açılamadı).</summary>
-public sealed class TranslatorException(TranslatorStatus status, Exception? innerException = null)
+public sealed class TranslatorException(TranslatorStatus status, Exception? innerException = null, string? detailCode = null)
     : Exception($"Translator not available: {status}", innerException)
 {
     public TranslatorStatus Status { get; } = status;
+    /// <summary>Credential-free diagnostic code, never a provider message, URL or response body.</summary>
+    public string? DetailCode { get; } = detailCode;
 }
 
 /// <summary>
