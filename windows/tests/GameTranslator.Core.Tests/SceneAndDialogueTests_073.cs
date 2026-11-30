@@ -57,12 +57,12 @@ public class SceneAndDialogueTests_073
     [Fact]public void APhoneMessageBelowAnUppercaseContactIsNotAMapTabBar()
         =>Assert.False(MapSceneEvidence.Present(new([new("MAP",new(.2,.05,.4,.10)),new("BRIEF",new(.2,.55,.6,.60))])));
 
-    [Fact]public async Task PanningTheMapReusesItsUnchangedNavigationInsteadOfRereadingIt()
+    [Fact]public async Task PanningAnUnambiguousMapDoesNotRequireExtraHeaderOcr()
     {
         long at=0;var header=new Reader(()=>new([new("MAP BRIEF PROGRESS",new(.2,.05,.8,.15))]));var readers=new Queue<ITextReader>([new Reader(MapText),header]);
         using var s=new ReadingAreaSession([Map()],()=>readers.Dequeue(),new Engine(),()=>at,game:"GTA6");
         for(int i=0;i<5;i++){at=i*150;var frame=Dark(50);frame.Pixels[(200*frame.Width+20)*4]=(byte)(60+i);await s.ProcessAsync(frame);}
-        Assert.Equal(1,header.Calls);
+        Assert.Equal(0,header.Calls);
     }
 
     [Fact]

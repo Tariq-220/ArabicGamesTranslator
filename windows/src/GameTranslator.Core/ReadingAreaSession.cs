@@ -15,7 +15,7 @@ public sealed class ReadingAreaSession : IDisposable
         public Reading SourceReading=Reading.Empty;
         public long Since, Seen, ReadAt=long.MinValue/2, Revision, Generation;
         public Frame? CachedFrame;public Reading CachedReading=Reading.Empty;public long CachedAt;
-        public long PhoneFallbackAt=long.MinValue/2,FullPhoneUntil=long.MinValue/2;
+        public long PhoneFallbackAt=long.MinValue/2,FullPhoneUntil=long.MinValue/2,NotificationFallbackAt=long.MinValue/2;
         public CancellationTokenSource? ActiveTranslation;
         public int Misses;public long MissingSince;public bool Busy, Visible,ConfirmNotification;public long RetryAt;public int Failures;
         public CropRegion? Output;public PanelLayout? Panel,LastPanel,LastSourcePanel;public Frame? PanelFrame;public long LastEmit;public string LastRejected="";
@@ -90,10 +90,6 @@ public sealed class ReadingAreaSession : IDisposable
             }
             if(state is null)return;
             var s=state;s.FullWidth=frame.Width;s.FullHeight=frame.Height;
-            bool? mapScene=null;
-            if(requireMapScene&&s.Area.Kind==ReadingAreaKind.MapCard&&(s.Visible||s.Candidate.Length>0)&&!(mapScene=MapVisible(frame,true)).Value){
-                ClearConflicting(s);Status?.Invoke(s.Area.Id,"أُغلقت الخريطة؛ أُلغيت نتيجتها السابقة قبل عرضها فوق الجوال.");return;
-            }
             var source=s.Area.Source;var actualSource=new TextBox(source.Left,source.Top,source.Right,source.Bottom);
             var crop=frame.Crop((int)(source.Left*frame.Width),(int)(source.Top*frame.Height),
                 Math.Max(1,(int)((source.Right-source.Left)*frame.Width)),Math.Max(1,(int)((source.Bottom-source.Top)*frame.Height)));
@@ -108,8 +104,14 @@ public sealed class ReadingAreaSession : IDisposable
             if(s.Area.Kind==ReadingAreaKind.Notification&&s.Area.Structured&&s.Area.AutoDetect){
                 var message=SpatialText.FindMessage(crop);
                 if(message is null&&(source.Right-source.Left)*(source.Bottom-source.Top)<=.20&&source.Bottom-source.Top<=.45){message=SpatialText.FindExtendedMessage(crop);verifyNotification=message is not null;}
-                if(message is null){Status?.Invoke(s.Area.Id,"لم تُكتشف بطاقة التنبيه؛ راجع مربع القراءة أو استخدم حدوده مباشرة.");Observe(s,"",null,crop);return;}
-                locatedNotification=true;actualSource=new TextBox(message.Left,message.Top,message.Right,message.Bottom).PlacedIn(actualSource);crop=RegionCropper.Crop(crop,message);
+                if(message is null){
+                    // A user-selected card can fill its ROI or be clipped. Geometry
+                    // failure is not proof that its sender and message are absent.
+                    var bounded=(source.Right-source.Left)*(source.Bottom-source.Top)<=.20&&source.Bottom-source.Top<=.45;
+                    if(!bounded||!SpatialText.PhoneSurfacePresent(crop,new(0,1,0,1))){Status?.Invoke(s.Area.Id,"لم تُكتشف بطاقة التنبيه داخل المنطقة.");Observe(s,"",null,crop);return;}
+                    if(now()-s.NotificationFallbackAt<100)return;
+                    s.NotificationFallbackAt=now();verifyNotification=true;
+                }else{locatedNotification=true;actualSource=new TextBox(message.Left,message.Top,message.Right,message.Bottom).PlacedIn(actualSource);crop=RegionCropper.Crop(crop,message);}
             }
             lifetime.Token.ThrowIfCancellationRequested();
             var unchanged=ReuseIdenticalFrames&&s.CachedFrame is {} previous&&now()-s.CachedAt<1000&&previous.Width==crop.Width&&previous.Height==crop.Height&&previous.Stride==crop.Stride&&previous.Pixels.AsSpan().SequenceEqual(crop.Pixels);
@@ -127,6 +129,7 @@ public sealed class ReadingAreaSession : IDisposable
                 var rejected=Key(reading.Text);if(s.LastRejected!=rejected){s.LastRejected=rejected;Trace?.Invoke(new(s.Area.Id,s.Area.Name,reading.Text,"","ignored_unverified_notification"));}
                 Status?.Invoke(s.Area.Id,"اكتُشف شكل بطاقة؛ بانتظار اسم المرسل ونص رسالة واضح، دون أخذ حوار اللعبة.");Observe(s,"",null,crop);return;
             }
+            if(verifyNotification)locatedNotification=true;
             if(s.Area.Kind==ReadingAreaKind.Menu&&s.Area.AutoDetect)reading=MenuReading.Select(crop,reading,!states.Any(x=>x.Area.Kind==ReadingAreaKind.MapCard));
             if(s.Area.Kind is not (ReadingAreaKind.Phone or ReadingAreaKind.Notification)){
                 var originalCount=reading.Lines.Count;reading=WithoutMessageText(reading,actualSource,false);
@@ -142,8 +145,9 @@ public sealed class ReadingAreaSession : IDisposable
                 if(rawMap.Lines.Count>0&&reading.Lines.Count==0){var key=Key(rawMap.Text);if(s.LastRejected!=key){s.LastRejected=key;Trace?.Invoke(new(s.Area.Id,s.Area.Name,rawMap.Text,"","ignored_unverified_map"));}Observe(s,"",null,crop);Status?.Invoke(s.Area.Id,"قرأ OCR نصًا، لكن لم تتأكد خلفية وصف الخريطة داخل المربع؛ راجع منطقة القراءة.");return;}
             }
             reading=AuxiliaryReadingEvidence.Select(reading,s.Area.Kind);
-            if(requireMapScene&&s.Area.Kind==ReadingAreaKind.MapCard&&reading.Lines.Count>0&&!(mapScene??MapVisible(frame,true))){
-                ClearConflicting(s);Status?.Invoke(s.Area.Id,"الخريطة غير ظاهرة؛ أوقفت قراءة وصفها وترجمتها المعلّقة.");return;
+            if(requireMapScene&&s.Area.Kind==ReadingAreaKind.MapCard&&reading.Lines.Count>0
+                &&PhoneReadingEvidence.VerifiedConversation(crop,reading,source)&&!MapVisible(frame,true)){
+                ClearConflicting(s);Status?.Invoke(s.Area.Id,"محادثة جوال مؤكدة؛ أُوقفت ترجمتها في بطاقة الخريطة.");return;
             }
             if(reading.Lines.Count>0)lock(gate)s.SourceReading=reading;
             var messageArea=s.Area.Kind is ReadingAreaKind.Phone or ReadingAreaKind.Notification;

@@ -66,23 +66,23 @@ public static class ScreenRenderer
             File.AppendAllText(Path.Combine(folder,"ocr-probe.txt"),"\nPhone evidence "+(realPhone?"genuine phone shown":"gameplay/HUD rejected without provider call")+": "+reading.Text.Replace('\n',' '));
         }
     }
-    private static void VerifyClippedNotification(WindowsOcrReader reader,string folder)
+    private static void VerifyClippedNotification(WindowsOcrReader reader,string folder,bool tall=false)
     {
-        var source=new CropRegion(.65,.99,.68,.99);int x=(int)(source.Left*1280),y=(int)(source.Top*720),w=(int)((source.Right-source.Left)*1280),h=(int)((source.Bottom-source.Top)*720);
+        var source=tall?new CropRegion(.55,.99,.78,.99):new CropRegion(.65,.99,.68,.99);int x=(int)(source.Left*1280),y=(int)(source.Top*720),w=(int)((source.Right-source.Left)*1280),h=(int)((source.Bottom-source.Top)*720);
         var drawing=new DrawingVisual();using(var dc=drawing.RenderOpen()){
             dc.DrawRectangle(Brushes.DarkSlateBlue,null,new Rect(0,0,1280,720));dc.DrawRectangle(Brushes.White,null,new Rect(x,y,w,h));
             void Text(string value,int offsetY)=>dc.DrawText(new FormattedText(value,System.Globalization.CultureInfo.GetCultureInfo("en-US"),FlowDirection.LeftToRight,new Typeface("Segoe UI"),24,Brushes.Black,1),new Point(x+16,y+offsetY));
             Text("Randy",14);Text("You are looking for",70);Text("something like this.",106);
         }
         var bitmap=new RenderTargetBitmap(1280,720,96,96,PixelFormats.Pbgra32);bitmap.Render(drawing);var pixels=new byte[1280*720*4];bitmap.CopyPixels(pixels,1280*4,0);var frame=new Frame(pixels,1280,720,1280*4);
-        var crop=RegionCropper.Crop(frame,source);if(SpatialText.FindMessage(crop) is not null||SpatialText.FindExtendedMessage(crop) is null)throw new InvalidOperationException("Notification probe must exercise an edge-clipped card.");
+        var crop=RegionCropper.Crop(frame,source);if(SpatialText.FindMessage(crop) is not null||(SpatialText.FindExtendedMessage(crop) is null)!=tall)throw new InvalidOperationException("Notification probe must exercise the selected clipped-card path.");
         long at=0;var engine=new EvidenceTranslator();using var session=new ReadingAreaSession([ReadingArea.Notification() with{Source=source}],()=>reader,engine,()=>at);
         var shown=new TaskCompletionSource<AreaCaption>(TaskCreationOptions.RunContinuationsAsynchronously);session.Caption+=c=>{if(!c.Clear&&c.Panel?.Kind=="notification")shown.TrySetResult(c);};
         session.ProcessAsync(frame).GetAwaiter().GetResult();at=500;session.ProcessAsync(frame).GetAwaiter().GetResult();shown.Task.WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
         if(engine.Calls==0)throw new InvalidOperationException("A real OCR notification must reach translation.");
-        File.AppendAllText(Path.Combine(folder,"ocr-probe.txt"),"\nEdge-clipped notification passed real Windows OCR and live message session.");
+        File.AppendAllText(Path.Combine(folder,"ocr-probe.txt"),tall?"\nTall selected-box notification passed real Windows OCR and live message session.":"\nEdge-clipped notification passed real Windows OCR and live message session.");
     }
-    private static void VerifyMapPhoneTransition(WindowsOcrReader reader,string folder)
+    private static void VerifyMapPhoneTransition(WindowsOcrReader reader,string folder,bool navigationVisible=true)
     {
         var source=new CropRegion(.36,.94,.42,.69);
         Frame Draw(bool phone){
@@ -90,7 +90,7 @@ public static class ScreenRenderer
             var visual=new DrawingVisual();using(var dc=visual.RenderOpen()){
                 dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(20,45,40)),null,new Rect(0,0,1280,720));
                 void Text(string text,double px,double py,double size)=>dc.DrawText(new FormattedText(text,System.Globalization.CultureInfo.GetCultureInfo("en-US"),FlowDirection.LeftToRight,new Typeface("Segoe UI"),size,Brushes.White,1),new Point(px,py));
-                if(!phone)Text("MAP     BRIEF     PROGRESS",300,70,28);
+                if(!phone&&navigationVisible)Text("MAP     BRIEF     PROGRESS",300,70,28);
                 dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(42,48,55)),null,new Rect(x,y,w,h));
                 Text(phone?"Randy":"Venture Apartments",x+14,y+12,21);
                 if(phone){Text("We should leave at dawn.",x+14,y+85,18);Text("I will come meet you.",x+14,y+185,18);Text("Do not bring three cars.",x+14,y+285,18);}
@@ -105,7 +105,7 @@ public static class ScreenRenderer
         var mapFrame=Draw(false);foreach(var time in new[]{0,150,300}){at=time;session.ProcessAsync(mapFrame).GetAwaiter().GetResult();}mapShown.Task.WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
         phoneStage=true;var phoneFrame=Draw(true);foreach(var time in new[]{450,600,750}){at=time;session.ProcessAsync(phoneFrame).GetAwaiter().GetResult();}phoneShown.Task.WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
         if(wrongMap!=0)throw new InvalidOperationException("A map caption leaked into the phone scene.");
-        File.AppendAllText(Path.Combine(folder,"ocr-probe.txt"),"\nMap to phone transition passed real Windows OCR without a map caption leaking into the phone scene.");
+        File.AppendAllText(Path.Combine(folder,"ocr-probe.txt"),navigationVisible?"\nMap to phone transition passed real Windows OCR without a map caption leaking into the phone scene.":"\nMap with unreadable navigation passed real Windows OCR and phone transition.");
     }
     public static void RunArabic(Application app,string folder)
     {
@@ -113,7 +113,7 @@ public static class ScreenRenderer
         VerifyOpaqueOcr(folder);
         ThemeManager.Apply(app.Resources,true);
         try {
-            if(WindowsOcrReader.Create("en") is {} phoneReader){VerifyPhoneEvidence(phoneReader,folder);VerifyClippedNotification(phoneReader,folder);VerifyMapPhoneTransition(phoneReader,folder);}
+            if(WindowsOcrReader.Create("en") is {} phoneReader){VerifyPhoneEvidence(phoneReader,folder);VerifyClippedNotification(phoneReader,folder);VerifyMapPhoneTransition(phoneReader,folder);VerifyMapPhoneTransition(phoneReader,folder,false);VerifyClippedNotification(phoneReader,folder,true);}
             AssertInternalPlayerSelectable();
             AssertObjectiveFontStaysReadable();
             for(int variant=0;variant<10;variant++){

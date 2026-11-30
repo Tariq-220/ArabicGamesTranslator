@@ -661,6 +661,12 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     /// <summary>Az önce kalkıp geri gelen satır: çevirmene gitmeden eski çevirisi yeniden gösterilir.</summary>
     private Action? Restore(string source, TextBox? box)
     {
+        // Restore bypasses Enqueue. An old OCR spelling must not replay a
+        // second translation of the exact turn that is already visible.
+        if(GuardDamagedRereads&&DialogueBlockOnly&&DisplayText.Length>0&&LastPair is {} visible
+            &&now()-Math.Max(lastPresentedAt,lastRenewedAt)<=1500&&DialogueIdentity.SameUtterance(source,visible.Source)){
+            lineOnScreen=lastShown;lastSent=(source,ReadingScore(source),now());return null;
+        }
         // Geri gelen satır hâlâ ekrandaki satırdır; yarım yeniden okumaları yeni satır sayılmasın.
         if (lastSent is { } last && (Related(source, last.Source) || AllLinesCovered(source, last.Source)))
         {
