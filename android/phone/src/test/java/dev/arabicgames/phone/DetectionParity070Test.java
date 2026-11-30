@@ -32,7 +32,7 @@ public class DetectionParity070Test {
   List<JSONObject> output=new ArrayList<>();PhoneAreas areas=new PhoneAreas(c,s->CompletableFuture.completedFuture("ترجمة عربية واضحة."),output::add,null);
   List<PhoneAreas.Row> rows=chat(.1f);accept(areas,rows);advance(200);accept(areas,chat(.1f));assertFalse(output.isEmpty());assertTrue(areas.ownsSource("I will come meet you."));assertFalse(areas.ownsSource("Jason: I will come meet you."));
   advance(1500);accept(areas,new ArrayList<>(chat(.1f).subList(1,3)));JSONObject shown=output.get(output.size()-1);assertEquals(4,shown.getJSONObject("panel").getJSONArray("cells").length());
-  advance(4500);accept(areas,new ArrayList<>(chat(.1f).subList(1,3)));assertEquals(3,output.get(output.size()-1).getJSONObject("panel").getJSONArray("cells").length());areas.close();
+  for(int i=0;i<5;i++){advance(1000);accept(areas,new ArrayList<>(chat(.1f).subList(1,3)));}assertEquals(3,output.get(output.size()-1).getJSONObject("panel").getJSONArray("cells").length());areas.close();
  }
  @Test public void ManualObjectiveTopIsNotMovedBackAboveItsReadingBox()throws Exception{
   JSONObject card=ReadingCards.card("mission","المهمة","instructions",ReadingCards.box(.1,.8,.9,.9),ReadingCards.box(.2,.94,.8,.99),true).put("fontSize",28);
