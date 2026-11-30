@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
-using System.Reflection;
 using System.Windows;
 using System.Windows.Navigation;
 
@@ -12,7 +11,7 @@ public partial class AboutWindow : Window
     internal AboutWindow()
     {
         InitializeComponent();
-        Version.Text = Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "";
+        Version.Text = GameTranslator.Core.ArabicRelease.Version;
         Version.FlowDirection=FlowDirection.LeftToRight;
         Version.FontFamily=new System.Windows.Media.FontFamily("Segoe UI");
         Version.Language=System.Windows.Markup.XmlLanguage.GetLanguage("en-US");
