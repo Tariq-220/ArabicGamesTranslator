@@ -2,6 +2,10 @@ name: Build mobile preview packages
 on:
   workflow_dispatch:
     inputs:
+      tv_only:
+        type: boolean
+        default: false
+        description: Prepare the TV 0.4.9 rollback only, without phone or Windows builds
       phone_only:
         type: boolean
         default: false
@@ -13,6 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
+    if: inputs.tv_only != true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -71,3 +76,50 @@ jobs:
           path: out/mobile
           if-no-files-found: error
           compression-level: 0
+
+  tv:
+    if: inputs.tv_only == true
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Verify unchanged 0.4.9 screen code and OTA version
+        run: |
+          python - <<'PY'
+          import json,pathlib,hashlib
+          m=json.loads(pathlib.Path('release/TV-ROLLBACK-SOURCE.json').read_text())
+          assert m['baseline_version']=='0.4.9' and m['version']=='0.4.11' and m['versionCode']==39
+          for e in m['files']:
+              assert hashlib.sha256(pathlib.Path(e['path']).read_bytes()).hexdigest()==e['sha256'],e['path']
+          assert "versionCode 39; versionName '0.4.11'" in pathlib.Path('android/tv/build.gradle').read_text()
+          print('TV production sources match 0.4.9; only package version advances for OTA.')
+          PY
+      - name: Verify TV delivery, HDMI lifecycle and independent captions
+        working-directory: android
+        env:
+          ROBOLECTRIC_REPO: https://repo.maven.apache.org/maven2
+        run: bash gradlew :common:test :tv:testDebugUnitTest :tv:assembleRelease --console=plain
+      - name: Report test results
+        if: always()
+        run: python scripts/rebuild-test-report.py
+      - name: Stage private package for signing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out/tv-rollback
+          cp android/tv/build/outputs/apk/release/tv-release.apk out/tv-rollback/tv-for-signing.apk
+          python - <<'PY'
+          import pathlib,json,hashlib,os
+          p=pathlib.Path('out/tv-rollback/tv-for-signing.apk')
+          m={'source':os.environ['GITHUB_SHA'],'version':'0.4.11','versionCode':39,'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'bytes':p.stat().st_size}
+          p.with_name('source-and-hashes.json').write_text(json.dumps(m,indent=2)+'\n')
+          PY
+          gh release create tv-v0.4.11 --draft --latest=false --target "$GITHUB_SHA" --title 'ArabicGames TV 0.4.11 — رجوع إلى 0.4.9' --notes-file release/TV-ROLLBACK-NOTES.md
+          gh release upload tv-v0.4.11 out/tv-rollback/tv-for-signing.apk out/tv-rollback/source-and-hashes.json
