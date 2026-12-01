@@ -1,0 +1,152 @@
+{
+  "baseline": "f2ac86db2471de997b74d3f8fc739c9c3477a215",
+  "baseline_version": "0.4.9",
+  "version": "0.4.11",
+  "versionCode": 39,
+  "files": [
+    {
+      "path": "android/build.gradle",
+      "sha256": "f5756ef13870505202b93e40fc708300ded943dd1d1b330a6407aa3180fa40ab"
+    },
+    {
+      "path": "android/common/build.gradle",
+      "sha256": "5d6c34835ffa6916ab94a486a48ec7bc2c39325f695b060e46d270d814e8d652"
+    },
+    {
+      "path": "android/common/src/main/java/dev/arabicgames/ArabicPack.java",
+      "sha256": "aeb100105bbcda5e99936a11d4fc372db518f5cfc743ea1dee3d255680ab7146"
+    },
+    {
+      "path": "android/common/src/main/java/dev/arabicgames/LanEndpoint.java",
+      "sha256": "06c65ed9fb37b4945a2f52f7eea0c53d93fe8cfc325bd6beea44fe53843d7080"
+    },
+    {
+      "path": "android/common/src/main/java/dev/arabicgames/Pairing.java",
+      "sha256": "5b2e389e528332ae43983b9b808707bf04d1c44f1e8c107a42a9c6370c41bd24"
+    },
+    {
+      "path": "android/common/src/main/java/dev/arabicgames/ReadingSession.java",
+      "sha256": "690f20df9a17899c5f2f905b5badd226550f8df78b7cbd3df43e720548f4a416"
+    },
+    {
+      "path": "android/common/src/main/java/dev/arabicgames/SubtitleGate.java",
+      "sha256": "3d0cb3acce5e53805f0e631d0e2a1135851f1cc1297fa923e79e3f54e9626063"
+    },
+    {
+      "path": "android/common/src/main/java/dev/arabicgames/SubtitleLease.java",
+      "sha256": "27583245dc722489df5c1b5919c06fa1fb2023bd5c665d84840120d2031f88af"
+    },
+    {
+      "path": "android/common/src/test/java/dev/arabicgames/ArabicPackTest.java",
+      "sha256": "d0f8229961dd447eb2c2540e7c0bb9eff6642716ca957076a24f3177210c8762"
+    },
+    {
+      "path": "android/common/src/test/java/dev/arabicgames/LanEndpointTest.java",
+      "sha256": "18d9c36728e443b34918a6846f5c16aced46e78101bfa9702ff278478bb399f2"
+    },
+    {
+      "path": "android/common/src/test/java/dev/arabicgames/PairingTest.java",
+      "sha256": "b89f4f057b52612119fe72b46e38956477578c96a2992d875ba499918fef75ac"
+    },
+    {
+      "path": "android/common/src/test/java/dev/arabicgames/ReadingSessionTest.java",
+      "sha256": "5671d49ee21c2e902630c141ebaf261692b96e6545a02955286e30fbec990ee8"
+    },
+    {
+      "path": "android/common/src/test/java/dev/arabicgames/SubtitleGateTest.java",
+      "sha256": "75bca8bedf38e4323806bf3cf21498fb2c79bd99120285ac3dedd10a96e2beac"
+    },
+    {
+      "path": "android/common/src/test/java/dev/arabicgames/SubtitleLeaseTest.java",
+      "sha256": "cfc5ca0d184825020e0b8eaaff9cdaae617916f0098edd4efa437ff048f27d9e"
+    },
+    {
+      "path": "android/settings.gradle",
+      "sha256": "7aadf11e334fbeec83105a251cf29b65571d14d5242e2e8e9f8c85ff954b4b07"
+    },
+    {
+      "path": "android/shared/src/main/java/dev/arabicgames/update/InstallResultActivity.java",
+      "sha256": "3753ebbaed80fe098e184a26da97c6d92dfcf2d5b124e449f054233a3a4b80fd"
+    },
+    {
+      "path": "android/shared/src/main/java/dev/arabicgames/update/UpdateActivity.java",
+      "sha256": "ee4c63534f7ea2c5d53422d99ff1f30ac43824a9b536d685c0dcec7f7b5a4229"
+    },
+    {
+      "path": "android/tv/src/main/AndroidManifest.xml",
+      "sha256": "52fb2ce38efae9fd2d103a22273acd125624d822f00fe40730eee78f2acaff55"
+    },
+    {
+      "path": "android/tv/src/main/assets/fonts/Cairo-OFL.txt",
+      "sha256": "ce39edb04b690f144cd40dc59a1be26dcb089e539c8118289d1081cde4449d6f"
+    },
+    {
+      "path": "android/tv/src/main/assets/fonts/Cairo.ttf",
+      "sha256": "667c987182391c91f4e57a2f455b1794fb5e3ee6ca4ef3383e86bb690fa9c964"
+    },
+    {
+      "path": "android/tv/src/main/assets/fonts/Changa-OFL.txt",
+      "sha256": "6b12c8d417bb766fa017d1161c7ca050392817a7eecbf3110fc2a8616564b956"
+    },
+    {
+      "path": "android/tv/src/main/assets/fonts/Changa.ttf",
+      "sha256": "7c4f7a14d4b70ac8816ea8df3a0b127aee4c5f5af7239aca2afecc84ddc7f4d3"
+    },
+    {
+      "path": "android/tv/src/main/assets/fonts/Lalezar-OFL.txt",
+      "sha256": "327bac41d89cf9f32e0efe353228018e1661cff458a5d4905714958514df7bd5"
+    },
+    {
+      "path": "android/tv/src/main/assets/fonts/Lalezar-Regular.ttf",
+      "sha256": "7b80807bc831f141de0f7dcf6816412bf0c548968d548c5156ca388733390ea9"
+    },
+    {
+      "path": "android/tv/src/main/assets/fonts/NotoSansArabic-OFL.txt",
+      "sha256": "07fc70bfeb985cc1a87a8587d0a0c80bab11c86c9dc3fd95b6f0cb332f983e96"
+    },
+    {
+      "path": "android/tv/src/main/assets/fonts/NotoSansArabic.ttf",
+      "sha256": "63111b5b2e074dd48cc67692e0a2726d86ee94c1c37fe8598257b7b4e87e869e"
+    },
+    {
+      "path": "android/tv/src/main/assets/fonts/Tajawal-Bold.ttf",
+      "sha256": "0342ab6b74b6bd1b4b5bf7beda45a9734a2b3147a31e8a3a45b6a3417a52d9d7"
+    },
+    {
+      "path": "android/tv/src/main/assets/fonts/Tajawal-OFL.txt",
+      "sha256": "184de01d11c016e7d7bb2f2f81db9a036171acb5374f006e74a36828faca1f12"
+    },
+    {
+      "path": "android/tv/src/main/assets/fonts/Tajawal-Regular.ttf",
+      "sha256": "6882892da3e03527d5db2bbab3b48bde6ef2e878a43f522d1a4eebda90010a19"
+    },
+    {
+      "path": "android/tv/src/main/java/dev/arabicgames/tv/AreaCaptionLayer.java",
+      "sha256": "548519dd3b3fe0c27d629daf600503117470037d98600c238d5f8c4d0e2bf8cf"
+    },
+    {
+      "path": "android/tv/src/main/java/dev/arabicgames/tv/CaptionVisual.java",
+      "sha256": "cbb3b903736fb77998a61b18a770c82c888ced8b2bea0eabaa14e1a560539a21"
+    },
+    {
+      "path": "android/tv/src/main/java/dev/arabicgames/tv/DesktopDiscovery.java",
+      "sha256": "70cdac4557847c91c0c120325ae288ce183e51f4d1313c9499347acfd9d9730c"
+    },
+    {
+      "path": "android/tv/src/main/java/dev/arabicgames/tv/MainActivity.java",
+      "sha256": "c7a41da7944cfa34946f9ee3c4304254bc5aa7e38fb00771fab39f9f5cb42e51"
+    },
+    {
+      "path": "android/tv/src/main/res/drawable/app_banner.png",
+      "sha256": "2d27db8d1a1da1576bc2a94c44ade0a04c1c9143b81a863999f0533a72ca0b1b"
+    },
+    {
+      "path": "android/tv/src/main/res/drawable/app_icon.png",
+      "sha256": "b2e0c148fd4572a2dc06b33ef7a5f85e14f9495c91e3a498645d0fcb6ebf8636"
+    },
+    {
+      "path": "android/tv/src/main/res/drawable/banner.xml",
+      "sha256": "e7a1929baba789ecc478ea88e08e209c9414e3cc0202992ac9b4d56fe004806f"
+    }
+  ]
+}
