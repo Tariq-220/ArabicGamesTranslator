@@ -39,7 +39,7 @@ final class CaptionVisual {
  /** Output is an anchor and a maximum width, never the size of the painted backdrop. */
  static android.widget.FrameLayout.LayoutParams placeText(TextView label,JSONObject appearance,int opacity,int fontSize,int width,int height,double left,double top,double right,double bottom,boolean objective){
   float size=previewSize(label.getContext(),width,fontSize);apply(label,appearance,opacity,size);
-  label.setSingleLine(objective);if(objective)label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+  label.setMaxLines(objective?1:Integer.MAX_VALUE);if(objective)label.setEllipsize(android.text.TextUtils.TruncateAt.END);
   int maxWidth=Math.max(1,(int)((right-left)*width));if(objective)maxWidth=Math.max(maxWidth,(int)(width*.96));
   label.setMaxWidth(maxWidth);if(objective)label.setMaxLines(1);else label.setMaxHeight(height);label.measure(View.MeasureSpec.makeMeasureSpec(maxWidth,View.MeasureSpec.AT_MOST),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.AT_MOST));
   int w=Math.max(1,label.getMeasuredWidth()),h=Math.max(1,label.getMeasuredHeight());String align=appearance==null?"center":appearance.optString("align","center"),vertical=appearance==null?"top":appearance.optString("vertical","top");
