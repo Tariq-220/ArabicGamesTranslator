@@ -48,7 +48,7 @@ public final class AreaCaptionLayer extends FrameLayout {
   if(hasCells(panel)&&!objective){view=panel(panel,appearance,outWidth,outHeight,data.optInt("fontSize",24),data.optInt("background",0));placement=new FrameLayout.LayoutParams(outWidth,outHeight,Gravity.TOP|Gravity.LEFT);placement.leftMargin=(int)(left*screenWidth);placement.topMargin=(int)(top*screenHeight);}
   else{TextView label=new TextView(getContext());label.setText(CaptionVisual.speaker(text,appearance));placement=CaptionVisual.placeText(label,appearance,data.optInt("background",0),data.optInt("fontSize",24),screenWidth,screenHeight,left,top,right,bottom,objective);view=label;}
   view.setFocusable(false);views.put(id,view);addView(view,placement);
-  view.setVisibility(View.VISIBLE);boolean changed=!text.equals(texts.put(id,text));int fade=appearance==null?0:Math.max(0,Math.min(300,appearance.optInt("fadeMs",100)));if(changed&&fade>0&&(oldView==null||oldView.getVisibility()!=View.VISIBLE)){view.setAlpha(0);view.animate().alpha(1).setDuration(fade).start();}final View caption=view;
+  view.setVisibility(View.VISIBLE);boolean changed=!text.equals(texts.put(id,text));int fade=appearance==null?0:Math.max(0,Math.min(300,appearance.optInt("fadeMs",100)));if(isAttachedToWindow()&&changed&&fade>0&&(oldView==null||oldView.getVisibility()!=View.VISIBLE)){view.setAlpha(0);view.animate().alpha(1).setDuration(fade).start();}final View caption=view;
   active.put(id,data);lease(id,caption,revision,data.optInt("duration",3500));
  }
 

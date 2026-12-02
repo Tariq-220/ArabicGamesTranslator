@@ -9,7 +9,7 @@ public class PhoneDisplay077Test {
  private static void snapshot(View v,String name)throws Exception{Bitmap b=Bitmap.createBitmap(v.getWidth(),v.getHeight(),Bitmap.Config.ARGB_8888);v.draw(new Canvas(b));java.io.File dir=new java.io.File("build/ui-previews");dir.mkdirs();try(java.io.OutputStream out=new java.io.FileOutputStream(new java.io.File(dir,name))){b.compress(Bitmap.CompressFormat.PNG,100,out);}b.recycle();}
  @Test public void dialogueBackdropHugsShortTextInsteadOfPaintingTheWholeCard()throws Exception{
   AreaCaptionLayer layer=new AreaCaptionLayer(RuntimeEnvironment.getApplication());layout(layer,1080,608);layer.apply(line("dialogue","لوسيا: أين أنت؟",.6));layout(layer,1080,608);TextView label=(TextView)layer.getChildAt(0);
-  assertTrue(label.getWidth()<500);assertTrue(label.getHeight()<95);assertTrue(label.getTextSize()>=11);assertTrue(label.getTextSize()<40);assertTrue(label.getTop()>=360);snapshot(layer,"077-dialogue-tight.png");
+  assertEquals(1f,label.getAlpha(),0);assertTrue(label.getWidth()<500);assertTrue(label.getHeight()<95);assertTrue(label.getTextSize()>=11);assertTrue(label.getTextSize()<40);assertTrue(label.getTop()>=360);snapshot(layer,"077-dialogue-tight.png");
  }
  @Test public void missionIsOneLineEvenWithTallSavedOutputAndDoesNotResizeDialogue()throws Exception{
   AreaCaptionLayer layer=new AreaCaptionLayer(RuntimeEnvironment.getApplication());layout(layer,480,270);layer.apply(line("dialogue","جيسون: سنلتقي عند الباب.",.58));JSONObject value=line("mission","سلّم الطرد إلى كشك سيليريكا.",.88);value.put("panel",new JSONObject().put("kind","objective").put("width",700).put("height",50).put("cells",new JSONArray()));layer.apply(value);layout(layer,480,270);
