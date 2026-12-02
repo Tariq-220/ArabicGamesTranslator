@@ -1,0 +1,13 @@
+{
+  "source": "482906ea06465937ffcdb231b906a10f0d3c1aa2",
+  "packaging_source": "c0fe524c76693e7bd432f485ff5e75b57bb72453",
+  "version": "0.5.4",
+  "versionCode": 31,
+  "bytes": 47300400,
+  "sha256": "7ef65791d551f6db4b5a5c684a8a58ddce77a2ccc5127f7d8b516112f262a96a",
+  "tests": {
+    "tests": 175,
+    "failures": 0,
+    "errors": 0
+  }
+}
