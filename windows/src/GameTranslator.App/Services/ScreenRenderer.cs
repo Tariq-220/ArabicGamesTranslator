@@ -80,6 +80,8 @@ public static class ScreenRenderer
         var shown=new TaskCompletionSource<AreaCaption>(TaskCreationOptions.RunContinuationsAsynchronously);session.Caption+=c=>{if(!c.Clear&&c.Panel?.Kind is "notification" or "source-notification")shown.TrySetResult(c);};
         session.ProcessAsync(frame).GetAwaiter().GetResult();at=500;session.ProcessAsync(frame).GetAwaiter().GetResult();shown.Task.WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
         if(engine.Calls==0)throw new InvalidOperationException("A real OCR notification must reach translation.");
+        if(!tall){var caption=shown.Task.GetAwaiter().GetResult();var visual=GameTranslator.App.Controls.CaptionVisual.Panel(caption.Panel!,ReadingArea.Notification() with{Output=caption.Output,Appearance=caption.Appearance});visual.Measure(new Size(600,300));visual.Arrange(new Rect(0,0,600,300));visual.UpdateLayout();var result=new RenderTargetBitmap(600,300,96,96,PixelFormats.Pbgra32);result.Render(visual);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(result));using var file=File.Create(Path.Combine(folder,"notification-079.png"));encoder.Save(file);}
+
         File.AppendAllText(Path.Combine(folder,"ocr-probe.txt"),tall?"\nTall selected-box notification passed real Windows OCR and live message session.":"\nEdge-clipped notification passed real Windows OCR and live message session.");
     }
     private static void VerifyMapPhoneTransition(WindowsOcrReader reader,string folder,bool navigationVisible=true)
