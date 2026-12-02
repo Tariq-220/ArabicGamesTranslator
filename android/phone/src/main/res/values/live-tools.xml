@@ -5,7 +5,7 @@
   <item name="android:windowCloseOnTouchOutside">false</item>
   <item name="android:windowMinWidthMajor">65%</item>
   <item name="android:windowMinWidthMinor">90%</item>
-  <item name="android:windowBackground">#100C18</item>
-  <item name="android:colorAccent">#FF5999</item>
+  <item name="android:windowBackground">#0B1524</item>
+  <item name="android:colorAccent">#46DFCD</item>
  </style>
 </resources>

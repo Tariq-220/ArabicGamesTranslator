@@ -7,7 +7,7 @@ final class SessionDashboard {
  SessionDashboard(Activity a,LinearLayout root,FrameLayout player){
   this.activity=a;this.root=root;this.player=player;player.setTag("live-player");android.util.DisplayMetrics m=a.getResources().getDisplayMetrics();compactHeight=Math.max(Ui.dp(a,100),Math.min((int)(m.heightPixels*.36),(int)(m.widthPixels*9d/16)));
   root.removeView(player);root.addView(player,Math.min(1,root.getChildCount()),new LinearLayout.LayoutParams(-1,compactHeight));
-  expand=new Button(a);expand.setText("⛶");expand.setContentDescription("تكبير أو تصغير معاينة اللعبة");expand.setTag("expand-player");expand.setTextColor(Ui.TEXT);expand.setBackground(Ui.background(a,0xc0251c36));FrameLayout.LayoutParams ep=new FrameLayout.LayoutParams(Ui.dp(a,44),Ui.dp(a,40),Gravity.TOP|Gravity.LEFT);ep.setMargins(Ui.dp(a,8),Ui.dp(a,8),0,0);player.addView(expand,ep);
+  expand=new Button(a);expand.setText("⛶");expand.setContentDescription("تكبير أو تصغير معاينة اللعبة");expand.setTag("expand-player");expand.setTextColor(Ui.TEXT);expand.setBackground(Ui.background(a,0xc0183c50));FrameLayout.LayoutParams ep=new FrameLayout.LayoutParams(Ui.dp(a,44),Ui.dp(a,40),Gravity.TOP|Gravity.LEFT);ep.setMargins(Ui.dp(a,8),Ui.dp(a,8),0,0);player.addView(expand,ep);
   options=Ui.column(a);options.setPadding(Ui.dp(a,14),0,Ui.dp(a,14),Ui.dp(a,12));options.addView(Ui.text(a,"جاهز للترجمة",24));
   for(int i=root.getChildCount()-1;i>=0;i--){View child=root.getChildAt(i);if(child instanceof ConnectionBar){root.removeViewAt(i);options.addView(child);}}
   row(a,options,"المترجم  ›  "+AiPreferences.label(AiPreferences.provider(a))+" · العربية",AiSettingsActivity.class);
