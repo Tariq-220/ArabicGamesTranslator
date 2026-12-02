@@ -92,8 +92,10 @@ public sealed class ProfileTranslator(ITextTranslator inner,string game,Action<s
  public string? RejectedOutput(string source)=>rejectedOutputs.GetValueOrDefault(source);
  private void NoteRejected(string source,string output){if(rejectedOutputs.Count>=128)rejectedOutputs.Clear();rejectedOutputs[source]=output[..Math.Min(4000,output.Length)];rejected?.Invoke(source,output);}
  private string rejectedSource="";private DateTimeOffset retryAfter;
+ private string Styled(string source,string translated){if(!StyledAreaText.IsStyled(source))return translated;var plain=StyledAreaText.Plain(source);try{return StyledAreaText.MapText(translated,t=>ArabicRegister.Normalize(ArabicGameNames.Localize(plain,t)).Replace("المركبات المجنزرة",plain.Contains("tracked vehicles",StringComparison.OrdinalIgnoreCase)?"المركبات المتعقبة":"المركبات المجنزرة"));}catch{return "";}}
  public async Task<string> TranslateAsync(string text,CancellationToken token=default){
   if(validateArabic&&text==rejectedSource&&DateTimeOffset.UtcNow<retryAfter)throw new TranslatorException(TranslatorStatus.OutputRejected);
+  if(StyledAreaText.IsStyled(text)){var styled=Styled(text,await inner.TranslateAsync(text,token));if(validateArabic&&!ArabicOutputQuality.Accepts(text,styled)){NoteRejected(text,styled);throw new TranslatorException(TranslatorStatus.OutputRejected);}return styled;}
   var original=DialogueProfile.Arabic(text,await inner.TranslateAsync(joinLines?ArabicOutputQuality.DialogueInput(text):text,token),game);
   var result=CommunityCorrections.Improve(game,text,original);if(validateArabic&&ArabicRegister.NeedsRephrase(text,result)&&!ArabicRegister.NeedsRephrase(text,original))result=original;
   if(validateArabic)result=ArabicRepetition.Normalize(text,ArabicRegister.Normalize(ArabicGameNames.Localize(text,result)));
@@ -102,10 +104,12 @@ public sealed class ProfileTranslator(ITextTranslator inner,string game,Action<s
  }
  public async Task<IReadOnlyList<string>> TranslateManyAsync(IReadOnlyList<string> texts,CancellationToken token=default){
   var results=await inner.TranslateManyAsync(texts,token).ConfigureAwait(false);if(results.Count!=texts.Count)throw new TranslatorException(TranslatorStatus.OutputRejected);
-  return texts.Select((source,i)=>{var original=DialogueProfile.Arabic(source,results[i],game);var result=CommunityCorrections.Improve(game,source,original);if(validateArabic&&ArabicRegister.NeedsRephrase(source,result)&&!ArabicRegister.NeedsRephrase(source,original))result=original;if(validateArabic)result=ArabicRepetition.Normalize(source,ArabicRegister.Normalize(ArabicGameNames.Localize(source,result)));if(validateArabic&&!ArabicOutputQuality.Accepts(source,result)){NoteRejected(source,result);return "";}return result;}).ToArray();
+  return texts.Select((source,i)=>{if(StyledAreaText.IsStyled(source)){var value=Styled(source,results[i]);if(validateArabic&&!ArabicOutputQuality.Accepts(source,value)){NoteRejected(source,value);return "";}return value;}var original=DialogueProfile.Arabic(source,results[i],game);var result=CommunityCorrections.Improve(game,source,original);if(validateArabic&&ArabicRegister.NeedsRephrase(source,result)&&!ArabicRegister.NeedsRephrase(source,original))result=original;if(validateArabic)result=ArabicRepetition.Normalize(source,ArabicRegister.Normalize(ArabicGameNames.Localize(source,result)));if(validateArabic&&!ArabicOutputQuality.Accepts(source,result)){NoteRejected(source,result);return "";}return result;}).ToArray();
  }
+ public bool SupportsStyledAreas=>inner.SupportsStyledAreas;
  public int PreferredBatchSize=>inner.PreferredBatchSize;
  public bool BatchesTransport=>inner.BatchesTransport;
+ public void PrepareQueued(string text,CancellationToken token=default)=>inner.PrepareQueued(joinLines?ArabicOutputQuality.DialogueInput(text):text,token);
  public bool Prefetches=>inner.Prefetches;
  public void Prefetch(string text)=>inner.Prefetch(text);
  public IReadOnlyList<GameTranslator.Core.Dubbing.SpokenLine> SpokenLines(string text)=>inner.SpokenLines(text);

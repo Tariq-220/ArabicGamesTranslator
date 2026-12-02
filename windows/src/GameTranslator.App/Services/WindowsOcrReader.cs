@@ -112,7 +112,7 @@ public sealed class WindowsOcrReader : ITextReader
             var text = start == 0 && end ? line.Text : string.Join(' ', part.Select(word => word.Text));
             // A tilted phone line has a tall union box. Individual word height tracks the actual font.
             var glyphHeight=part.Select(w=>w.BoundingRect.Height).Order().ElementAt(part.Count/2)/height;
-            yield return new TextLine(text.Trim(), box,LineHeight:glyphHeight);
+            yield return new TextLine(text.Trim(), box,LineHeight:glyphHeight,Words:part.Select(w=>new TextWord(w.Text,new(w.BoundingRect.X/width,w.BoundingRect.Y/height,(w.BoundingRect.X+w.BoundingRect.Width)/width,(w.BoundingRect.Y+w.BoundingRect.Height)/height))).ToArray());
             start = index;
         }
     }

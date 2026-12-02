@@ -1041,6 +1041,10 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             ReadingAreas=ReadingAreas.Select(a=>a.Kind==ReadingAreaKind.Phone?a with{Appearance=(a.Appearance??ReadingArea.DefaultAppearance(a.Kind)) with{MatchSize=false}}:a).ToList();
             store.Save("phone-identity-fixed-size-v1",true);
         }
+        if(!store.Load<bool>("source-card-layout-v1")){
+            ReadingAreas=ReadingAreas.Select(a=>a.Kind is ReadingAreaKind.MapCard or ReadingAreaKind.Notification?a with{Structured=true}:a).ToList();
+            store.Save("source-card-layout-v1",true);
+        }
         if(settings.Style.Appearance is null){
             var r=settings.Region;if(Math.Abs(r.Top-.8)<.001&&Math.Abs(r.Bottom-.918)<.001)r=r with{Bottom=.97};
             Settings=settings with{Region=r,Style=settings.Style with{Appearance=new(Position:"above"),Background=72}};
@@ -1053,7 +1057,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public IReadOnlyList<ReadingArea> ReadingAreas
     {
         get => ReadingArea.Unique(store.Load<List<ReadingArea>>("reading-areas-v1") ?? []).Select(a=>a.Kind==ReadingAreaKind.Phone&&a.Source==new CropRegion(.12,.95,.40,.97)?a with{Source=new(.08,.98,.03,.97)}:a.Kind==ReadingAreaKind.Menu&&a.Source==new CropRegion(.14,.86,.08,.47)&&a.Output==new CropRegion(.14,.86,.50,.90)?ReadingArea.Menu() with{Id=a.Id,Name=a.Name,Enabled=a.Enabled}:a).ToList();
-        set { var unique=ReadingArea.Unique(value).Take(8).ToList();var previous=ReadingAreas;if(previous.SequenceEqual(unique))return;store.Save("reading-areas-v1", unique); if(isRunning){if(areaSession is {} current)current.UpdateAreas(unique);else MakeAreaSession();}foreach(var area in unique){var old=previous.FirstOrDefault(a=>a.Id==area.Id);if(old is null||old.Enabled!=area.Enabled){var trace=new AreaTrace(area.Id,area.Name,"","",area.Enabled?"enabled":"disabled");post(()=>AreaTraceObserved?.Invoke(trace));}} Changed(nameof(ReadingAreas)); }
+        set { var unique=ReadingArea.Unique(value).Take(24).ToList();var previous=ReadingAreas;if(previous.SequenceEqual(unique))return;store.Save("reading-areas-v1", unique); if(isRunning){if(areaSession is {} current)current.UpdateAreas(unique);else MakeAreaSession();}foreach(var area in unique){var old=previous.FirstOrDefault(a=>a.Id==area.Id);if(old is null||old.Enabled!=area.Enabled){var trace=new AreaTrace(area.Id,area.Name,"","",area.Enabled?"enabled":"disabled");post(()=>AreaTraceObserved?.Invoke(trace));}} Changed(nameof(ReadingAreas)); }
     }
     public ReadingLayout CaptureReadingLayout()=>new(1,[new ReadingArea("dialogue","الحوار",ReadingAreaKind.Dialogue,settings.Region,DialogueOutput,FontSize:settings.Style.FontSize,Background:settings.Style.Background,Appearance:settings.Style.Appearance),..ReadingAreas]);
     public ReadingLayout ReadingBaseline {

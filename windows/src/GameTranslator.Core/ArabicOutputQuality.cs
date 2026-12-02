@@ -23,6 +23,7 @@ public static partial class ArabicOutputQuality
 
     public static bool Accepts(string source, string translated)
     {
+        if(StyledAreaText.IsStyled(source))return StyledAreaText.Accepts(source,translated);
         if (string.IsNullOrWhiteSpace(translated)) return false;
         translated=ArabicGameNames.Localize(source,translated);
         var sourceLine=CaptionAppearance.SplitSpeaker(source);var targetLine=CaptionAppearance.SplitSpeaker(translated);

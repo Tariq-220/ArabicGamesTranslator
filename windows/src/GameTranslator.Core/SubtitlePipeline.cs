@@ -581,6 +581,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                 foreach (var old in waiting.Take(waiting.Count - Math.Max(1, PendingLineLimit))){Write(old, "atıldı: sıra doldu");LineDiscarded?.Invoke(old.Source,"queue_full");}
                 waiting.RemoveRange(0, waiting.Count - Math.Max(1, PendingLineLimit));
             }
+            PrepareNext();
             // Süren çeviri bu cümlenin yarım okumasınınsa (daktilo efekti) beklenmez: bırakılır, tamamı hemen çevrilir.
             // İptal en sonda: sıra iptalle aynı iş parçacığında ilerleyebilir, yeni satır o zaman sırada olmalı.
             if (!current.Superseded && current.Session == session && TextMatch.IsGrowth(source, current.Source))
@@ -748,6 +749,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                 request = next;
                 cancel = new CancellationTokenSource();
                 inFlightCancel=cancel;
+                PrepareNext();
             }
         }
     }
@@ -868,6 +870,9 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     }
 
     /// <summary>Okuma durunca TV'deki son altyazıyı kaldırır.</summary>
+    private CancellationTokenSource queuedLifetime=new();
+    private void PrepareNext(){if(waiting.Count>0)translator.PrepareQueued(waiting[0].Source,queuedLifetime.Token);}
+
     public void Reset()
     {
         lock (gate)
@@ -880,6 +885,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             session++;
             failedOutputSource="";failedOutputCount=0;
             lineOnScreen = null;
+            queuedLifetime.Cancel();queuedLifetime.Dispose();queuedLifetime=new();
             waiting.Clear();
             held = null;
             lastSent = null;

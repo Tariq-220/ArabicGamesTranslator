@@ -77,7 +77,7 @@ public static class ScreenRenderer
         var bitmap=new RenderTargetBitmap(1280,720,96,96,PixelFormats.Pbgra32);bitmap.Render(drawing);var pixels=new byte[1280*720*4];bitmap.CopyPixels(pixels,1280*4,0);var frame=new Frame(pixels,1280,720,1280*4);
         var crop=RegionCropper.Crop(frame,source);if(SpatialText.FindMessage(crop) is not null||(SpatialText.FindExtendedMessage(crop) is null)!=tall)throw new InvalidOperationException("Notification probe must exercise the selected clipped-card path.");
         long at=0;var engine=new EvidenceTranslator();using var session=new ReadingAreaSession([ReadingArea.Notification() with{Source=source}],()=>reader,engine,()=>at);
-        var shown=new TaskCompletionSource<AreaCaption>(TaskCreationOptions.RunContinuationsAsynchronously);session.Caption+=c=>{if(!c.Clear&&c.Panel?.Kind=="notification")shown.TrySetResult(c);};
+        var shown=new TaskCompletionSource<AreaCaption>(TaskCreationOptions.RunContinuationsAsynchronously);session.Caption+=c=>{if(!c.Clear&&c.Panel?.Kind is "notification" or "source-notification")shown.TrySetResult(c);};
         session.ProcessAsync(frame).GetAwaiter().GetResult();at=500;session.ProcessAsync(frame).GetAwaiter().GetResult();shown.Task.WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
         if(engine.Calls==0)throw new InvalidOperationException("A real OCR notification must reach translation.");
         File.AppendAllText(Path.Combine(folder,"ocr-probe.txt"),tall?"\nTall selected-box notification passed real Windows OCR and live message session.":"\nEdge-clipped notification passed real Windows OCR and live message session.");
@@ -107,13 +107,29 @@ public static class ScreenRenderer
         if(wrongMap!=0)throw new InvalidOperationException("A map caption leaked into the phone scene.");
         File.AppendAllText(Path.Combine(folder,"ocr-probe.txt"),navigationVisible?"\nMap to phone transition passed real Windows OCR without a map caption leaking into the phone scene.":"\nMap with unreadable navigation passed real Windows OCR and phone transition.");
     }
+    private static void VerifyStyledMap(WindowsOcrReader reader,string folder)
+    {
+        var drawing=new DrawingVisual();using(var dc=drawing.RenderOpen()){
+            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(22,28,40)),null,new Rect(0,0,800,230));
+            var title=new FormattedText("PAY 'N' SPRAY",System.Globalization.CultureInfo.GetCultureInfo("en-US"),FlowDirection.LeftToRight,new Typeface("Segoe UI"),28,Brushes.White,1);title.SetFontWeight(FontWeights.Bold);dc.DrawText(title,new Point(24,16));
+            var body=new FormattedText("Garage offering repairs to lower recognition",System.Globalization.CultureInfo.GetCultureInfo("en-US"),FlowDirection.LeftToRight,new Typeface("Segoe UI"),32,Brushes.White,1);body.SetFontWeight(FontWeights.Bold,body.Text.IndexOf("recognition",StringComparison.Ordinal),"recognition".Length);dc.DrawText(body,new Point(24,80));dc.DrawEllipse(Brushes.Crimson,null,new Point(580,151),14,14);
+            dc.DrawText(new FormattedText("They also buy vehicles",System.Globalization.CultureInfo.GetCultureInfo("en-US"),FlowDirection.LeftToRight,new Typeface("Segoe UI"),28,Brushes.White,1),new Point(24,140));
+        }
+        var bitmap=new RenderTargetBitmap(800,230,96,96,PixelFormats.Pbgra32);bitmap.Render(drawing);var pixels=new byte[800*230*4];bitmap.CopyPixels(pixels,800*4,0);var frame=new Frame(pixels,800,230,800*4);var reading=reader.ReadSpatial(frame);
+        if(!reading.Lines.Any(l=>l.Words?.Any(w=>w.Text.Contains("recognition",StringComparison.OrdinalIgnoreCase))==true))throw new InvalidOperationException("Styled map OCR missed its emphasized word: "+reading.Text);
+        var panel=SourceCardLayout.BuildMap(frame,reading);
+        if(!panel.Cells.SelectMany(c=>c.Runs??[]).Any(r=>r.Bold&&r.Text.Contains("recognition",StringComparison.OrdinalIgnoreCase)))throw new InvalidOperationException("Measured map emphasis was lost.");
+        panel=panel with{Cells=panel.Cells.Select(c=>{var translated=StyledAreaText.Encode(new[]{new StyledRun(c.Heading?"ورشة باي إن سبراي":"مرأب يقدم خدمات "),new StyledRun("الإصلاح وتقليل التعرف على المركبة",true)}.Concat((c.Runs??[]).Where(r=>r.SourceIcon is not null)));if(!ArabicOutputQuality.Accepts(c.Source,translated))throw new InvalidOperationException("Styled map output rejected valid Arabic/icons.");return SourceCardLayout.Translated(c,translated);}).ToArray()};
+        panel=SourceCardLayout.ArrangeMap(frame,reading,panel);var area=ReadingArea.MapCard() with{Appearance=new(Font:"tajawal",Backdrop:"source",Align:"right",Vertical:"top")};var visual=Controls.CaptionVisual.Panel(panel,area);visual.Measure(new Size(800,400));visual.Arrange(new Rect(0,0,800,400));visual.UpdateLayout();var result=new RenderTargetBitmap(800,400,96,96,PixelFormats.Pbgra32);result.Render(visual);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(result));using(var file=File.Create(Path.Combine(folder,"styled-map-079.png")))encoder.Save(file);
+        File.AppendAllText(Path.Combine(folder,"ocr-probe.txt"),"\nStyled map passed real OCR word geometry, measured bold, restricted Arabic XML and native rich layout.");
+    }
     public static void RunArabic(Application app,string folder)
     {
         Directory.CreateDirectory(folder);app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
         VerifyOpaqueOcr(folder);
         ThemeManager.Apply(app.Resources,true);
         try {
-            if(WindowsOcrReader.Create("en") is {} phoneReader){VerifyPhoneEvidence(phoneReader,folder);VerifyClippedNotification(phoneReader,folder);VerifyMapPhoneTransition(phoneReader,folder);VerifyMapPhoneTransition(phoneReader,folder,false);VerifyClippedNotification(phoneReader,folder,true);}
+            if(WindowsOcrReader.Create("en") is {} phoneReader){VerifyStyledMap(phoneReader,folder);VerifyPhoneEvidence(phoneReader,folder);VerifyClippedNotification(phoneReader,folder);VerifyMapPhoneTransition(phoneReader,folder);VerifyMapPhoneTransition(phoneReader,folder,false);VerifyClippedNotification(phoneReader,folder,true);}
             AssertInternalPlayerSelectable();
             AssertObjectiveFontStaysReadable();
             for(int variant=0;variant<10;variant++){
@@ -150,6 +166,7 @@ public static class ScreenRenderer
                     var beforeBike=controller.ReadingAreas.ToArray();var bikeAdd=LogicalElements(grid).OfType<System.Windows.Controls.Button>().Single(x=>Equals(x.Tag,"add-bike-phone"));bikeAdd.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));bikeAdd.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
                     var bike=controller.ReadingAreas.Single(a=>a.Variant=="bike");if(bike.Enabled||!beforeBike.All(a=>controller.ReadingAreas.Contains(a)))throw new InvalidOperationException("Adding the disabled bike card changed an existing phone card.");
                     if(choice.SelectedItem?.ToString()?.Contains("جوال الدباب")!=true)throw new InvalidOperationException("Bike phone selection switched to another card.");
+                    var snapshot=controller.ReadingAreas.ToArray();var extra=LogicalElements(grid).OfType<System.Windows.Controls.Button>().Single(x=>Equals(x.Tag,"add-additional-area"));extra.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));var added=controller.ReadingAreas.Single(a=>!snapshot.Any(old=>old.Id==a.Id));if(added.Enabled||!added.Independent||added.Kind!=bike.Kind||added.FontSize!=bike.FontSize||!snapshot.All(a=>controller.ReadingAreas.Contains(a)))throw new InvalidOperationException("Independent reader changed the existing cards or did not copy their style.");choice.SelectedIndex=controller.ReadingAreas.ToList().FindIndex(a=>a.Id==bike.Id)+1;
                     var outputWidth=LogicalElements(grid).OfType<System.Windows.Controls.TextBox>().Where(x=>x.Text==((bike.Output.Right-bike.Output.Left)*100).ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)).ToArray();
                     var grow=LogicalElements(grid).OfType<System.Windows.Controls.Button>().Single(x=>Equals(x.Tag,"grow-area-output"));grow.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
                     if(outputWidth.Length==0||outputWidth.All(x=>x.Text==((bike.Output.Right-bike.Output.Left)*100).ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)))throw new InvalidOperationException("Output resize control did not change the selected output width.");

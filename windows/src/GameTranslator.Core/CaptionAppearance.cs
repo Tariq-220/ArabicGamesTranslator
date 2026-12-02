@@ -39,8 +39,9 @@ public sealed record ReadingLayout(int Schema, ReadingArea[] Areas)
     {
         if(json.Length>64000)throw new ArgumentException("ملف التخطيط أكبر من الحد المسموح.");
         var layout=JsonSerializer.Deserialize<ReadingLayout>(json)??throw new ArgumentException("ملف التخطيط فارغ.");
-        if(layout.Schema!=1||layout.Areas is null||layout.Areas.Length is <1 or >9||layout.Areas.Any(a=>a is null)||layout.Areas.Count(a=>a.Kind==ReadingAreaKind.Dialogue)!=1)
-            throw new ArgumentException("ملف تخطيط غير متوافق؛ يجب وجود منطقة حوار واحدة وحتى 8 مناطق إضافية.");
+        if(layout.Schema!=1||layout.Areas is null||layout.Areas.Length is <1 or >25||layout.Areas.Any(a=>a is null)||layout.Areas.Count(a=>a.Kind==ReadingAreaKind.Dialogue)!=1)
+            throw new ArgumentException("ملف تخطيط غير متوافق؛ يجب وجود منطقة حوار واحدة وحتى 24 منطقة محفوظة.");
+        if(layout.Areas.Count(a=>a.Kind!=ReadingAreaKind.Dialogue&&a.Enabled)>8)throw new ArgumentException("يمكن تفعيل 8 مناطق قراءة في الوقت نفسه لحماية سرعة الحوار.");
         if(ReadingArea.Unique(layout.Areas).Count!=layout.Areas.Length)throw new ArgumentException("التخطيط يحتوي بطاقات مكررة بنفس مناطق القراءة والظهور.");
         var ids=new HashSet<string>();return layout with{Areas=layout.Areas.Select(a=>{var v=a.Validate();if(!Enum.IsDefined(v.Kind)||!ids.Add(v.Id))throw new ArgumentException("منطقة غير صالحة أو مكررة.");return v;}).ToArray()};
     }

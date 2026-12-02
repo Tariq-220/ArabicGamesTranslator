@@ -17,7 +17,7 @@ public static class ArabicGameNames
         ["John"]="جون",["Arthur"]="آرثر",["Marston"]="مارستون",["Atreus"]="أتريوس",["Kratos"]="كريتوس",["Mimir"]="ميمير",
         ["Andrea"]="أندريا",["Felipe"]="فيليبي",["Nicole"]="نيكول",["Sinfrontera"]="سينفرونتيرا",
         ["Randy"]="راندي",["Manuel"]="مانويل",["Nate"]="نيت",["Owner's Girlfriend"]="صديقة المالك",["Guardia Brother"]="شقيق غوارديا",
-        ["DWNPLY"]="داونبلاي",["San4San"]="سان فور سان",["Only Raw Records"]="أونلي راو ريكوردز",["WhatUp"]="وات أب",["Dre'Quån"]="دري كوان",["Jack of Hearts"]="جاك أوف هارتس",["Bayside Apartments"]="شقق بايسايد",["Cellerica"]="سيليريكا"
+        ["DWNPLY"]="داونبلاي",["San4San"]="سان فور سان",["Only Raw Records"]="أونلي راو ريكوردز",["WhatUp"]="وات أب",["Dre'Quån"]="دري كوان",["Jack of Hearts"]="جاك أوف هارتس",["Bayside Apartments"]="شقق بايسايد",["Cellerica"]="سيليريكا",["Ammu-Nation"]="أمو نيشن"
     };
     // Label-only OCR variants recorded in 0.5.15. Never apply these to dialogue bodies.
     private static readonly IReadOnlyDictionary<string,string> LabelAliases=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){

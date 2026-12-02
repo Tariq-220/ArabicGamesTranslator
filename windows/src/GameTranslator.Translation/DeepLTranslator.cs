@@ -76,16 +76,40 @@ public sealed class DeepLTranslator : ITextTranslator, IOnlineTranslator
     internal static Uri BaseUri(string key) =>
         new(key.Trim().EndsWith(":fx", StringComparison.Ordinal) ? "https://api-free.deepl.com/v2/" : "https://api.deepl.com/v2/");
 
-    public async Task<string> TranslateAsync(string text, CancellationToken cancellationToken = default)
+    private readonly object queuedGate=new();
+    private (string Source,Task<string> Result)? queued;
+    public void PrepareQueued(string text,CancellationToken token=default)
+    {
+        if(!rememberDialogue||_fallback is not null||token.IsCancellationRequested)return;
+        lock(queuedGate){
+            if(queued is {} previous&&(previous.Source==text||!previous.Result.IsCompleted))return;
+            if(_cache.TryGetReadable(text,out var hit)&&(!validateArabic||!ArabicRegister.NeedsRephrase(text,hit)))return;
+            var task=Task.Run(async()=>{TranslationProbe.Current=null;return await TranslateCore(text,token,false).ConfigureAwait(false);},token);
+            queued=(text,task);
+            _=task.ContinueWith(t=>{_ = t.Exception;},CancellationToken.None,TaskContinuationOptions.OnlyOnFaulted|TaskContinuationOptions.ExecuteSynchronously,TaskScheduler.Default);
+        }
+    }
+    public async Task<string> TranslateAsync(string text,CancellationToken cancellationToken=default)
+    {
+        Task<string>? pending=null;
+        lock(queuedGate){if(queued is {} next&&next.Source==text){pending=next.Result;queued=null;}}
+        if(pending is null)return await TranslateCore(text,cancellationToken,true).ConfigureAwait(false);
+        string value;
+        try{value=await pending.WaitAsync(cancellationToken).ConfigureAwait(false);}
+        catch(OperationCanceledException)when(!cancellationToken.IsCancellationRequested){return await TranslateCore(text,cancellationToken,true).ConfigureAwait(false);}
+        RememberIfValid(text,value);return value;
+    }
+    private async Task<string> TranslateCore(string text,CancellationToken cancellationToken,bool remember)
     {
         ArgumentNullException.ThrowIfNull(text);
+        if(StyledAreaText.IsStyled(text))return (await TranslateManyAsync([text],cancellationToken).ConfigureAwait(false))[0];
         cancellationToken.ThrowIfCancellationRequested();
         // Bağlam, bu satırdan önce gösterilenlerdir; satırın kendisi bağlama girmez.
         var context = Context()+"\n"+ArabicRegister.Instruction;
         var hint=CommunityCorrections.Hints(_game??"",text);if(hint.Length>0)context=string.Join("\n",new[]{context,hint}.Where(s=>!string.IsNullOrWhiteSpace(s)));
         if (_game is {Length:>0})context=string.Join("\n",new[]{context,(rememberDialogue?"Current complete dialogue: ":"Current screen text: ")+text}.Where(s=>!string.IsNullOrEmpty(s)));
         var retry=new HashSet<string>(StringComparer.Ordinal);
-        if (Cached(text,retry,out var cached)){RememberIfValid(text,cached);return cached;}
+        if (Cached(text,retry,out var cached)){if(remember)RememberIfValid(text,cached);return cached;}
 
 
         var pieces = SubtitleSegmenter.Split(text);
@@ -133,7 +157,7 @@ public sealed class DeepLTranslator : ITextTranslator, IOnlineTranslator
         var result = builder.ToString();
         cancellationToken.ThrowIfCancellationRequested();
         _cache.Store(text, result);Rephrased(retry);
-        RememberIfValid(text,result);
+        if(remember)RememberIfValid(text,result);
         return result;
     }
 
@@ -157,6 +181,7 @@ public sealed class DeepLTranslator : ITextTranslator, IOnlineTranslator
         }
     }
 
+    public bool SupportsStyledAreas=>_fallback is null;
     public bool SupportsConcurrentAreas => _fallback is null;
     public bool BatchesTransport => true;
 
@@ -228,7 +253,7 @@ public sealed class DeepLTranslator : ITextTranslator, IOnlineTranslator
     private async Task<string[]> RequestAsync(List<string> sentences, string? context, CancellationToken cancellationToken)
     {
         // Oyun konuşması: "siz" değil "sen" (DeepL Türkçede desteklemiyorsa yok sayar).
-        var body = new TranslateRequest(sentences, "EN", "AR", context, "default", true,_modelType);
+        var body = new TranslateRequest(sentences, "EN", "AR", context, "default", true,_modelType,sentences.Any(StyledAreaText.IsStyled)?"xml":null);
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(BaseUri(_key), "translate"))
         {
             Content = JsonContent.Create(body, DeepLJson.Default.TranslateRequest),
@@ -300,7 +325,8 @@ internal sealed record TranslateRequest(
     [property: JsonPropertyName("context"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Context,
     [property: JsonPropertyName("formality")] string Formality,
     [property: JsonPropertyName("preserve_formatting")] bool PreserveFormatting,
-    [property: JsonPropertyName("model_type"),JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? ModelType=null);
+    [property: JsonPropertyName("model_type"),JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? ModelType=null,
+    [property:JsonPropertyName("tag_handling"),JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? TagHandling=null);
 
 internal sealed record TranslateResponse([property: JsonPropertyName("translations")] IReadOnlyList<TranslatedText>? Translations);
 

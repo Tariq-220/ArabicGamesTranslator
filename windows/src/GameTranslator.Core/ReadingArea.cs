@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 namespace GameTranslator.Core;
 
-public enum ReadingAreaKind { Dialogue, Phone, Menu, Instructions, Notification, MapCard }
+public enum ReadingAreaKind { Dialogue, Phone, Menu, Instructions, Notification, MapCard, Text }
 
 /// <summary>Source coordinates and output placement are independent; all coordinates are normalized.</summary>
 public sealed record ReadingArea(string Id, string Name, ReadingAreaKind Kind, CropRegion Source,
     CropRegion Output, bool Enabled = true, int FontSize = 24, int Background = 0,
-    int DurationMs = 3500, int IntervalMs = 450, CaptionAppearance? Appearance=null, bool Structured=true, bool AutoDetect=true, string Variant="")
+    int DurationMs = 3500, int IntervalMs = 450, CaptionAppearance? Appearance=null, bool Structured=true, bool AutoDetect=true, string Variant="",bool Independent=false)
 {
     public static IReadOnlyList<ReadingArea> Unique(IEnumerable<ReadingArea> source) => source.Select(a=>a.Validate()).DistinctBy(a=>(a.Kind,a.Source,a.Output)).ToArray();
     public ReadingArea Validate() => this with {
@@ -45,7 +45,12 @@ public sealed record ReadingArea(string Id, string Name, ReadingAreaKind Kind, C
         new(.08,.98,.03,.97),new(.12,.95,.08,.39),FontSize:28,DurationMs:8000,Appearance:new(Font:"tajawal",Align:"right",Vertical:"top",MatchSize:false));
     public static ReadingArea CarPhone()=>Phone() with{Name="جوال السيارة",Variant="car",Source=new(.10,.98,.03,.60),Output=new(.12,.95,.62,.94)};
     public static ReadingArea BikePhone()=>Phone() with{Name="جوال الدباب",Variant="bike",Enabled=false,Source=new(.08,.98,.015,.49),Output=new(.12,.95,.62,.94)};
-    public bool SamePreset(ReadingArea other)=>Kind==other.Kind&&(Kind!=ReadingAreaKind.Phone||Variant==other.Variant);
+    public bool SamePreset(ReadingArea other)=>!Independent&&!other.Independent&&Kind==other.Kind&&(Kind!=ReadingAreaKind.Phone||Variant==other.Variant);
+    public ReadingArea Additional()
+    {
+        static CropRegion Shift(CropRegion b){double w=b.Right-b.Left,h=b.Bottom-b.Top;double l=b.Left+.04+w<=1?b.Left+.04:Math.Max(0,b.Left-.04),t=b.Top+.04+h<=1?b.Top+.04:Math.Max(0,b.Top-.04);return new(t,t+h,l,l+w);}
+        return this with{Id=Guid.NewGuid().ToString("N"),Name=Name+" · منطقة إضافية",Kind=Kind==ReadingAreaKind.Dialogue?ReadingAreaKind.Text:Kind,Independent=true,Enabled=false,AutoDetect=false,Source=Shift(Source),Output=Shift(PresentationOutput()),Appearance=(Appearance??DefaultAppearance(Kind)) with{Position="custom"}};
+    }
     public static ReadingArea Instructions() => new(Guid.NewGuid().ToString("N"),"هدف المهمة",ReadingAreaKind.Instructions,
         new(.935,.995,.20,.80),new(.765,.815,.10,.90),DurationMs:5000,Appearance:new(Font:"tajawal",Backdrop:"none",Align:"center",Accent:true));
     public static ReadingArea Notification()=>new(Guid.NewGuid().ToString("N"),"تنبيه / رسالة واردة",ReadingAreaKind.Notification,new(.65,.99,.68,.99),new(.40,.73,.68,.99),FontSize:28,DurationMs:6500,Appearance:new(Font:"tajawal",Align:"right",Vertical:"top"));

@@ -5,7 +5,7 @@ using System.IO.Compression;
 namespace GameTranslator.Core;
 
 public sealed record PanelCell(string Source,string Text,TextBox Box,string Background,string Foreground,
-    double LineHeight,bool Bubble=false,bool Heading=false);
+    double LineHeight,bool Bubble=false,bool Heading=false,IReadOnlyList<StyledRun>? Runs=null);
 public sealed record PanelLayout(int Width,int Height,string Kind,string? Image,IReadOnlyList<PanelCell> Cells);
 
 /// <summary>Keep OCR geometry and measured colours. Never flatten unrelated messages into one sentence.</summary>
@@ -182,8 +182,8 @@ public static class SpatialText
     public static bool PhoneSurfacePresent(Frame f,CropRegion region){int light=0,total=0;for(int row=0;row<12;row++)for(int col=0;col<8;col++){var c=Pixel(f,(int)((region.Left+(region.Right-region.Left)*(col+.5)/8)*f.Width),(int)((region.Top+(region.Bottom-region.Top)*(row+.5)/12)*f.Height));if(c.Max()-c.Min()<75&&c.Sum(x=>(int)x)>300)light++;total++;}return light>=total/5;}
     public static bool HasDarkBackground(Frame f,TextBox box)=>Sample(f,box).Max()<110;
     public static bool HasMessageSurface(Frame frame,TextBox box){var c=Sample(frame,box);return c.Min()>125&&c.Max()-c.Min()<65||c[2]>150&&c[1]>75&&c[2]-c[0]>45;}
-    private static byte[] Pixel(Frame f,int x,int y){var i=Math.Clamp(y,0,f.Height-1)*f.Stride+Math.Clamp(x,0,f.Width-1)*4;return [f.Pixels[i+2],f.Pixels[i+1],f.Pixels[i]];}
-    private static byte[] Sample(Frame f,TextBox b)
+    internal static byte[] Pixel(Frame f,int x,int y){var i=Math.Clamp(y,0,f.Height-1)*f.Stride+Math.Clamp(x,0,f.Width-1)*4;return [f.Pixels[i+2],f.Pixels[i+1],f.Pixels[i]];}
+    internal static byte[] Sample(Frame f,TextBox b)
     {
         // Modal quantized colour ignores the thin glyphs; stable on both dark menus and white/blue bubbles.
         var colors=new Dictionary<int,int>();
@@ -194,16 +194,16 @@ public static class SpatialText
     }
     private static int ColorDistance(byte[] a,byte[] b)=>a.Zip(b,(x,y)=>Math.Abs(x-y)).Max();
     private static string Hex(byte[] c)=>$"#{c[0]:X2}{c[1]:X2}{c[2]:X2}";
-    private static void Fill(Frame f,TextBox b,byte[] c){for(int y=(int)(b.Top*f.Height);y<Math.Min(f.Height,(int)Math.Ceiling(b.Bottom*f.Height));y++)for(int x=(int)(b.Left*f.Width);x<Math.Min(f.Width,(int)Math.Ceiling(b.Right*f.Width));x++){int i=y*f.Stride+x*4;f.Pixels[i]=c[2];f.Pixels[i+1]=c[1];f.Pixels[i+2]=c[0];f.Pixels[i+3]=255;}}
+    internal static void Fill(Frame f,TextBox b,byte[] c){for(int y=(int)(b.Top*f.Height);y<Math.Min(f.Height,(int)Math.Ceiling(b.Bottom*f.Height));y++)for(int x=(int)(b.Left*f.Width);x<Math.Min(f.Width,(int)Math.Ceiling(b.Right*f.Width));x++){int i=y*f.Stride+x*4;f.Pixels[i]=c[2];f.Pixels[i+1]=c[1];f.Pixels[i+2]=c[0];f.Pixels[i+3]=255;}}
     /// <summary>Bounded lossless local preview; no screenshot is uploaded to a translation provider.</summary>
-    private static string Png(Frame frame)
+    internal static string Png(Frame frame,bool alpha=false)
     {
         var ratio=Math.Min(1,Math.Min(360d/frame.Width,760d/frame.Height));int w=Math.Max(1,(int)(frame.Width*ratio)),h=Math.Max(1,(int)(frame.Height*ratio));
         using var output=new MemoryStream();output.Write(new byte[]{137,80,78,71,13,10,26,10});
         void Chunk(string name,byte[] data){var type=System.Text.Encoding.ASCII.GetBytes(name);Span<byte> n=stackalloc byte[4];BinaryPrimitives.WriteInt32BigEndian(n,data.Length);output.Write(n);output.Write(type);output.Write(data);uint crc=0xffffffff;foreach(var v in type.Concat(data)){crc^=v;for(int k=0;k<8;k++)crc=(crc&1)!=0?0xedb88320^(crc>>1):crc>>1;}BinaryPrimitives.WriteUInt32BigEndian(n,crc^0xffffffff);output.Write(n);}
-        var header=new byte[13];BinaryPrimitives.WriteInt32BigEndian(header,w);BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4),h);header[8]=8;header[9]=2;Chunk("IHDR",header);
+        var header=new byte[13];BinaryPrimitives.WriteInt32BigEndian(header,w);BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4),h);header[8]=8;header[9]=(byte)(alpha?6:2);Chunk("IHDR",header);
         using var packed=new MemoryStream();using(var zip=new ZLibStream(packed,CompressionLevel.Fastest,true)){
-            var row=new byte[1+w*3];for(int y=0;y<h;y++){int offset=(int)(y/ratio)*frame.Stride;for(int x=0;x<w;x++){int i=offset+(int)(x/ratio)*4;row[1+x*3]=frame.Pixels[i+2];row[2+x*3]=frame.Pixels[i+1];row[3+x*3]=frame.Pixels[i];}zip.Write(row);}
+            int channels=alpha?4:3;var row=new byte[1+w*channels];for(int y=0;y<h;y++){int offset=(int)(y/ratio)*frame.Stride;for(int x=0;x<w;x++){int i=offset+(int)(x/ratio)*4;row[1+x*channels]=frame.Pixels[i+2];row[2+x*channels]=frame.Pixels[i+1];row[3+x*channels]=frame.Pixels[i];if(alpha)row[4+x*channels]=frame.Pixels[i+3];}zip.Write(row);}
         }
         Chunk("IDAT",packed.ToArray());Chunk("IEND",[]);return Convert.ToBase64String(output.ToArray());
     }

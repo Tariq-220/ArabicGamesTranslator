@@ -44,6 +44,7 @@ public static class PhoneReadingEvidence
     {
         if(VerifiedConversation(crop,reading,source,knownPage))return true;
         if(Incompatible(reading))return false;
+        if(knownPage&&reading.Lines.Any(l=>l.Box is {} b&&l.Text.Count(char.IsLetter)>=6&&ContrastingInk(crop,b)))return true;
         var cells=reading.Lines.Where(l=>l.Box is not null).ToArray();
         var measured=cells.Select(c=>(Line:c,Surface:SpatialText.HasMessageSurface(crop,c.Box!.Value))).ToArray();
         var bodies=measured.Where(c=>PhonePanelTracker.Body(new(c.Line.Text,"",c.Line.Box!.Value,"#FFFFFF","#20232A",.03,c.Surface))).ToArray();
@@ -65,6 +66,7 @@ public static class PhoneReadingEvidence
         if(cells.Length==1)return located||precise;
         return located||precise&&crop.Height>=crop.Width*.9;
     }
+    private static bool ContrastingInk(Frame crop,TextBox box){var bg=SpatialText.Sample(crop,box);int hits=0;for(int y=Math.Max(0,(int)(box.Top*crop.Height));y<Math.Min(crop.Height,box.Bottom*crop.Height);y+=2)for(int x=Math.Max(0,(int)(box.Left*crop.Width));x<Math.Min(crop.Width,box.Right*crop.Width);x+=2){int i=y*crop.Stride+x*4;if(Math.Max(Math.Abs(crop.Pixels[i]-bg[2]),Math.Max(Math.Abs(crop.Pixels[i+1]-bg[1]),Math.Abs(crop.Pixels[i+2]-bg[0])))>50&&++hits>=4)return true;}return false;}
     public static bool VerifiedConversation(Frame crop,Reading reading,CropRegion? source=null,bool knownPage=false)
     {
         if(Incompatible(reading,true))return false;

@@ -11,6 +11,8 @@ public interface ITextTranslator
     int PreferredBatchSize=>24;
     /// <summary>Several independent texts share one network request; not the default sequential implementation.</summary>
     bool BatchesTransport=>false;
+    /// <summary>Preserves the restricted XML used for map emphasis and inline icons.</summary>
+    bool SupportsStyledAreas=>false;
     /// <summary>Independent spatial pieces; providers can batch transport without merging text.</summary>
     async Task<IReadOnlyList<string>> TranslateManyAsync(IReadOnlyList<string> texts,CancellationToken cancellationToken=default){var result=new List<string>();foreach(var text in texts)result.Add(await TranslateAsync(text,cancellationToken).ConfigureAwait(false));return result;}
 
@@ -30,6 +32,9 @@ public interface ITextTranslator
     /// belirirken okunan bozuk ilk kare ekrana hiç çıkmaz, bekleme de çeviri süresine gizlenir.
     /// </summary>
     bool Prefetches => false;
+
+    /// <summary>Warm only an already stabilized queued dialogue, without presenting it. Default engines remain serialized.</summary>
+    void PrepareQueued(string text,CancellationToken token=default) { }
 
     /// <summary>Satırın çevirisini arka planda başlatır; aynı metin için sonraki <see cref="TranslateAsync"/> onu bekler.</summary>
     void Prefetch(string text) { }

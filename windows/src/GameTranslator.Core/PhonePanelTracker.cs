@@ -47,7 +47,8 @@ public sealed class PhonePanelTracker
     }
     private static double Shift(TextBox a,TextBox b)=>Math.Max(Math.Max(Math.Abs(a.Left-b.Left),Math.Abs(a.Top-b.Top)),Math.Max(Math.Abs(a.Right-b.Right),Math.Abs(a.Bottom-b.Bottom)));
     private static bool Overlap(TextBox a,TextBox b)=>Math.Min(a.Right,b.Right)-Math.Max(a.Left,b.Left)>.05&&Math.Min(a.Bottom,b.Bottom)-Math.Max(a.Top,b.Top)>.008;
-    public bool MatchesCurrentPage(PanelLayout next)=>current is not null&&next.Cells.Any(n=>Body(n)&&current.Cells.Any(p=>Body(p)&&Same(p,n)&&Shift(p.Box,n.Box)<.06));
+    private static bool SameBubble(TextBox a,TextBox b)=>Math.Abs(a.Top-b.Top)<.035&&Math.Min(a.Right,b.Right)-Math.Max(a.Left,b.Left)>Math.Min(a.Right-a.Left,b.Right-b.Left)*.65&&(Math.Abs(a.Left-b.Left)<.06||Math.Abs(a.Right-b.Right)<.06);
+    public bool MatchesCurrentPage(PanelLayout next)=>current is not null&&next.Cells.Any(n=>Body(n)&&current.Cells.Any(p=>Body(p)&&(Same(p,n)&&Shift(p.Box,n.Box)<.06||SameBubble(p.Box,n.Box)&&PartialReread(n.Source,p.Source))));
     public PanelLayout? Observe(PanelLayout next,long at)
     {
         bool Content(PanelCell c)=>next.Kind=="notification"?(!c.Heading||!next.Cells.Any(x=>!x.Heading)&&System.Text.RegularExpressions.Regex.IsMatch(c.Source,@"^(?:Saved|Saving|Paused)$",System.Text.RegularExpressions.RegexOptions.IgnoreCase)):Body(c);
@@ -56,8 +57,8 @@ public sealed class PhonePanelTracker
         lastContentAt=at;
         if(current is null){current=next;foreach(var c in next.Cells)seen[Key(c)]=at;return next;}
         if(!headerChanged)next=next with{Cells=next.Cells.Select(n=>{
-            var old=current.Cells.FirstOrDefault(p=>!p.Heading&&!n.Heading&&Shift(p.Box,n.Box)<.04&&PartialReread(n.Source,p.Source));
-            return old is null?n:n with{Source=old.Source};
+            var old=current.Cells.FirstOrDefault(p=>!p.Heading&&!n.Heading&&SameBubble(p.Box,n.Box)&&PartialReread(n.Source,p.Source));
+            return old is null?n:n with{Source=old.Source,Box=old.Box,LineHeight=old.LineHeight};
         }).ToArray()};
         var shared=next.Cells.Count(n=>Content(n)&&current.Cells.Any(p=>Same(p,n)&&Shift(p.Box,n.Box)<.06));
         bool newPage=headerChanged||shared==0;
@@ -88,7 +89,7 @@ public sealed class PhonePanelTracker
         if(Negation(next)!=Negation(previous)||string.Concat(next.Where(char.IsDigit))!=string.Concat(previous.Where(char.IsDigit)))return false;
         static string[] Words(string s)=>TextMatch.Normalize(s).Split(' ',StringSplitOptions.RemoveEmptyEntries).Where(w=>w.Any(char.IsLetter)&&(w.Length>2||SubtitleStabilizer.LooksClean(w))).ToArray();
         var newer=Words(next);var older=Words(previous);
-        if(newer.Length<5||newer.Length>=older.Length||TextMatch.Normalize(next).Length<TextMatch.Normalize(previous).Length*.55)return false;
+        if(newer.Length<2||newer.Length>=older.Length||older.Length<3||TextMatch.Normalize(next).Length<TextMatch.Normalize(previous).Length*.45)return false;
         int cursor=0;
         foreach(var word in newer){
             bool Match(string old)=>word==old||word.Length>=5&&old.Length>=5&&SpeakerReadingContinuity.OneEdit(word,old)||word.Length>=4&&old.Length>=6&&old.StartsWith(word,StringComparison.Ordinal);
