@@ -38,6 +38,13 @@ public static class SourceCardLayout
  public static Frame Clean(Frame frame,Reading reading,bool light)
  {
   var result=new Frame((byte[])frame.Pixels.Clone(),frame.Width,frame.Height,frame.Stride);foreach(var line in reading.Lines){if(line.Words is {Count:>0})foreach(var word in line.Words.Where(w=>!Symbol(frame,w)))SpatialText.Fill(result,word.Box,Around(frame,word.Box));else if(line.Box is {} b)SpatialText.Fill(result,b,SpatialText.Sample(frame,b));}
+  if(!light){
+   SpatialText.Fill(result,new(0,0,1,1),SpatialText.Sample(frame,reading.Box??new(0,0,1,1)));
+   var symbols=Icons(frame,reading).Concat(reading.Lines.SelectMany(l=>(l.Words??[]).Where(w=>Symbol(frame,w)||KnownMissionIcon(w,l,reading)).Select(w=>w.Box))).ToArray();
+   // A map card has a plain measured backdrop. Only verified symbols are copied
+   // into it; unrecognized English glyphs never enter the translated image.
+   foreach(var b in symbols)for(int y=Math.Max(0,(int)(b.Top*frame.Height));y<Math.Min(frame.Height,b.Bottom*frame.Height);y++)for(int x=Math.Max(0,(int)(b.Left*frame.Width));x<Math.Min(frame.Width,b.Right*frame.Width);x++)Array.Copy(frame.Pixels,y*frame.Stride+x*4,result.Pixels,y*result.Stride+x*4,4);
+  }
   // Row spans of the card surface preserve its avatar/dividers and rounded contour,
   // while making the surrounding asphalt/map fully transparent.
   var area=reading.Box??new TextBox(0,0,1,1);double pad=reading.Lines.Select(l=>l.LineHeight??.035).DefaultIfEmpty(.035).Max()*2.5;var background=SpatialText.Sample(frame,area);
