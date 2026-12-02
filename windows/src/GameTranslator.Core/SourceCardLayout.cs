@@ -47,10 +47,10 @@ public static class SourceCardLayout
  public static PanelLayout Notification(Frame frame,Reading reading,PanelLayout panel){var clean=Clean(frame,reading,true);return panel with{Kind="source-notification",Image=SpatialText.Png(clean,true)};}
  public static PanelLayout ArrangeMap(Frame frame,Reading reading,PanelLayout panel)
  {
-  var clean=Clean(frame,reading,false);var cells=new List<PanelCell>();var icons=new List<(TextBox Source,int X,int Y,int Size)>();double cursor=0;
+  var clean=Clean(frame,reading,false);var cells=new List<PanelCell>();var icons=new List<(TextBox Source,int X,int Y,int Size)>();double cursor=0;var content=reading.Box??new TextBox(0,0,1,1);double cardLeft=Math.Max(0,content.Left*panel.Width-6),cardRight=Math.Min(panel.Width,content.Right*panel.Width+6);
   foreach(var block in panel.Cells){
    if(block.Text.Length==0)continue;
-   double font=Math.Max(8,block.LineHeight*panel.Height),lineHeight=font*1.65,left=Math.Max(0,block.Box.Left*panel.Width-3),right=Math.Min(panel.Width,block.Box.Right*panel.Width+3),x=right,y=Math.Max(cursor,block.Box.Top*panel.Height);var runs=block.Runs??[new StyledRun(block.Text,block.Heading)];string pending="";bool bold=false;double runRight=x;
+   double font=Math.Max(8,block.LineHeight*panel.Height),lineHeight=font*1.65,left=cardLeft,right=cardRight,x=right,y=Math.Max(cursor,block.Box.Top*panel.Height);var runs=block.Runs??[new StyledRun(block.Text,block.Heading)];string pending="";bool bold=false;double runRight=x;
    void Flush(){if(pending.Length==0)return;cells.Add(new(block.Source,pending,new(x/panel.Width,y/panel.Height,runRight/panel.Width,(y+lineHeight)/panel.Height),block.Background,block.Foreground,font/panel.Height,Heading:bold));pending="";runRight=x;}
    foreach(var run in runs){
     if(run.SourceIcon is {} icon){Flush();double size=font*1.15;if(x-size<left){x=right;y+=lineHeight;}SpatialText.Fill(clean,icon,Around(frame,icon));icons.Add((icon,(int)Math.Max(0,x-size),(int)y,(int)size));x-=size+font*.3;runRight=x;continue;}
