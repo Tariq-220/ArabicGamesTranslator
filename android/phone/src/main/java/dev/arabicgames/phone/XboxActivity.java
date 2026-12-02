@@ -29,9 +29,9 @@ public final class XboxActivity extends Activity {
   String connection=Status.clients>0?"شاشات متصلة: "+Status.clients:"لا توجد شاشة متصلة";
   status.setText(connection+" · "+(reading.requested()?CaptureService.directState():"اضغط بدء الترجمة")+"\n"+Status.message);
   for(org.json.JSONObject area:Status.areaCaptions.values()){String id=area.optString("id");long revision=area.optLong("revision");if(areaRevisions.getOrDefault(id,-1L)<revision){areaRevisions.put(id,revision);if(areaLayer!=null)areaLayer.apply(area);}}
-  areaLayer.setVisibility(ReadingOptions.showCaptions(XboxActivity.this)?View.VISIBLE:View.INVISIBLE);Ui.fallbackCaption((FrameLayout)caption.getParent(),caption,XboxActivity.this);String arabic=Status.arabic;
-  if(!caption.getText().toString().equals(arabic))caption.setText(arabic);
-  org.json.JSONObject placed=Status.areaCaptions.get("dialogue");caption.setVisibility(!ReadingOptions.showCaptions(XboxActivity.this)||arabic.isEmpty()||placed!=null&&!placed.optBoolean("clear")?View.GONE:View.VISIBLE);
+  areaLayer.setVisibility(ReadingOptions.showCaptions(XboxActivity.this)?View.VISIBLE:View.INVISIBLE);String arabic=Status.arabic;
+  org.json.JSONObject placed=Status.areaCaptions.get("dialogue");if(!arabic.isEmpty()&&(placed==null||placed.optBoolean("clear"))){Ui.fallbackCaption((FrameLayout)caption.getParent(),caption,XboxActivity.this);if(!caption.getText().toString().equals(arabic))caption.setText(arabic);}
+  caption.setVisibility(!ReadingOptions.showCaptions(XboxActivity.this)||arabic.isEmpty()||placed!=null&&!placed.optBoolean("clear")?View.GONE:View.VISIBLE);
   if(SystemClock.elapsedRealtime()-audioAt>700){applyAudio();audioAt=SystemClock.elapsedRealtime();}
   if(!pending&&(reading.active()&&ReadingOptions.translationEnabled(XboxActivity.this)&&CaptureService.acceptsDirect()||ReadingCardsActivity.previewActive)&&isXbox(browser.getUrl())){
    pending=true;pendingAt=SystemClock.elapsedRealtime();final int callbackId=++requestId,generation=reading.generation();browser.evaluateJavascript("window.__arabicCardsFull="+(ReadingCards.auxiliaryEnabled(XboxActivity.this)||ReadingCardsActivity.previewActive)+";window.__arabicBounds="+java.util.Arrays.toString(ReadingCards.primary(XboxActivity.this))+";window.__arabicRegion="+JSONObject.quote(getSharedPreferences("reading",0).getString("region","subtitles"))+";\n"+script,value->{
@@ -124,5 +124,6 @@ public final class XboxActivity extends Activity {
  @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==LiveTools.REQUEST)toolsOpen=false;}
  @Override protected void onPause(){if(proximity!=null)proximity.stop();resumed=false;if(!toolsOpen){reading.pause();requestId++;pending=false;CaptureService.pauseDirect();ui.removeCallbacks(poll);if(browser!=null)browser.onPause();}super.onPause();}
  @Override public void onBackPressed(){if(darkCover!=null){exitDarkMode();return;}if(reading.requested()){openTools(MainActivity.class);return;}if(browser.canGoBack())browser.goBack();else super.onBackPressed();}
+ @Override public void onConfigurationChanged(android.content.res.Configuration config){super.onConfigurationChanged(config);if(dashboard!=null)dashboard.reflow();}
  @Override protected void onDestroy(){LiveTools.detach(this);if(proximity!=null)proximity.stop();exitDarkMode();destroyed=true;ui.removeCallbacksAndMessages(null);CaptureService.pauseDirect();if(browser!=null){browser.stopLoading();browser.destroy();}super.onDestroy();}
 }

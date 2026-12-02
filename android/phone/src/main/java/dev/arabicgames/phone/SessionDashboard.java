@@ -3,9 +3,9 @@ package dev.arabicgames.phone;
 import android.app.Activity;import android.view.*;import android.widget.*;
 /** One live player above scrollable controls; opening a tool never creates another player. */
 final class SessionDashboard {
- private final LinearLayout root;private final LinearLayout options;private final FrameLayout player;private final ScrollView controls;private final Button expand;private final int compactHeight;private boolean full;
+ private final LinearLayout root;private final LinearLayout options;private final FrameLayout player;private final ScrollView controls;private final Button expand;private int compactHeight;private final Activity activity;private boolean full;
  SessionDashboard(Activity a,LinearLayout root,FrameLayout player){
-  this.root=root;this.player=player;player.setTag("live-player");android.util.DisplayMetrics m=a.getResources().getDisplayMetrics();compactHeight=Math.max(Ui.dp(a,100),Math.min((int)(m.heightPixels*.36),(int)(m.widthPixels*9d/16)));
+  this.activity=a;this.root=root;this.player=player;player.setTag("live-player");android.util.DisplayMetrics m=a.getResources().getDisplayMetrics();compactHeight=Math.max(Ui.dp(a,100),Math.min((int)(m.heightPixels*.36),(int)(m.widthPixels*9d/16)));
   root.removeView(player);root.addView(player,Math.min(1,root.getChildCount()),new LinearLayout.LayoutParams(-1,compactHeight));
   expand=new Button(a);expand.setText("⛶");expand.setContentDescription("تكبير أو تصغير معاينة اللعبة");expand.setTag("expand-player");expand.setTextColor(Ui.TEXT);expand.setBackground(Ui.background(a,0xc0251c36));FrameLayout.LayoutParams ep=new FrameLayout.LayoutParams(Ui.dp(a,44),Ui.dp(a,40),Gravity.TOP|Gravity.LEFT);ep.setMargins(Ui.dp(a,8),Ui.dp(a,8),0,0);player.addView(expand,ep);
   options=Ui.column(a);options.setPadding(Ui.dp(a,14),0,Ui.dp(a,14),Ui.dp(a,12));options.addView(Ui.text(a,"جاهز للترجمة",24));
@@ -21,6 +21,7 @@ final class SessionDashboard {
  private void row(Activity a,LinearLayout parent,String title,Class<? extends Activity> page){Ui.button(a,parent,title,false,()->LiveTools.open(a,page));}
  private void nav(Activity a,LinearLayout bar,String title,Class<? extends Activity> page){Button b=Ui.button(a,bar,title,false,()->LiveTools.open(a,page));b.setTextSize(12);b.setPadding(0,0,0,0);b.setLayoutParams(new LinearLayout.LayoutParams(0,Ui.dp(a,48),1));}
  void status(View view){options.addView(view,0);}
+ void reflow(){android.util.DisplayMetrics m=activity.getResources().getDisplayMetrics();compactHeight=Math.max(Ui.dp(activity,100),Math.min((int)(m.heightPixels*.36),(int)(m.widthPixels*9d/16)));layout();}
  void compact(){if(full){full=false;layout();}}
  private void layout(){controls.setVisibility(full?View.GONE:View.VISIBLE);player.setLayoutParams(full?new LinearLayout.LayoutParams(-1,0,1):new LinearLayout.LayoutParams(-1,compactHeight));}
 }
