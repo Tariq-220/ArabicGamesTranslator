@@ -36,21 +36,18 @@ public final class AreaCaptionLayer extends FrameLayout {
   JSONObject box=data.optJSONObject("output");if(box==null)return;
   double left=bound(box.optDouble("left",.1)),top=bound(box.optDouble("top",.1));
   double right=bound(box.optDouble("right",.9)),bottom=bound(box.optDouble("bottom",.8));
-  if(right-left<.02||bottom-top<.02)return;
+  if(right<=left||bottom<=top)return;
   String signature=text+box.toString()+data.optJSONObject("panel")+data.optJSONObject("appearance")+data.optInt("fontSize",24)+":"+data.optInt("background",0)+":"+getWidth()+":"+getHeight();
   View existing=views.get(id);if(existing!=null&&signature.equals(signatures.get(id))){existing.setVisibility(View.VISIBLE);active.put(id,data);lease(id,existing,revision,data.optInt("duration",3500));return;}signatures.put(id,signature);
   View oldView=views.get(id);if(oldView!=null)removeView(oldView);
   JSONObject panel=data.optJSONObject("panel"),appearance=data.optJSONObject("appearance");
   int screenWidth=Math.max(1,getWidth()),screenHeight=Math.max(1,getHeight());
   int outWidth=Math.max(1,(int)((right-left)*screenWidth)),outHeight=Math.max(1,(int)((bottom-top)*screenHeight));
-  View view;
-  if(hasCells(panel))view=panel(panel,appearance,outWidth,outHeight,data.optInt("fontSize",24),data.optInt("background",0));
-  else{TextView label=new TextView(getContext());CaptionVisual.apply(label,appearance,data.optInt("background",0),Math.max(4,screenWidth*data.optInt("fontSize",24)/1920f));label.setText(CaptionVisual.speaker(text,appearance));label.setMaxWidth(outWidth);view=label;}
-  view.setFocusable(false);views.put(id,view);addView(view);
-  
-  int width=Math.max(1,getWidth()),height=Math.max(1,getHeight());
-  FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(Math.max(1,(int)((right-left)*width)),Math.max(1,(int)((bottom-top)*height)),Gravity.TOP|Gravity.LEFT);p.leftMargin=(int)(left*width);p.topMargin=(int)(top*height);view.setLayoutParams(p);
-  
+  boolean objective=panel!=null&&"objective".equals(panel.optString("kind"));
+  View view;FrameLayout.LayoutParams placement;
+  if(hasCells(panel)&&!objective){view=panel(panel,appearance,outWidth,outHeight,data.optInt("fontSize",24),data.optInt("background",0));placement=new FrameLayout.LayoutParams(outWidth,outHeight,Gravity.TOP|Gravity.LEFT);placement.leftMargin=(int)(left*screenWidth);placement.topMargin=(int)(top*screenHeight);}
+  else{TextView label=new TextView(getContext());label.setText(CaptionVisual.speaker(text,appearance));placement=CaptionVisual.placeText(label,appearance,data.optInt("background",0),data.optInt("fontSize",24),screenWidth,screenHeight,left,top,right,bottom,objective);view=label;}
+  view.setFocusable(false);views.put(id,view);addView(view,placement);
   view.setVisibility(View.VISIBLE);boolean changed=!text.equals(texts.put(id,text));int fade=appearance==null?0:Math.max(0,Math.min(300,appearance.optInt("fadeMs",100)));if(changed&&fade>0&&(oldView==null||oldView.getVisibility()!=View.VISIBLE)){view.setAlpha(0);view.animate().alpha(1).setDuration(fade).start();}final View caption=view;
   active.put(id,data);lease(id,caption,revision,data.optInt("duration",3500));
  }
@@ -75,7 +72,7 @@ public final class AreaCaptionLayer extends FrameLayout {
    int max=(int)((appearance==null||appearance.optBoolean("matchSize",true)?Math.max(8,cell.optDouble("lineHeight",.03)*ph*("notification".equals(panel.optString("kind"))?1.12:1.0)):fontSize*Math.max(1,getWidth())/1920f/scale)*scale);
    if("objective".equals(panel.optString("kind"))){label.setMaxLines(1);label.setGravity(Gravity.CENTER);}
    label.setAutoSizeTextTypeUniformWithConfiguration(Math.min(4,Math.max(2,max)),Math.max(4,max),1,TypedValue.COMPLEX_UNIT_PX);label.setMaxHeight(ch);if(!phone)label.setShadowLayer(2,0,1,Color.BLACK);
-   FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(cw,ch,Gravity.TOP|Gravity.LEFT);p.leftMargin=(int)(l*w);p.topMargin=(int)(t*h);canvas.addView(label,p);
+   FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(cw,phone?ch:FrameLayout.LayoutParams.WRAP_CONTENT,Gravity.TOP|Gravity.LEFT);p.leftMargin=(int)(l*w);p.topMargin=(int)(t*h);canvas.addView(label,p);
   }
   return outer;
  }

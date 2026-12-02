@@ -39,7 +39,7 @@ public final class SourcePathsActivity extends Activity {
   obs.addView(Ui.text(this,"على الكمبيوتر يمكن اختيار نافذة معاينة OBS. إذا توفرت بطاقة التقاط، أضفها في OBS واختر المعاينة في المترجم. لا تحتاج شراء بطاقة لتجربة Remote Play. لا يوجد تجاوز للمحتوى المحمي.",15));
   feedback=Ui.text(this,"لا نغيّر مصدر التلفزيون تلقائيًا؛ اختر مسارًا واحدًا للتجربة.",14);root.addView(feedback);
   Ui.button(this,root,"رجوع",false,this::finish);
-  ScrollView scroll=new ScrollView(this);scroll.addView(root);PhoneInsets.fit(scroll);setContentView(scroll);
+  ScrollView scroll=new ScrollView(this);scroll.addView(root);Ui.page(this,scroll);
  }
  private void open(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(ActivityNotFoundException e){feedback.setText("لا يوجد متصفح لفتح الرابط.");}}
  private void openPlayStation(){

@@ -100,7 +100,7 @@ public final class AiSettingsActivity extends Activity {
   });
   Ui.button(this,root,"حذف المفاتيح والرجوع للمحلي",false,()->{AiPreferences.clear(this);keyDrafts.clear();modelDrafts.clear();key.setText("");CaptureService.translationChanged();provider.setSelection(0);consent.setChecked(false);feedback.setText("حُذفت مفاتيح الخدمات من التطبيق وعاد المحرك إلى المحلي.");});
   Ui.button(this,root,"رجوع دون حفظ",false,this::finish);
-  ScrollView scroll=new ScrollView(this);scroll.addView(root);PhoneInsets.fit(scroll);setContentView(scroll);
+  ScrollView scroll=new ScrollView(this);scroll.addView(root);Ui.page(this,scroll);
  }
  private void testApi(){
   String p=providers[provider.getSelectedItemPosition()];if(AiPreferences.LOCAL.equals(p)||AiPreferences.NATIVE.equals(p)){feedback.setText("المحلي لا يحتاج API. افتح إدارة النماذج لاختبار جاهزيته.");return;}

@@ -15,7 +15,7 @@ final class HomeDashboard {
   Ui.button(a,root,"ابدأ الترجمة  ▶",true,this::launch);
   LinearLayout switches=new LinearLayout(a);switches.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);toggle(switches,"الترجمة على اللعبة","showCaptions");toggle(switches,"الترجمات المباشرة","liveTranslation");root.addView(switches);
   Ui.button(a,root,"التوقيت وتحسين السرعة",false,()->LiveTools.navigate(a,TimingActivity.class));
-  LinearLayout more=Ui.fold(a,root,"المزيد: الربط والنماذج والسجل ▾");for(View view:previous)more.addView(view);
+  Ui.button(a,root,"المزيد والإعدادات  ›",false,()->LiveTools.navigate(a,MoreActivity.class));
 
  }
  private void toggle(LinearLayout row,String title,String key){Switch control=new Switch(activity);control.setText(title);control.setTextColor(Ui.TEXT);control.setTextSize(13);control.setTag(key);control.setChecked(activity.getSharedPreferences("reading",0).getBoolean(key,true));control.setOnCheckedChangeListener((b,on)->activity.getSharedPreferences("reading",0).edit().putBoolean(key,on).apply());row.addView(control,new LinearLayout.LayoutParams(0,Ui.dp(activity,70),1));}

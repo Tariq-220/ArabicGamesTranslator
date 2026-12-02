@@ -13,10 +13,9 @@ import com.google.mlkit.common.model.DownloadConditions;
 public final class MainActivity extends Activity {
  private final Handler handler=new Handler(Looper.getMainLooper());
  private HomeDashboard home;private TextView status,summary,modelLabel;private Button download,start;private boolean modelReady;
- private Translator downloader;private String promptedPair;private AlertDialog pairingDialog;
- private void checkPairing(){RelayServer relay=RelayServer.active;if(relay==null)return;String challenge=relay.pendingChallenge();if(challenge==null||challenge.equals(promptedPair)||pairingDialog!=null)return;promptedPair=challenge;pairingDialog=new AlertDialog.Builder(this).setTitle("ربط الشاشة بدون كتابة").setMessage("تأكد أن الرمز نفسه ظاهر على شاشتك: "+challenge+"\nوافق فقط إذا أنت طلبت الربط الآن من الشاشة.").setPositiveButton("ربط شاشتي",(d,w)->relay.approve(challenge,true)).setNegativeButton("رفض",(d,w)->relay.approve(challenge,false)).create();pairingDialog.setOnDismissListener(d->pairingDialog=null);pairingDialog.show();}
+ private Translator downloader;
  private final Runnable refresh=new Runnable(){public void run(){
-  checkPairing();if(home!=null)home.refresh();modelReady=AiPreferences.NATIVE.equals(AiPreferences.provider(MainActivity.this))?AiPreferences.canTranslate(MainActivity.this):modelReady||Status.modelReady;
+  if(home!=null)home.refresh();modelReady=AiPreferences.NATIVE.equals(AiPreferences.provider(MainActivity.this))?AiPreferences.canTranslate(MainActivity.this):modelReady||Status.modelReady;
   modelLabel.setText(AiPreferences.cloud(MainActivity.this)?"المحرك المختار: "+AiPreferences.label(AiPreferences.provider(MainActivity.this))+" — لا يلزم النموذج المحلي":modelReady?"✓ نموذج العربية جاهز":"افحص النموذج المحلي أو اختر AI");modelLabel.append("\nاللعبة: "+AiPreferences.game(MainActivity.this));modelLabel.setTextColor(modelReady?Ui.ACCENT:Ui.MUTED);
   summary.setText("الجوال: "+Status.address()+"\nرمز الربط: "+(Status.code.isEmpty()?"شغّل الربط أولًا":Status.code)+"\nشاشات متصلة: "+Status.clients);
   status.setText(Status.message+"\n"+Status.metrics+"\nEnglish: "+Status.observedOcr+"\nالعربية: "+Status.arabic);
@@ -60,7 +59,7 @@ public final class MainActivity extends Activity {
   Ui.button(this,root,"التحديثات — فحص وتنزيل تلقائي",false,()->startActivity(new Intent(this,dev.arabicgames.update.UpdateActivity.class)));
   dev.arabicgames.update.UpdateActivity.onLaunch(this,"Phone");CommunityCorrections.refresh(this);
   Ui.button(this,root,"إيقاف القراءة والربط",false,()->{stopService(new Intent(this,CaptureService.class));Status.running=false;Status.message="متوقف";});
-  home=new HomeDashboard(this,root);ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(Ui.BG);scroll.addView(root);LinearLayout dock=Ui.column(this);dock.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));dock.addView(BottomNavigation.create(this));PhoneInsets.fit(dock);setContentView(dock);
+  if(!getIntent().getBooleanExtra("advanced-tools",false))home=new HomeDashboard(this,root);ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(Ui.BG);scroll.addView(root);LinearLayout dock=Ui.column(this);dock.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));dock.addView(BottomNavigation.create(this));PhoneInsets.fit(dock);setContentView(dock);
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},702);
  }
  private void prepare(){if(AiPreferences.NATIVE.equals(AiPreferences.provider(this))){LiveTools.navigate(this,LocalModelsActivity.class);return;}download.setEnabled(false);Status.message="جارٍ تنزيل نموذج الترجمة. اتصال Wi-Fi مطلوب أول مرة.";

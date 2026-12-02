@@ -30,7 +30,7 @@ public final class XboxActivity extends Activity {
   status.setText(connection+" · "+(reading.requested()?CaptureService.directState():"اضغط بدء الترجمة")+"\n"+Status.message);
   for(org.json.JSONObject area:Status.areaCaptions.values()){String id=area.optString("id");long revision=area.optLong("revision");if(areaRevisions.getOrDefault(id,-1L)<revision){areaRevisions.put(id,revision);if(areaLayer!=null)areaLayer.apply(area);}}
   areaLayer.setVisibility(ReadingOptions.showCaptions(XboxActivity.this)?View.VISIBLE:View.INVISIBLE);String arabic=Status.arabic;
-  org.json.JSONObject placed=Status.areaCaptions.get("dialogue");if(!arabic.isEmpty()&&(placed==null||placed.optBoolean("clear"))){Ui.fallbackCaption((FrameLayout)caption.getParent(),caption,XboxActivity.this);if(!caption.getText().toString().equals(arabic))caption.setText(arabic);}
+  org.json.JSONObject placed=Status.areaCaptions.get("dialogue");if(!arabic.isEmpty()&&(placed==null||placed.optBoolean("clear"))){if(!caption.getText().toString().equals(arabic))caption.setText(arabic);Ui.fallbackCaption((FrameLayout)caption.getParent(),caption,XboxActivity.this);}
   caption.setVisibility(!ReadingOptions.showCaptions(XboxActivity.this)||arabic.isEmpty()||placed!=null&&!placed.optBoolean("clear")?View.GONE:View.VISIBLE);
   if(SystemClock.elapsedRealtime()-audioAt>700){applyAudio();audioAt=SystemClock.elapsedRealtime();}
   if(!pending&&(reading.active()&&ReadingOptions.translationEnabled(XboxActivity.this)&&CaptureService.acceptsDirect()||ReadingCardsActivity.previewActive)&&isXbox(browser.getUrl())){

@@ -18,7 +18,7 @@ public class SourcePathsTest {
   }return null;
  }
  @Test public void mainRoutesToAlternativeSources(){
-  try(var controller=Robolectric.buildActivity(MainActivity.class).setup()){
+  try(var controller=Robolectric.buildActivity(MainActivity.class,new Intent().putExtra("advanced-tools",true)).setup()){
    MainActivity a=controller.get();button(a.getWindow().getDecorView(),"PS5 / الكمبيوتر / OBS — طرق أخرى").performClick();
    Intent next=Shadows.shadowOf(a).getNextStartedActivity();assertEquals(SourcePathsActivity.class.getName(),next.getComponent().getClassName());
   }

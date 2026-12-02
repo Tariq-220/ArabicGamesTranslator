@@ -32,6 +32,21 @@ final class CaptionVisual {
   view.setShadowLayer(a.optBoolean("outline",true)?2.5f:0,0,1,Color.BLACK);
   view.setLineSpacing(0,1.12f);view.setIncludeFontPadding(false);
  }
+ /** Keep the Windows video-relative size, with a legible floor in the compact phone preview. */
+ static float previewSize(Context c,int pictureWidth,int fontSize){
+  int bounded=Math.max(14,Math.min(96,fontSize));return Math.max(pictureWidth*bounded/1920f,Ui.dp(c,9)+Ui.dp(c,2)*bounded/28f);
+ }
+ /** Output is an anchor and a maximum width, never the size of the painted backdrop. */
+ static android.widget.FrameLayout.LayoutParams placeText(TextView label,JSONObject appearance,int opacity,int fontSize,int width,int height,double left,double top,double right,double bottom,boolean objective){
+  float size=previewSize(label.getContext(),width,fontSize);apply(label,appearance,opacity,size);
+  label.setSingleLine(objective);if(objective)label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+  int maxWidth=Math.max(1,(int)((right-left)*width));if(objective)maxWidth=Math.max(maxWidth,(int)(width*.96));
+  label.setMaxWidth(maxWidth);label.setMaxHeight(height);label.measure(View.MeasureSpec.makeMeasureSpec(maxWidth,View.MeasureSpec.AT_MOST),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.AT_MOST));
+  int w=Math.max(1,label.getMeasuredWidth()),h=Math.max(1,label.getMeasuredHeight());String align=appearance==null?"center":appearance.optString("align","center"),vertical=appearance==null?"top":appearance.optString("vertical","top");
+  double x="left".equals(align)?left*width:"right".equals(align)?right*width-w:(left+right)*width/2-w/2d;
+  double y="bottom".equals(vertical)?bottom*height-h:"center".equals(vertical)?(top+bottom)*height/2-h/2d:top*height;
+  android.widget.FrameLayout.LayoutParams result=new android.widget.FrameLayout.LayoutParams(w,h,Gravity.TOP|Gravity.LEFT);result.leftMargin=(int)Math.max(0,Math.min(width-w,x));result.topMargin=(int)Math.max(0,Math.min(height-h,y));return result;
+ }
  static android.graphics.drawable.Drawable background(JSONObject a,GradientDrawable inner,int opacity,float size){
   String back=a==null?"game":a.optString("backdrop","game");
   if("game".equals(back)){inner.setColor((Math.max(0,Math.min(100,opacity))*255/100<<24)|0x16243e);}
