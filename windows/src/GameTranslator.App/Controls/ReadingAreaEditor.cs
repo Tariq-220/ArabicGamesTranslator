@@ -123,7 +123,7 @@ Coordinates(settings,"source","② من أين نقرأ؟ · %");Coordinates(set
     private void RenderLive(){
         foreach(var (id,state) in live){if(Environment.TickCount64>=state.Until)continue;var c=state.Caption;var area=areas.FirstOrDefault(x=>x.Id==id);if(area is null)continue;
             if(!rendered.TryGetValue(id,out var cached)||!ReferenceEquals(cached.Caption,c)){
-                var visual=c.Panel is {} panel?CaptionVisual.Panel(panel,area):CaptionVisual.Text(c.Text,c.Appearance,c.FontSize*1280d/1920,c.Background);
+                var visual=c.Panel is {} panel?CaptionVisual.Panel(panel,area with{Output=c.Output,Appearance=c.Appearance??area.Appearance,FontSize=c.FontSize,Background=c.Background}):CaptionVisual.Text(c.Text,c.Appearance,c.FontSize*1280d/1920,c.Background);
                 cached=(c,visual);rendered[id]=cached;
             }
             var v=cached.Visual;v.Width=(c.Output.Right-c.Output.Left)*1280;v.Height=(c.Output.Bottom-c.Output.Top)*720;v.IsHitTestVisible=false;Canvas.SetLeft(v,c.Output.Left*1280);Canvas.SetTop(v,c.Output.Top*720);canvas.Children.Add(v);
