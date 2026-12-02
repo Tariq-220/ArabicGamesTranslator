@@ -13,7 +13,7 @@ import android.widget.*;
 public final class SourcePathsActivity extends Activity {
  private TextView feedback;
  @Override public void onCreate(Bundle saved){
-  super.onCreate(saved);
+  LiveTools.theme(this);super.onCreate(saved);
   getWindow().setStatusBarColor(Ui.BG);getWindow().setNavigationBarColor(Ui.BG);
   LinearLayout root=Ui.column(this);root.setBackgroundColor(Ui.BG);
   root.setPadding(Ui.dp(this,16),Ui.dp(this,16),Ui.dp(this,16),Ui.dp(this,20));

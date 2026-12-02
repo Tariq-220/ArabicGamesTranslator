@@ -12,5 +12,10 @@ final class PhoneMessageEvidence {
   for(PhoneAreas.Row r:body){if(groups==0||r.box.top-bottom>Math.max(lastHeight,r.box.height())*.65)groups++;bottom=r.box.bottom;lastHeight=r.box.height();bounds.union(r.box);}
   return groups>=3&&bounds.height()*height>=bounds.width()*width*1.05;
  }
+ static boolean notification(List<PhoneAreas.Row> rows){
+  if(rows.isEmpty()||rows.size()>16)return false;List<PhoneAreas.Row> sorted=new ArrayList<>(rows);sorted.sort(Comparator.comparingDouble(r->r.box.top));PhoneAreas.Row first=sorted.get(0);String title=first.source.trim();if(sorted.size()==1)return title.matches("(?i)(?:Map updated|Mission passed|Transaction complete)[.!]?")&&CaptionPolicy.surface(first.background);
+  if(!CaptionPolicy.heading(title)||title.matches("(?i)(?:Hey|Hi|Hello|Okay|OK|Yes|No|Wait|Done|Thanks|Sorry|New messages?)"))return false;
+  return CaptionPolicy.surface(first.background)&&sorted.stream().skip(1).anyMatch(r->CaptionPolicy.surface(r.background)&&CaptionPolicy.body(r.source)&&r.source.split("\\s+").length>=3);
+ }
  static RectF layout(List<PhoneAreas.Row> rows){PhoneAreas.Row header=contact(rows);if(header==null)return null;RectF box=new RectF(header.box);for(PhoneAreas.Row r:rows)box.union(r.box);if(header.box.top<.22&&box.width()>=.6)return null;box.inset(-.025f,-.025f);box.intersect(0,0,1,1);return box;}
 }
