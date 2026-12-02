@@ -1,0 +1,35 @@
+{
+  "source": "9e46cb6c17dd5c4882a3c813c5cf6dd5abd003d6",
+  "packaging_source": "35ff4203a67317a1b516976c9ec11dbe1e767ccc",
+  "version": "0.5.4",
+  "versionCode": 31,
+  "bytes": 47343463,
+  "sha256": "9c0d74af438c8d37e6a1db32f632669295aab19c76b7b4771ab20d821e5d89b2",
+  "tests": {
+    "tests": 35,
+    "failures": 0,
+    "errors": 0
+  },
+  "general_regression": {
+    "source": "482906ea06465937ffcdb231b906a10f0d3c1aa2",
+    "packaging_source": "c0fe524c76693e7bd432f485ff5e75b57bb72453",
+    "version": "0.5.4",
+    "versionCode": 31,
+    "bytes": 47300400,
+    "sha256": "7ef65791d551f6db4b5a5c684a8a58ddce77a2ccc5127f7d8b516112f262a96a",
+    "tests": {
+      "tests": 175,
+      "failures": 0,
+      "errors": 0
+    }
+  },
+  "unsigned_sha256": "f214bfa7e422eb89fb2508017117df24c947340fac99d1e32cf26046e47389c5",
+  "name": "ArabicGames-Phone-0.5.4-arm64.apk",
+  "certificate_sha256": "8bfb9b64929ed8a0565eaf89ab61469ef91370ce968e5a99873fa437d62e02ca",
+  "same_certificate_as_0.5.3": true,
+  "native_engines_unchanged": true,
+  "compact_capture_node_test_passed": true,
+  "physical_remote_play_tested": false,
+  "draft": true,
+  "build_ci": 46883071330
+}

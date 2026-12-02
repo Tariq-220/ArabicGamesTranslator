@@ -1,49 +1,32 @@
-name: Publish locally signed Android packages
-on:
-  workflow_dispatch:
-    inputs:
-      publish:
-        description: 'Explicit approval to publish Android assets'
-        type: boolean
-        default: false
-      source_ref:
-        description: 'Temporary release-binaries branch containing the signed APKs'
-        required: true
-      release_tag:
-        description: 'Existing release tag'
-        required: true
+name: Attach verified phone test download without publishing
+on: workflow_dispatch
 permissions:
   contents: write
 jobs:
-  upload:
-    if: inputs.publish == true
+  attach:
     runs-on: ubuntu-latest
     steps:
-      - name: Validate requested source
-        env:
-          SOURCE_REF: ${{ inputs.source_ref }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Verify the exact tested signed APK
         run: |
-          [[ "$SOURCE_REF" =~ ^release-binaries-[a-zA-Z0-9.-]+$ ]] || exit 1
-          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: ${{ inputs.source_ref }}
-      - name: Verify signed package bytes and archive structure
-        run: |
-          python - <<'PY'
-          import hashlib,json,pathlib,zipfile
-          root=pathlib.Path('.release-binaries')
-          files=json.loads((root/'manifest.json').read_text())
-          assert set(files)=={'ArabicGames-Phone-arm64.apk','ArabicGames-TV.apk'}
-          for name,digest in files.items():
-              p=root/name
-              assert hashlib.sha256(p.read_bytes()).hexdigest()==digest
-              with zipfile.ZipFile(p) as z:
-                  assert z.testzip() is None and 'AndroidManifest.xml' in z.namelist()
-          PY
-      - name: Attach packages to existing release
+          python - <<'PYCODE'
+          import os,json,pathlib,subprocess,hashlib,zipfile
+          b=pathlib.Path('.phone-download');m=json.loads((b/'signed.json').read_text());p=b/'ArabicGames-Phone-0.5.4-arm64.apk'
+          assert m['source']=='9e46cb6c17dd5c4882a3c813c5cf6dd5abd003d6' and m['versionCode']==31 
+          assert p.stat().st_size==m['bytes'] and hashlib.sha256(p.read_bytes()).hexdigest()==m['sha256']
+          with zipfile.ZipFile(p) as z:assert z.testzip() is None
+          bt=pathlib.Path(os.environ['ANDROID_HOME'])/'build-tools'/'35.0.0';cert=subprocess.check_output([str(bt/'apksigner'),'verify','--print-certs',str(p)],text=True);assert 'certificate SHA-256 digest: 8bfb9b64929ed8a0565eaf89ab61469ef91370ce968e5a99873fa437d62e02ca' in cert
+          info=subprocess.check_output([str(bt/'aapt'),'dump','badging',str(p)],text=True);assert "name='dev.arabicgames.phone' versionCode='31' versionName='0.5.4'" in info and 'application-debuggable' not in info
+          PYCODE
+      - name: Attach to the test draft and verify uploaded bytes
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
-        run: gh release upload "$RELEASE_TAG" .release-binaries/ArabicGames-Phone-arm64.apk .release-binaries/ArabicGames-TV.apk --repo '${{ github.repository }}'
+        run: |
+          gh release view phone-v0.5.4 --json isDraft,targetCommitish > state.json
+          python -c "import json; r=json.load(open('state.json')); assert r['isDraft'] and r['targetCommitish']=='9e46cb6c17dd5c4882a3c813c5cf6dd5abd003d6'"
+          gh release upload phone-v0.5.4 .phone-download/ArabicGames-Phone-0.5.4-arm64.apk
+          gh release delete-asset phone-v0.5.4 phone-for-signing.apk --yes
+          python - <<'PYCODE'
+          import subprocess,json,pathlib
+          m=json.loads(pathlib.Path('.phone-download/signed.json').read_text());r=next(r for r in json.loads(subprocess.check_output(['gh','api','repos/${{ github.repository }}/releases?per_page=50'])) if r['tag_name']=='phone-v0.5.4');assert r['draft'] and not r['prerelease'];a=next(a for a in r['assets'] if a['name']==m['name']);assert a['digest']=='sha256:'+m['sha256'] and a['size']==m['bytes'];print('The tested APK is attached. The release remains a draft; OTA is unchanged.')
+          PYCODE
