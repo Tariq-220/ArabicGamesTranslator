@@ -12,9 +12,9 @@ import static org.junit.Assert.*;
 public class PlayStationFlowTest {
  private static Button find(View v,String label){if(v instanceof Button&&label.equals(((Button)v).getText().toString()))return(Button)v;if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++){Button b=find(((ViewGroup)v).getChildAt(i),label);if(b!=null)return b;}return null;}
  private static String text(View v){String s=v instanceof TextView?((TextView)v).getText().toString():"";if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++)s+="\n"+text(((ViewGroup)v).getChildAt(i));return s;}
- @Test public void primaryHomeButtonOpensAnExplicitPlayStationFlow(){try(var c=Robolectric.buildActivity(MainActivity.class).setup()){
-  find(c.get().getWindow().getDecorView(),"PS5 — ربط Sony وبدء الترجمة").performClick();assertEquals(NativePlayStationActivity.class.getName(),Shadows.shadowOf(c.get()).getNextStartedActivity().getComponent().getClassName());
- }}
+ @Test public void primaryHomeButtonOpensAnExplicitPlayStationFlow(){RuntimeEnvironment.getApplication().getSharedPreferences("reading",0).edit().putString("playerSource","ps5").apply();try(var c=Robolectric.buildActivity(MainActivity.class).setup()){
+  find(c.get().getWindow().getDecorView(),"ابدأ الترجمة  ▶").performClick();assertEquals(NativePlayStationActivity.class.getName(),Shadows.shadowOf(c.get()).getNextStartedActivity().getComponent().getClassName());
+ }finally{RuntimeEnvironment.getApplication().getSharedPreferences("reading",0).edit().remove("playerSource").apply();}}
  @Test public void tvModeExplainsSecondaryAccountButPhoneControlDoesNotRequireIt(){
   try(var c=Robolectric.buildActivity(PlayStationActivity.class).setup()){
    Activity a=c.get();find(a.getWindow().getDecorView(),"ألعب على التلفزيون وبيد PS5").performClick();assertTrue(text(a.getWindow().getDecorView()).contains("الثانوي"));c.recreate();assertTrue(text(c.get().getWindow().getDecorView()).contains("الثانوي"));

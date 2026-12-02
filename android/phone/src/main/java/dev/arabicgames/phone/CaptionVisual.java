@@ -41,7 +41,7 @@ final class CaptionVisual {
   float size=previewSize(label.getContext(),width,fontSize);apply(label,appearance,opacity,size);
   label.setSingleLine(objective);if(objective)label.setEllipsize(android.text.TextUtils.TruncateAt.END);
   int maxWidth=Math.max(1,(int)((right-left)*width));if(objective)maxWidth=Math.max(maxWidth,(int)(width*.96));
-  label.setMaxWidth(maxWidth);label.setMaxHeight(height);label.measure(View.MeasureSpec.makeMeasureSpec(maxWidth,View.MeasureSpec.AT_MOST),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.AT_MOST));
+  label.setMaxWidth(maxWidth);if(objective)label.setMaxLines(1);else label.setMaxHeight(height);label.measure(View.MeasureSpec.makeMeasureSpec(maxWidth,View.MeasureSpec.AT_MOST),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.AT_MOST));
   int w=Math.max(1,label.getMeasuredWidth()),h=Math.max(1,label.getMeasuredHeight());String align=appearance==null?"center":appearance.optString("align","center"),vertical=appearance==null?"top":appearance.optString("vertical","top");
   double x="left".equals(align)?left*width:"right".equals(align)?right*width-w:(left+right)*width/2-w/2d;
   double y="bottom".equals(vertical)?bottom*height-h:"center".equals(vertical)?(top+bottom)*height/2-h/2d:top*height;
