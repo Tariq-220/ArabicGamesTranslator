@@ -3,10 +3,11 @@
 (function () {
   const output = (status, extra) => JSON.stringify(Object.assign({status}, extra || {}));
   if (!/(^|\.)xbox\.com$/.test(location.hostname)) return output('NOT_XBOX');
+  // A compact preview changes CSS dimensions, never the MediaStream resolution.
   const videos = Array.from(document.querySelectorAll('video')).filter(v => {
     const r = v.getBoundingClientRect();
     const tracks = v.srcObject && typeof v.srcObject.getVideoTracks === 'function' ? v.srcObject.getVideoTracks() : [];
-    return tracks.some(t => t.readyState === 'live') && v.readyState >= 2 && !v.paused && v.videoWidth > 0 && r.width > 100 && r.height > 80;
+    return tracks.some(t => t.readyState === 'live') && v.readyState >= 2 && !v.paused && v.videoWidth > 0 && r.width > 0 && r.height > 0;
   });
   if (videos.length !== 1) return output('WAIT_VIDEO');
   const video = videos[0];
