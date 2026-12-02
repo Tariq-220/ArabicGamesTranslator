@@ -44,7 +44,7 @@ public class CaptionPresentationTests
   long now=0;var f=Frame.Blank(1280,720);Fill(f,900,510,300,115,232,232,232);
   using var session=new ReadingAreaSession([ReadingArea.Notification()],()=>new CountReader(),new CountEngine(),()=>now);
   var shown=new TaskCompletionSource<AreaCaption>(TaskCreationOptions.RunContinuationsAsynchronously);session.Caption+=c=>shown.TrySetResult(c);
-  await session.ProcessAsync(f);now=500;await session.ProcessAsync(f);var c=await shown.Task.WaitAsync(TimeSpan.FromSeconds(3));Assert.InRange(c.Output.Right-c.Output.Left,.22,.25);Assert.InRange(c.Output.Bottom-c.Output.Top,.14,.18);Assert.NotNull(c.Panel);
+  await session.ProcessAsync(f);now=500;await session.ProcessAsync(f);var c=await shown.Task.WaitAsync(TimeSpan.FromSeconds(3));Assert.InRange(c.Output.Right-c.Output.Left,.22,.25);Assert.InRange(c.Output.Bottom-c.Output.Top,.03,.18);Assert.NotNull(c.Panel);Assert.Null(c.Panel.Image);
  }
  [Fact] public void SmallOcrBoxCannotShrinkDialogueBelowReadableConfiguredFloor(){Assert.Equal(24,CaptionSizing.FontPixels(32,1920,1080,true,.006));}
  [Fact] public async Task PreviouslyTranslatedPhoneReturnsOnFirstReadWithoutAnExtraSettlingDelay(){

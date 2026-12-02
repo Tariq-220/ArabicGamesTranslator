@@ -115,6 +115,14 @@ public static class SpatialText
         foreach(var c in panel.Cells.Where(c=>!string.IsNullOrWhiteSpace(c.Text))){var color=c.Background;Fill(clean,c.Box,[(byte)Convert.ToInt32(color[1..3],16),(byte)Convert.ToInt32(color[3..5],16),(byte)Convert.ToInt32(color[5..7],16)]);}
         return panel with{Image=Png(clean)};
     }
+    /// <summary>Send measured card colours and cells, never a screenshot of the road around a clipped notification.</summary>
+    public static PanelLayout TrimNotification(PanelLayout panel)
+    {
+        if(panel.Kind!="notification"||panel.Cells.Count==0)return panel;
+        var all=panel.Cells.Select(c=>c.Box).Aggregate((a,b)=>a.Union(b));double l=Math.Max(0,all.Left-.015),t=Math.Max(0,all.Top-.015),r=Math.Min(1,all.Right+.015),b=Math.Min(1,all.Bottom+.015);
+        var w=Math.Max(1,(int)Math.Ceiling((r-l)*panel.Width));var h=Math.Max(1,(int)Math.Ceiling((b-t)*panel.Height));
+        return panel with{Image=null,Width=w,Height=h,Cells=panel.Cells.Select(c=>c with{Box=new((c.Box.Left-l)/(r-l),(c.Box.Top-t)/(b-t),(c.Box.Right-l)/(r-l),(c.Box.Bottom-t)/(b-t)),LineHeight=c.LineHeight*panel.Height/h}).ToArray()};
+    }
     public static CropRegion? FindPhone(Frame frame)=>FindPanel(frame,true,175)??FindPanel(frame,true,145)??FindPanel(frame,true,115);
     public static CropRegion? FindMessage(Frame frame)=>FindPanel(frame,false,155)??FindPanel(frame,false,125);
     // Only a pixel candidate. A clipped/tall card must additionally pass sender,
