@@ -84,6 +84,14 @@ public static class PhoneReadingEvidence
         // a real contact and separate messages instead of admitting all dark text.
         if(crop.Height<crop.Width*.95||(source.Right-source.Left)*(source.Bottom-source.Top)>.45)return false;
         var lines=reading.Lines.Where(l=>l.Box is not null&&l.Text.Count(char.IsLetter)>=2).OrderBy(l=>l.Box!.Value.Top).ToArray();
+        // A group title is not a character name. Its separate member count,
+        // aligned message rows and visible ink establish the phone even when
+        // its grey bubbles fall below the bright-surface threshold.
+        var members=lines.Take(3).FirstOrDefault(l=>l.Box!.Value.Top<.22&&Regex.IsMatch(l.Text.Trim(),@"^[2-9][0-9]{0,2}\s+Members?$|^1[0-9]{1,2}\s+Members?$",RegexOptions.IgnoreCase));
+        if(members is not null&&lines.Any(l=>l!=members&&l.Box!.Value.Bottom<=members.Box!.Value.Top+.01&&l.Text.Length<=60&&!l.Text.Contains(':'))){
+            var messages=lines.Where(l=>l.Box!.Value.Top>members.Box!.Value.Bottom+.02&&PhonePanelTracker.Body(new(l.Text,"",l.Box.Value,"#FFFFFF","#20232A",.03))).ToArray();
+            if(messages.Length>=3&&messages.Sum(l=>l.Text.Count(char.IsLetter))>=50&&messages.Count(l=>ContrastingInk(crop,l.Box!.Value))>=2)return true;
+        }
         if(lines.Take(2).Any(l=>Regex.IsMatch(l.Text.Trim(),@"^(?:SETTINGS|GRAPHICS|CONTROLS|PROGRESS|BRIEF)$",RegexOptions.IgnoreCase)))return false;
         var contact=lines.Take(2).FirstOrDefault(l=>l.Box!.Value.Top<.35&&!l.Text.Contains(':')&&ArabicGameNames.Speaker(l.Text.Trim()) is not null);
         var bodies=lines.Where(l=>l!=contact&&PhonePanelTracker.Body(new(l.Text,"",l.Box!.Value,"#FFFFFF","#20232A",.03))&&(contact is null||l.Box!.Value.Top>contact.Box!.Value.Bottom)).ToArray();

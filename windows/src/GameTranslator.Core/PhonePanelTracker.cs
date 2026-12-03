@@ -56,8 +56,13 @@ public sealed class PhonePanelTracker
         if(!next.Cells.Any(Content))return !headerChanged&&next.Kind=="phone"&&current is not null&&at-lastContentAt<=900?current:null;
         lastContentAt=at;
         if(current is null){current=next;foreach(var c in next.Cells)seen[Key(c)]=at;return next;}
+        bool anchored=next.Kind=="phone"&&!headerChanged&&next.Cells.Any(n=>Body(n)&&current.Cells.Any(p=>Body(p)&&Key(p)==Key(n)&&Shift(p.Box,n.Box)<.035));
         if(!headerChanged)next=next with{Cells=next.Cells.Select(n=>{
-            var old=current.Cells.FirstOrDefault(p=>!p.Heading&&!n.Heading&&(next.Kind=="phone"?SameBubble(p.Box,n.Box):Shift(p.Box,n.Box)<.04)&&PartialReread(n.Source,p.Source,next.Kind=="phone"));
+            // A long bubble can briefly return only its first OCR row. Keep the
+            // complete source only when another unchanged message anchors this
+            // page and the new text is an exact prefix at the same bubble top.
+            bool Prefix(PanelCell p)=>anchored&&Key(p).Length>Key(n).Length*3&&Key(n).Split(' ').Length>=4&&Key(p).StartsWith(Key(n)+" ",StringComparison.Ordinal);
+            var old=current.Cells.FirstOrDefault(p=>!p.Heading&&!n.Heading&&(next.Kind=="phone"?SameBubble(p.Box,n.Box):Shift(p.Box,n.Box)<.04)&&(PartialReread(n.Source,p.Source,next.Kind=="phone")||Prefix(p)));
             return old is null?n:next.Kind=="phone"?n with{Source=old.Source,Box=old.Box,LineHeight=old.LineHeight}:n with{Source=old.Source};
         }).ToArray()};
         var shared=next.Cells.Count(n=>Content(n)&&current.Cells.Any(p=>Same(p,n)&&Shift(p.Box,n.Box)<.06));
