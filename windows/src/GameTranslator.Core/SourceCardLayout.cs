@@ -46,9 +46,17 @@ public static class SourceCardLayout
  public static string? Ready(string source){var plain=StyledAreaText.Plain(source);string? value=null;if(Regex.IsMatch(plain,@"^PAY\s*['’]?N['’]?\s*SP(?:RAY|UY)\s*[-–]",RegexOptions.IgnoreCase))value="ورشة باي إن سبراي";else if(Regex.IsMatch(plain,@"^XERO GAS\s*[-–]",RegexOptions.IgnoreCase))value="محطة زيرو غاز";else if(Regex.IsMatch(plain,@"^XERO FOOD MART\s*[-–]",RegexOptions.IgnoreCase))value="متجر زيرو";if(value is null)return null;var suffix=plain.Split(['-','–']).Last().Trim();if(!suffix.Equals("SOUTHWIND",StringComparison.OrdinalIgnoreCase)&&!suffix.Equals("PORT GELLHORN",StringComparison.OrdinalIgnoreCase))return null;value+=suffix.Equals("SOUTHWIND",StringComparison.OrdinalIgnoreCase)?" – ساوثويند":suffix.Equals("PORT GELLHORN",StringComparison.OrdinalIgnoreCase)?" – بورت غيلهورن":"";return StyledAreaText.IsStyled(source)?StyledAreaText.Encode([new(value,true)]):value;}
  public static PanelCell Translated(PanelCell source,string value){if(!StyledAreaText.IsStyled(source.Source))return source with{Text=value};try{var runs=StyledAreaText.Decode(value,source.Runs);return source with{Text=string.Concat(runs.Select(r=>r.Text)),Runs=runs};}catch{return source with{Text="",Runs=source.Runs};}}
  static byte[] Around(Frame f,TextBox b)=>SpatialText.Sample(f,new(Math.Max(0,b.Left-.02),Math.Max(0,b.Top-.02),Math.Min(1,b.Right+.02),Math.Min(1,b.Bottom+.02)));
+ // The general colour sampler quantizes white 255 to 248 for stable phone
+ // grouping. Source-card erasure needs the actual colour, or each removed word
+ // leaves a visible grey rectangle. Keep this refinement local to notifications.
+ static byte[] NoticeBackground(Frame frame,TextBox word){
+  var box=new TextBox(Math.Max(0,word.Left-.02),Math.Max(0,word.Top-.02),Math.Min(1,word.Right+.02),Math.Min(1,word.Bottom+.02));var approximate=SpatialText.Sample(frame,box);var colors=new Dictionary<int,int>();
+  for(int row=0;row<7;row++)for(int col=0;col<7;col++){int x=Math.Clamp((int)((box.Left+(box.Right-box.Left)*(col+.5)/7)*frame.Width),0,frame.Width-1),y=Math.Clamp((int)((box.Top+(box.Bottom-box.Top)*(row+.5)/7)*frame.Height),0,frame.Height-1),n=y*frame.Stride+x*4;int r=frame.Pixels[n+2],g=frame.Pixels[n+1],b=frame.Pixels[n];if(Math.Max(Math.Abs(r-approximate[0]),Math.Max(Math.Abs(g-approximate[1]),Math.Abs(b-approximate[2])))>24)continue;int key=r<<16|g<<8|b;colors[key]=colors.GetValueOrDefault(key)+1;}
+  if(colors.Count==0)return approximate;int mode=colors.MaxBy(c=>c.Value).Key;return [(byte)(mode>>16),(byte)(mode>>8),(byte)mode];
+ }
  public static Frame Clean(Frame frame,Reading reading,bool light)
  {
-  var result=new Frame((byte[])frame.Pixels.Clone(),frame.Width,frame.Height,frame.Stride);foreach(var line in reading.Lines){if(line.Words is {Count:>0})foreach(var word in line.Words.Where(w=>!Symbol(frame,w)))SpatialText.Fill(result,word.Box,Around(frame,word.Box));else if(line.Box is {} b)SpatialText.Fill(result,b,SpatialText.Sample(frame,b));}
+  var result=new Frame((byte[])frame.Pixels.Clone(),frame.Width,frame.Height,frame.Stride);foreach(var line in reading.Lines){if(line.Words is {Count:>0})foreach(var word in line.Words.Where(w=>!Symbol(frame,w)))SpatialText.Fill(result,word.Box,light?NoticeBackground(frame,word.Box):Around(frame,word.Box));else if(line.Box is {} b)SpatialText.Fill(result,b,light?NoticeBackground(frame,b):SpatialText.Sample(frame,b));}
   if(!light){SpatialText.Fill(result,new(0,0,1,1),MapBackground);return result;}
   // Row spans of the card surface preserve its avatar/dividers and rounded contour,
   // while making the surrounding asphalt/map fully transparent.
