@@ -86,7 +86,7 @@ public class LatencyRecoveryTests_064
     {
         var frame=Light();var reading=new Reading([new("DELIVER PRODUCTS",new(.1,.04,.8,.08)),new("L Lucia only",new(.1,.22,.8,.26)),new("Available during the day. Deliver the products.",new(.1,.3,.9,.4))]);
         foreach(var line in reading.Lines)Paint(frame,line.Box!.Value,24);
-        Assert.True(SpatialText.PhoneSurfacePresent(frame,new(0,1,0,1)));Assert.True(SpatialText.IsConversation(reading));
+        Assert.True(SpatialText.PhoneSurfacePresent(frame,new(0,1,0,1)));Assert.False(SpatialText.IsConversation(reading));
         Assert.False(PhoneReadingEvidence.Accepts(frame,reading,new(.201,.837,.525,.772),true,knownPage));
     }
     [Fact]public async Task ACarPhoneCannotRequestOrOwnMapTooltipText()
