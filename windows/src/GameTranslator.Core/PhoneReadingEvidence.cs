@@ -35,7 +35,7 @@ public static class PhoneReadingEvidence
         if(reading.Lines.Any(l=>Regex.IsMatch(l.Text.Trim(),@"^[JL]?\s*(Jason|Lucia) only$",RegexOptions.IgnoreCase))&&reading.Lines.Any(l=>l.Text.Split(' ',StringSplitOptions.RemoveEmptyEntries).Length>=5))return true;
         // Store/bank map panels are often inside a phone ROI while their MAP header is outside it.
         // Require two distinct whole UI fields, never prose merely mentioning a shop or destination.
-        var fields=reading.Lines.Select(l=>Regex.Match(l.Text.Trim(),@"^(SELL VALUE|REGISTRATION FEE|PARKING SPOTS|TAKE VALUE|CASH DRAWER|VAULT|FEATURES|SECURITY|STYLE)(?:\s*[\d$£€,.()\-–]+)?$",RegexOptions.IgnoreCase)).Where(m=>m.Success).Select(m=>m.Groups[1].Value.ToUpperInvariant()).Distinct().Count();
+        var fields=reading.Lines.Select(l=>Regex.Match(l.Text.Trim(),@"^(SELL VALUE|REGISTRATION FEE|PARKING SPOTS|TAKE VALUE|KEY VALUABLES|CASH DRAWER|VAULT|FEATURES|SECURITY|STYLE)(?:\s*(?:HIGH|MEDIUM|LOW|[\d?$£€,.()\-–]+))?$",RegexOptions.IgnoreCase)).Where(m=>m.Success).Select(m=>m.Groups[1].Value.ToUpperInvariant()).Distinct().Count();
         if(fields>=2)return true;
         // Recorded weapon/vehicle wheels on pale scenery are not message bubbles.
         var inventory=reading.Lines.Select(l=>l.Text.Trim()).Where(t=>Regex.IsMatch(t,@"^(?:ITEMS|WEAPONS|UNARMED|IN HAND|DAMAGE|ACCUR[A-Z]*|ACCURI|HANDL[A-Z]*|RANGE|SPEED|ACCEL[A-Z]*|OFF-R[A-Z-]*|MODS)$",RegexOptions.IgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).Count();

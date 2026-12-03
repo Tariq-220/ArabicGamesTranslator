@@ -13,7 +13,7 @@ public sealed class DesktopCaptureStreamSession : IStreamSession
 {
     private static int samplingInterval=80;
     public static bool ReplayCaptureEnabled{get;set;}
-    public static int SamplingIntervalMs {get=>ReplayCaptureEnabled?Math.Min(50,Volatile.Read(ref samplingInterval)):Volatile.Read(ref samplingInterval);set=>Volatile.Write(ref samplingInterval,Math.Clamp(value,16,1000));}
+    public static int SamplingIntervalMs {get=>ReplayCaptureEnabled?Math.Min(33,Volatile.Read(ref samplingInterval)):Volatile.Read(ref samplingInterval);set=>Volatile.Write(ref samplingInterval,Math.Clamp(value,16,1000));}
     public event Action<Frame>? FrameReceived;
     public event Action<SessionState>? StateChanged;
 #pragma warning disable CS0067

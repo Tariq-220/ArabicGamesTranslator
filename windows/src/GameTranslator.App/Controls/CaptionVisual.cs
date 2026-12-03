@@ -42,8 +42,9 @@ public static class CaptionVisual
     {
         if(panel.Kind=="menu")area=area with{Appearance=(area.Appearance??new()) with{Backdrop="none",Outline=true}};
         bool phone=panel.Kind is "phone" or "notification";bool floating=panel.Kind=="phone"&&area.Appearance?.PhoneStyle=="floating";
+        bool sourceNotice=panel.Kind=="notification"&&panel.Image is {Length:>0};
         var o=area.PresentationOutput();double scale=Math.Max(.01,Math.Min((o.Right-o.Left)*targetWidth/panel.Width,(o.Bottom-o.Top)*targetHeight/panel.Height));
-        var canvas=new Canvas{Width=panel.Width,Height=panel.Height,ClipToBounds=true,Background=phone&&!floating?Brushes.White:Brushes.Transparent};
+        var canvas=new Canvas{Width=panel.Width,Height=panel.Height,ClipToBounds=true,Background=phone&&!floating&&!sourceNotice?Brushes.White:Brushes.Transparent};
         if(panel.Image is {Length:>0 and <1600000} encoded){try{using var stream=new MemoryStream(Convert.FromBase64String(encoded));var bmp=new BitmapImage();bmp.BeginInit();bmp.CacheOption=BitmapCacheOption.OnLoad;bmp.StreamSource=stream;bmp.EndInit();bmp.Freeze();canvas.Children.Add(new Image{Source=bmp,Width=panel.Width,Height=panel.Height,Stretch=Stretch.Fill});}catch(FormatException){}}
         foreach(var cell in panel.Cells)
         {
@@ -59,6 +60,7 @@ public static class CaptionVisual
             // Fit within the source cell. A long translation must not escape over a neighbouring message.
             for(int i=0;i<16;i++){label.Measure(new Size(w,double.PositiveInfinity));if(label.DesiredSize.Height<=h||label.FontSize<=8)break;label.FontSize=Math.Max(8,label.FontSize-1);}
             var block=new Border{Width=w,Height=h,ClipToBounds=true,CornerRadius=new CornerRadius(cell.Bubble?Math.Min(10,h*.15):0),Background=phone||area.Appearance?.Backdrop=="source"?Brush(cell.Background):area.Appearance?.Backdrop=="none"?Brushes.Transparent:new SolidColorBrush(Color.FromArgb((byte)(area.Background*255/100),0,0,0)),Child=label};
+            if(sourceNotice){block.Background=Brushes.Transparent;block.CornerRadius=new CornerRadius(0);}
             if(floating){var bg=(SolidColorBrush)block.Background;bg.Opacity=.88;if(cell.Heading){block.Background=new SolidColorBrush(Color.FromArgb(200,8,10,16));label.Foreground=Brushes.White;}}
             if(!phone&&area.Appearance?.Outline!=false)label.Effect=new DropShadowEffect{Color=Colors.Black,ShadowDepth=1,BlurRadius=3,Opacity=1};
             if(!phone)Decorate(block,area.Appearance??new(),area.Background,label.FontSize);

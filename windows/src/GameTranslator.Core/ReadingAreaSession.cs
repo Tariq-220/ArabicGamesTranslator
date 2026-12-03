@@ -51,13 +51,13 @@ public sealed class ReadingAreaSession : IDisposable
     {
         notificationLayout=arrangeNotification??SourceCardLayout.Notification;
         this.translator=translator;this.makeReader=makeReader;reviewed=reviewedLookup;dialogue=isDialogue;now=clock??(()=>Environment.TickCount64);requireMapScene=MapSceneEvidence.Required(game);
-        states=ReadingArea.Unique(areas).Where(a=>a.Enabled&&a.Kind!=ReadingAreaKind.Dialogue).Take(8)
+        states=ReadingArea.Unique(areas).Where(a=>a.Enabled&&a.Kind!=ReadingAreaKind.Dialogue).Take(24)
             .GroupBy(a=>a.Id,StringComparer.Ordinal).Select(g=>new State(g.First().Validate(),makeReader())).ToList();
     }
 
     public void UpdateAreas(IEnumerable<ReadingArea> areas)
     {
-        var next=ReadingArea.Unique(areas).Where(a=>a.Enabled&&a.Kind!=ReadingAreaKind.Dialogue).Take(8).GroupBy(a=>a.Id,StringComparer.Ordinal).Select(g=>g.First().Validate()).ToArray();
+        var next=ReadingArea.Unique(areas).Where(a=>a.Enabled&&a.Kind!=ReadingAreaKind.Dialogue).Take(24).GroupBy(a=>a.Id,StringComparer.Ordinal).Select(g=>g.First().Validate()).ToArray();
         var removed=new List<State>();
         lock(gate){if(disposed)return;var updated=new List<State>();foreach(var area in next){var previous=states.FirstOrDefault(s=>s.Area.Id==area.Id);if(previous is not null&&previous.Area==area)updated.Add(previous);else{var state=new State(area,previous?.Reader??makeReader()){Revision=previous is null?0:previous.Revision+1};if(previous is not null)foreach(var pair in previous.Cache)state.Cache[pair.Key]=pair.Value;updated.Add(state);}}removed=states.Except(updated).ToList();states.Clear();states.AddRange(updated);cursor=0;}
         foreach(var old in removed)ClearConflicting(old);
@@ -200,6 +200,9 @@ public sealed class ReadingAreaSession : IDisposable
             }
             if(messageArea){
                 if(panel is not {Cells.Count:>0}){Status?.Invoke(s.Area.Id,"قُرئ نص بلا مواضع رسائل؛ بانتظار قراءة مكانية، دون تحويله إلى مربع حوار.");Observe(s,"",null,crop);return;}
+                // A notification and a handset reader can cover the same physical
+                // message. Resolve the source before stabilizing/translating it.
+                if(ResolveNotificationOverlap(s,panel,actualSource))return;
                 // Claim the measured cells before page stabilization or translation. Different OCR
                 // spellings of this same physical message must never become another area's caption.
                 lock(gate){s.PhoneBounds=actualSource;s.OwnedMessages=panel;s.PhoneVerifiedAt=now();s.LastRejected="";}
@@ -308,6 +311,25 @@ public sealed class ReadingAreaSession : IDisposable
     }
 
     private static double Intersection(TextBox a,TextBox b){var overlap=Math.Max(0,Math.Min(a.Right,b.Right)-Math.Max(a.Left,b.Left))*Math.Max(0,Math.Min(a.Bottom,b.Bottom)-Math.Max(a.Top,b.Top));var smaller=Math.Max(.000001,Math.Min((a.Right-a.Left)*(a.Bottom-a.Top),(b.Right-b.Left)*(b.Bottom-b.Top)));return overlap/smaller;}
+    private bool ResolveNotificationOverlap(State state,PanelLayout panel,TextBox bounds)
+    {
+        State[] conflicts;
+        lock(gate){
+            conflicts=states.Where(other=>other!=state
+                &&other.Area.Kind is ReadingAreaKind.Phone or ReadingAreaKind.Notification
+                &&other.Area.Kind!=state.Area.Kind&&other.PhoneBounds is {} previous
+                &&other.OwnedMessages is {} existing&&now()-other.PhoneVerifiedAt<=1800
+                &&panel.Cells.Where(c=>!c.Heading).Any(cell=>existing.Cells.Where(c=>!c.Heading).Any(old=>
+                    Intersection(cell.Box.PlacedIn(bounds),old.Box.PlacedIn(previous))>=.65
+                    &&PhonePanelTracker.Same(cell,old)))).ToArray();
+        }
+        if(conflicts.Length==0)return false;
+        // The small incoming card owns its message; a broad handset ROI must not
+        // show another copy in the middle of the screen. Separate real messages
+        // with the same wording remain independent because geometry must match.
+        if(state.Area.Kind==ReadingAreaKind.Notification){foreach(var other in conflicts)ClearConflicting(other);return false;}
+        ClearConflicting(state);return true;
+    }
     public Reading WithoutPhoneText(Reading input,TextBox dialogueArea)=>WithoutMessageText(input,dialogueArea);
     public Reading WithoutMessageText(Reading input,TextBox dialogueArea,bool preserveDialogue=true)
     {
@@ -423,7 +445,13 @@ public sealed class ReadingAreaSession : IDisposable
                 if(oldDisplay is {Kind:"phone"} previous&&oldSource is {} raw&&panel.Cells.Count==raw.Cells.Count&&panel.Cells.Select((c,i)=>Key(raw.Cells[i].Source)==Key(c.Source)).All(same=>same)&&!panel.Cells.Where((c,i)=>previous.Cells[i].Text.Length>0&&c.Text.Length>previous.Cells[i].Text.Length+2).Any())panel=panel with{Width=previous.Width,Height=previous.Height,Cells=panel.Cells.Select((c,i)=>c with{Box=previous.Cells[i].Box,LineHeight=previous.Cells[i].LineHeight}).ToArray()};
                 else panel=SpatialText.ReflowPhone(panel,area.Appearance?.MatchSize==false?area.FontSize*fullWidth/1920d/scale:null);
             }
-            if(panel is {Kind:"map"}&&frame is not null)panel=SourceCardLayout.ArrangeMap(frame,reading,panel);
+            if(panel is {Kind:"map"}&&frame is not null){
+                panel=SourceCardLayout.ArrangeMap(frame,reading,panel);
+                // Removing empty source margins must not magnify OCR glyphs to
+                // fill the user's entire output rectangle.
+                var o=area.PresentationOutput();double fitted=Math.Min(1,Math.Min((o.Right-o.Left)*fullWidth/panel.Width,(o.Bottom-o.Top)*fullHeight/panel.Height));
+                output=new(o.Top,o.Top+panel.Height*fitted/fullHeight,o.Right-panel.Width*fitted/fullWidth,o.Right);
+            }
             lock(gate){
                 if(disposed||!states.Contains(s)||s.Generation!=generation||s.Candidate!=candidate||!(s.Panel?.Cells.Select(c=>Key(c.Source))??[]).SequenceEqual(rawPanel?.Cells.Select(c=>Key(c.Source))??[]))return;
                 s.Output=output;s.LastResult=result;s.LastSourcePanel=rawPanel;s.LastPanel=panel;s.LastEmit=now();s.Visible=true;s.Revision++;
