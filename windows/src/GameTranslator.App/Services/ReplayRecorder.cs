@@ -14,7 +14,7 @@ namespace GameTranslator.App.Services;
 public sealed class ReplayRecorder:IDisposable
 {
  public sealed record Picture(string Path,int Width,int Height);
- private readonly object gate=new();private readonly ReplayBuffer<Picture> video=new();private readonly ReplayBuffer<byte[]> sound=new(maxBytes:32L*1024*1024);
+ private readonly object gate=new();private readonly ReplayBuffer<Picture> video=new();private readonly ReplayBuffer<byte[]> sound=new(maxBytes:96L*1024*1024);
  private readonly HashSet<string> pinned=new(),retired=new();private string? folder;private int encoding,generation,audioRate=48000,audioChannels=2;private long lastFrame=long.MinValue/2;private bool active,disposed,exporting;private LoopbackAudio? audio;
  public string? AudioError{get;private set;}public bool Active{get{lock(gate)return active;}}public double BufferedSeconds{get{lock(gate)return video.Seconds(lastFrame);}}
  public ReplayRecorder(){video.Evicted+=picture=>{if(pinned.Contains(picture.Path))retired.Add(picture.Path);else Delete(picture.Path);};}
