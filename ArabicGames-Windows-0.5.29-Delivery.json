@@ -1,0 +1,27 @@
+{
+  "version": "0.5.29",
+  "source": "c5c822b43d6c1864f36349064502e481953ca254",
+  "packaging_source": "2643681be7255e1814482719505f95b03319a842",
+  "name": "ArabicGames-Windows-0.5.29-Update.zip",
+  "bytes": 33414618,
+  "sha256": "57da46ae8ce5ca93a0b2014e3edc8602d0c11679950f7d4c5ae94461bed168e0",
+  "settings_preserved_by_installer": true,
+  "physical_game_tested": false,
+  "draft_url": "https://github.com/Tariq-220/ArabicGamesTranslator/releases/tag/untagged-d8d5a2d20cf3a229c65f",
+  "build_ci": 47144073619,
+  "ci_tests": 907,
+  "ci_suites": [
+    227,
+    612,
+    51,
+    17
+  ],
+  "local_tests": 384,
+  "patch_files_verified": 20,
+  "phone_unchanged": true,
+  "tv_version": "0.4.12",
+  "dialogue_capture_cadence_applied": true,
+  "tv_test_ci": 47134465075,
+  "tv_unchanged": true,
+  "draft": true
+}
