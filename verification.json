@@ -1,0 +1,9 @@
+{
+  "version": "0.4.11",
+  "versionCode": 39,
+  "source": "62c8a07",
+  "ci": 47088225272,
+  "certificate_sha256": "8bfb9b64929ed8a0565eaf89ab61469ef91370ce968e5a99873fa437d62e02ca",
+  "sha256": "4452747dfaf3bf05be10204876c77f476ecc7bea8cacdc54531a2c7d574fb698",
+  "not_in_ota_manifest": true
+}
