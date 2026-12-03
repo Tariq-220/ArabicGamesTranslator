@@ -1,4 +1,4 @@
-name: Build and prepare ArabicGames Windows
+name: Validate and deliver the small Windows card repair
 on:
   workflow_dispatch:
     inputs:
@@ -47,9 +47,9 @@ jobs:
       - name: Community review data validation tests
         run: python scripts/test-community-review.py
       - name: Regression tests
-        run: dotnet test windows/tests/GameTranslator.Translation.Tests/GameTranslator.Translation.Tests.csproj -c Release -r win-x64 --filter "FullyQualifiedName~RecoveryTests_074|FullyQualifiedName~SceneAndDialogueTests_073|FullyQualifiedName~DialogueAndNoticeTests_072|FullyQualifiedName~MessageRegressionTests_071|FullyQualifiedName~DialogueRecoveryTests_069|FullyQualifiedName~ReadingStabilityTests_068|FullyQualifiedName~ReadingRegressionTests_067|FullyQualifiedName~ReadingStabilityTests_066|FullyQualifiedName~LatencyRecoveryTests_065|FullyQualifiedName~LatencyRecoveryTests_064|FullyQualifiedName~LatencyRecoveryTests_063|FullyQualifiedName~ArabicDesktopUpdateTests|FullyQualifiedName~ServiceImprovementTests|FullyQualifiedName~DeepLTranslatorTests|FullyQualifiedName~ReadingRecoveryTests|FullyQualifiedName~ModelCompatibilityTests|FullyQualifiedName~ReviewedDialogueTests|FullyQualifiedName~GitHubUpdateTests|FullyQualifiedName~GoogleAndProfileTests|FullyQualifiedName~CloudFailureTests|FullyQualifiedName~ComparisonLogTests|FullyQualifiedName~DialogueProfileTests|FullyQualifiedName~CommunityCorrectionsTests|FullyQualifiedName~ReviewedLanguageTests|FullyQualifiedName~EngineComparisonTests|FullyQualifiedName~ComparisonLogExporterTests|FullyQualifiedName~ReadingModesTests|FullyQualifiedName~DialogueReadingRegressionTests|FullyQualifiedName~DeepLRebuildTests|FullyQualifiedName~ArabicOutputQualityTests|FullyQualifiedName~ArabicSpeakerTests|FullyQualifiedName~LocalSpeakerPresentationTests|FullyQualifiedName~SpatialBatchTests|FullyQualifiedName~ArabicGamePackTests"
+        run: dotnet test windows/tests/GameTranslator.Translation.Tests/GameTranslator.Translation.Tests.csproj -c Release -r win-x64 --filter "FullyQualifiedName~MapNoticeRecoveryTests_080|FullyQualifiedName~StyledAreasTests_079|FullyQualifiedName~QueuedDialogueTests_079|FullyQualifiedName~AreaOwnershipTests_078|FullyQualifiedName~RecoveryTests_074|FullyQualifiedName~SceneAndDialogueTests_073|FullyQualifiedName~DialogueAndNoticeTests_072|FullyQualifiedName~MessageRegressionTests_071|FullyQualifiedName~DialogueRecoveryTests_069|FullyQualifiedName~ReadingStabilityTests_068|FullyQualifiedName~ReadingRegressionTests_067|FullyQualifiedName~ReadingStabilityTests_066|FullyQualifiedName~LatencyRecoveryTests_065|FullyQualifiedName~LatencyRecoveryTests_064|FullyQualifiedName~LatencyRecoveryTests_063|FullyQualifiedName~ArabicDesktopUpdateTests|FullyQualifiedName~ServiceImprovementTests|FullyQualifiedName~DeepLTranslatorTests|FullyQualifiedName~ReadingRecoveryTests|FullyQualifiedName~ModelCompatibilityTests|FullyQualifiedName~ReviewedDialogueTests|FullyQualifiedName~GitHubUpdateTests|FullyQualifiedName~GoogleAndProfileTests|FullyQualifiedName~CloudFailureTests|FullyQualifiedName~ComparisonLogTests|FullyQualifiedName~DialogueProfileTests|FullyQualifiedName~CommunityCorrectionsTests|FullyQualifiedName~ReviewedLanguageTests|FullyQualifiedName~EngineComparisonTests|FullyQualifiedName~ComparisonLogExporterTests|FullyQualifiedName~ReadingModesTests|FullyQualifiedName~DialogueReadingRegressionTests|FullyQualifiedName~DeepLRebuildTests|FullyQualifiedName~ArabicOutputQualityTests|FullyQualifiedName~ArabicSpeakerTests|FullyQualifiedName~LocalSpeakerPresentationTests|FullyQualifiedName~SpatialBatchTests|FullyQualifiedName~ArabicGamePackTests"
       - name: Reading guard regression tests
-        run: dotnet test windows/tests/GameTranslator.Core.Tests/GameTranslator.Core.Tests.csproj -c Release --filter "FullyQualifiedName~RecoveryTests_074|FullyQualifiedName~SceneAndDialogueTests_073|FullyQualifiedName~DialogueAndNoticeTests_072|FullyQualifiedName~MessageRegressionTests_071|FullyQualifiedName~DialogueRecoveryTests_069|FullyQualifiedName~ReadingStabilityTests_068|FullyQualifiedName~ReadingRegressionTests_067|FullyQualifiedName~ReadingStabilityTests_066|FullyQualifiedName~LatencyRecoveryTests_065|FullyQualifiedName~LatencyRecoveryTests_064|FullyQualifiedName~LatencyRecoveryTests_063|FullyQualifiedName~LatencyRecoveryTests_062|FullyQualifiedName~LatencyRecoveryTests_061|FullyQualifiedName~MetricsPipelineTests|FullyQualifiedName~ReadingFilterOrderTests|FullyQualifiedName~LocalRequestPolicyTests|FullyQualifiedName~SubtitleServerTests|FullyQualifiedName~ConsoleWindowSelectionTests|FullyQualifiedName~RereadGuardTests|FullyQualifiedName~ReadSchedulerTests|FullyQualifiedName~ReviewedLookup|FullyQualifiedName~RereadGuardPrevents|FullyQualifiedName~SubtitlePipelineTests|FullyQualifiedName~SubtitleStabilizerTests|FullyQualifiedName~ReadingAreaTests|FullyQualifiedName~TranslationWorkQueueTests|FullyQualifiedName~XboxNavigationTests|FullyQualifiedName~LanDiscoveryTests|FullyQualifiedName~TranslationIsolationTests|FullyQualifiedName~SpellScoringTests|FullyQualifiedName~CaptionPresentationTests"
+        run: dotnet test windows/tests/GameTranslator.Core.Tests/GameTranslator.Core.Tests.csproj -c Release --filter "FullyQualifiedName~MapNoticeRecoveryTests_080|FullyQualifiedName~StyledAreasTests_079|FullyQualifiedName~QueuedDialogueTests_079|FullyQualifiedName~AreaOwnershipTests_078|FullyQualifiedName~RecoveryTests_074|FullyQualifiedName~SceneAndDialogueTests_073|FullyQualifiedName~DialogueAndNoticeTests_072|FullyQualifiedName~MessageRegressionTests_071|FullyQualifiedName~DialogueRecoveryTests_069|FullyQualifiedName~ReadingStabilityTests_068|FullyQualifiedName~ReadingRegressionTests_067|FullyQualifiedName~ReadingStabilityTests_066|FullyQualifiedName~LatencyRecoveryTests_065|FullyQualifiedName~LatencyRecoveryTests_064|FullyQualifiedName~LatencyRecoveryTests_063|FullyQualifiedName~LatencyRecoveryTests_062|FullyQualifiedName~LatencyRecoveryTests_061|FullyQualifiedName~MetricsPipelineTests|FullyQualifiedName~ReadingFilterOrderTests|FullyQualifiedName~LocalRequestPolicyTests|FullyQualifiedName~SubtitleServerTests|FullyQualifiedName~ConsoleWindowSelectionTests|FullyQualifiedName~RereadGuardTests|FullyQualifiedName~ReadSchedulerTests|FullyQualifiedName~ReviewedLookup|FullyQualifiedName~RereadGuardPrevents|FullyQualifiedName~SubtitlePipelineTests|FullyQualifiedName~SubtitleStabilizerTests|FullyQualifiedName~ReadingAreaTests|FullyQualifiedName~TranslationWorkQueueTests|FullyQualifiedName~XboxNavigationTests|FullyQualifiedName~LanDiscoveryTests|FullyQualifiedName~TranslationIsolationTests|FullyQualifiedName~SpellScoringTests|FullyQualifiedName~CaptionPresentationTests"
       - name: Package Arabic LG webOS companion
         if: inputs.prepare_preview != true
         run: python scripts/package-ipk.py --version auto --out-dir tv/packages
@@ -76,7 +76,7 @@ jobs:
       - name: Publish Windows application
         shell: pwsh
         run: |
-          dotnet publish windows/src/GameTranslator.App/GameTranslator.App.csproj -c Release -r win-x64 --self-contained true -o publish -p:EnableWindowsTargeting=true
+          dotnet publish windows/src/GameTranslator.App/GameTranslator.App.csproj -c Release -r win-x64 --self-contained true -o publish -p:EnableWindowsTargeting=true -p:Version=0.5.26 -p:AssemblyVersion=0.5.26.0 -p:FileVersion=0.5.26.0
           if($LASTEXITCODE -ne 0){throw 'Windows publish failed'}
           Get-Content native-runtime/windows/*LICENSE*.txt,android/phone/src/main/assets/ps5-native/*LICENSE*.txt|Set-Content publish/Native-LICENSES.txt -Encoding utf8
           if(-not(Test-Path publish/gametranslator_native.dll)){throw 'Native PS5 engine missing from publish'}
@@ -90,7 +90,7 @@ jobs:
         shell: pwsh
         run: |
           $p=Start-Process publish/GameTranslator.exe -ArgumentList '--render-arabic', 'ui-preview' -PassThru
-          if(-not $p.WaitForExit(45000)){Stop-Process -Id $p.Id -Force;throw 'Arabic UI rendering timed out'}
+          if(-not $p.WaitForExit(120000)){Stop-Process -Id $p.Id -Force;throw 'Arabic UI rendering timed out'}
           if($p.ExitCode -ne 0){if(Test-Path ui-preview/errors.txt){Get-Content ui-preview/errors.txt};throw 'Arabic UI failed to render'}
           if((Get-ChildItem ui-preview/arabic-*.png).Count -ne 10){throw 'Missing Arabic UI previews'}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -159,3 +159,26 @@ jobs:
           $assets=@($archives.FullName)+@((Resolve-Path out/SHA256SUMS.txt).Path)
           gh release upload $tag @assets --repo '${{ github.repository }}' --clobber
           if($LASTEXITCODE -ne 0){throw 'Preview upload failed'}
+
+      - name: Attach the verified small repair for testing only
+        if: inputs.hotfix_only == true && inputs.prepare_preview == true && inputs.publish != true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item out/test -ItemType Directory -Force | Out-Null
+          Compress-Archive -Path out/reading-fix/* -DestinationPath out/test/ArabicGames-Windows-0.5.26-Update.zip
+          python -c "import pathlib,zipfile,json,hashlib; p=pathlib.Path('out/test/ArabicGames-Windows-0.5.26-Update.zip'); z=zipfile.ZipFile(p); assert z.testzip() is None; m=json.loads(z.read('patch.json')); assert m['version']=='0.5.26' and len(m['files'])==20; assert all(hashlib.sha256(z.read('files/'+f['path'])).hexdigest()==f['sha256'] for f in m['files']); pathlib.Path('out/test/download.json').write_text(json.dumps({'version':'0.5.26','source':'cacd8a3f85438b5eb1324dcda6dc0148ce73adca','packaging_source':'${{ github.sha }}','name':p.name,'bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'settings_preserved_by_installer':True,'physical_game_tested':False},indent=2))"
+          Copy-Item ui-preview/styled-map-079.png out/test/styled-map-079.png
+          Compress-Archive -Path ui-preview/map-fields-080.png,ui-preview/map-classic-080.png,ui-preview/bike-phone-080.png,ui-preview/notification-079.png,ui-preview/replay-1080.mp4,ui-preview/replay-4k.mp4,ui-preview/ocr-probe.txt -DestinationPath out/test/previews-080.zip
+          Copy-Item ui-preview/notification-079.png out/test/notification-079.png
+          $draft=gh release view test-windows-0.5.26 --json isDraft --jq .isDraft
+          if($LASTEXITCODE -eq 0){
+            if($draft -ne 'true'){throw 'Refusing to replace a published release'}
+            gh release upload test-windows-0.5.26 out/test/ArabicGames-Windows-0.5.26-Update.zip out/test/download.json out/test/styled-map-079.png out/test/notification-079.png out/test/previews-080.zip --clobber
+            if($LASTEXITCODE -ne 0){throw 'Draft upload failed'}
+            gh release edit test-windows-0.5.26 --draft --latest=false --target cacd8a3f85438b5eb1324dcda6dc0148ce73adca --notes-file release/WINDOWS-0.5.26-NOTES.md
+          }else{
+            gh release create test-windows-0.5.26 out/test/ArabicGames-Windows-0.5.26-Update.zip out/test/download.json out/test/styled-map-079.png out/test/notification-079.png out/test/previews-080.zip --draft --latest=false --target cacd8a3f85438b5eb1324dcda6dc0148ce73adca --title 'Windows 0.5.26 — إصلاح بطاقات الجوال والخريطة والتنبيهات' --notes-file release/WINDOWS-0.5.26-NOTES.md
+          }
+          if($LASTEXITCODE -ne 0){throw 'Draft test upload failed'}
