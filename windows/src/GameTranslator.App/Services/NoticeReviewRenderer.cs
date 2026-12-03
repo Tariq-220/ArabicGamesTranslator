@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using GameTranslator.Core;
+using Frame = GameTranslator.Core.Frame;
 using GameTranslator.App.Views;
 using GameTranslator.App.Controls;
 namespace GameTranslator.App.Services;
