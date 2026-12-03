@@ -1287,8 +1287,10 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
 
     private Frame? pendingPreview;
     private int previewPosted;
+    public event Action<Frame>? VideoFrameObserved;
     private void PublishPreview(Frame frame)
     {
+        VideoFrameObserved?.Invoke(frame);
         Volatile.Write(ref pendingPreview,frame);
         if(Interlocked.Exchange(ref previewPosted,1)!=0)return;
         post(()=>{LastFrame=Volatile.Read(ref pendingPreview);Volatile.Write(ref previewPosted,0);});

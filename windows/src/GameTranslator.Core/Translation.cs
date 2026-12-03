@@ -79,11 +79,11 @@ public sealed class TranslatorException(TranslatorStatus status, Exception? inne
 /// Çevrimiçi çeviri anahtarı (DeepL ya da yapay zekâ hizmeti) denendiğinde ne çıktı. <c>ModelRejected</c>: hizmet model
 /// adını kabul etmedi (yalnız yapay zekâ hizmetlerinde).
 /// </summary>
-public enum OnlineKeyState { Valid, Invalid, QuotaExceeded, Unreachable, ModelRejected }
+public enum OnlineKeyState { Valid, Invalid, QuotaExceeded, Unreachable, ModelRejected, RateLimited }
 
 /// <param name="Used">Bu ay kullanılan karakter (geçerli anahtarda).</param>
 /// <param name="Limit">Aylık sınır.</param>
-public sealed record OnlineKeyCheck(OnlineKeyState State, long Used = 0, long Limit = 0);
+public sealed record OnlineKeyCheck(OnlineKeyState State, long Used = 0, long Limit = 0,string? DetailCode=null);
 
 
 public static class CloudFailureStatus
@@ -91,6 +91,7 @@ public static class CloudFailureStatus
     public static TranslatorStatus From(OnlineKeyState? state) => state switch {
         OnlineKeyState.Invalid => TranslatorStatus.KeyRejected,
         OnlineKeyState.QuotaExceeded => TranslatorStatus.QuotaExceeded,
+        OnlineKeyState.RateLimited => TranslatorStatus.ServiceBusy,
         OnlineKeyState.ModelRejected => TranslatorStatus.ModelRejected,
         _ => TranslatorStatus.ServiceUnreachable };
 }

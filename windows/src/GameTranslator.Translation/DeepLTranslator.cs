@@ -285,7 +285,7 @@ public sealed class DeepLTranslator : ITextTranslator, IOnlineTranslator
             return new(usage.CharacterLimit > 0 && usage.CharacterCount >= usage.CharacterLimit ? OnlineKeyState.QuotaExceeded : OnlineKeyState.Valid,
                 usage.CharacterCount, usage.CharacterLimit);
         }
-        catch (DeepLException error) { return new(error.State); }
+        catch (DeepLException error) { return new(error.State,DetailCode:error.Code); }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
         {
             return new(OnlineKeyState.Unreachable);
@@ -298,7 +298,8 @@ public sealed class DeepLTranslator : ITextTranslator, IOnlineTranslator
         var state=response.StatusCode switch
         {
             HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => OnlineKeyState.Invalid,
-            (HttpStatusCode)456 or HttpStatusCode.TooManyRequests => OnlineKeyState.QuotaExceeded,
+            (HttpStatusCode)456 => OnlineKeyState.QuotaExceeded,
+            HttpStatusCode.TooManyRequests => OnlineKeyState.RateLimited,
             HttpStatusCode.BadRequest=>OnlineKeyState.ModelRejected,
             _ => OnlineKeyState.Unreachable,
         };

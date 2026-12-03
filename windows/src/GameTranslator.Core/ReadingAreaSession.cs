@@ -29,7 +29,8 @@ public sealed class ReadingAreaSession : IDisposable
     private readonly Func<string,string?>? reviewed;
     private readonly Func<string,TextBox,bool>? dialogue;
     private readonly bool requireMapScene;
-    private ITextReader? sceneReader;private Frame? sceneHeader;private TextBox? navigation;private bool onMap;private long sceneAt=long.MinValue/2;
+    private readonly Func<Frame,Reading,PanelLayout,PanelLayout> notificationLayout;
+    private ITextReader? sceneReader;private Frame? sceneHeader;private TextBox? navigation;private bool onMap;private ulong? sceneProof;private long sceneAt=long.MinValue/2;
     private readonly CancellationTokenSource lifetime=new();
     private int cursor, processing;private static long captionRevision=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()*1000;private State? phoneOwner;private bool mapSceneVerified;
     private bool disposed;
@@ -46,8 +47,9 @@ public sealed class ReadingAreaSession : IDisposable
     private string RejectedOutput(string source)=>(translator as IRejectedTranslationDiagnostics)?.RejectedOutput(source)??"";
 
     public ReadingAreaSession(IEnumerable<ReadingArea> areas, Func<ITextReader> makeReader,
-        ITextTranslator translator, Func<long>? clock=null,Func<string,string?>? reviewedLookup=null,Func<string,TextBox,bool>? isDialogue=null,string? game=null)
+        ITextTranslator translator, Func<long>? clock=null,Func<string,string?>? reviewedLookup=null,Func<string,TextBox,bool>? isDialogue=null,string? game=null,Func<Frame,Reading,PanelLayout,PanelLayout>? arrangeNotification=null)
     {
+        notificationLayout=arrangeNotification??SourceCardLayout.Notification;
         this.translator=translator;this.makeReader=makeReader;reviewed=reviewedLookup;dialogue=isDialogue;now=clock??(()=>Environment.TickCount64);requireMapScene=MapSceneEvidence.Required(game);
         states=ReadingArea.Unique(areas).Where(a=>a.Enabled&&a.Kind!=ReadingAreaKind.Dialogue).Take(8)
             .GroupBy(a=>a.Id,StringComparer.Ordinal).Select(g=>new State(g.First().Validate(),makeReader())).ToList();
@@ -90,6 +92,9 @@ public sealed class ReadingAreaSession : IDisposable
             }
             if(state is null)return;
             var s=state;s.FullWidth=frame.Width;s.FullHeight=frame.Height;
+            if(requireMapScene&&s.Area.Kind==ReadingAreaKind.Phone&&HeaderHasInk(frame)&&MapVisible(frame,false)){
+                ClearPhoneOwners();Status?.Invoke(s.Area.Id,"صفحة الخريطة مفتوحة؛ أُوقفت قراءة الجوال حتى العودة للعب.");return;
+            }
             if(s.Area.Kind==ReadingAreaKind.Phone&&!s.Area.Independent&&s.Area.AutoDetect&&OutsideVerifiedPhone(s)){
                 ClearConflicting(s);Status?.Invoke(s.Area.Id,"الجوال ظاهر خارج هذه البطاقة؛ بقيت قراءته لبطاقته الحالية.");return;
             }
@@ -152,7 +157,7 @@ public sealed class ReadingAreaSession : IDisposable
             if(s.Area.Kind==ReadingAreaKind.MapCard){var rawMap=reading;reading=new Reading(reading.Lines.Where(l=>l.Box is {} b&&SpatialText.HasDarkBackground(crop,b)));
                 if(rawMap.Lines.Count>0&&reading.Lines.Count==0){var key=Key(rawMap.Text);if(s.LastRejected!=key){s.LastRejected=key;Trace?.Invoke(new(s.Area.Id,s.Area.Name,rawMap.Text,"","ignored_unverified_map"));}Observe(s,"",null,crop);Status?.Invoke(s.Area.Id,"قرأ OCR نصًا، لكن لم تتأكد خلفية وصف الخريطة داخل المربع؛ راجع منطقة القراءة.");return;}
             }
-            reading=AuxiliaryReadingEvidence.Select(reading,s.Area.Kind);
+            reading=s.Area.Kind==ReadingAreaKind.Controls?ControlPrompts.Select(reading):AuxiliaryReadingEvidence.Select(reading,s.Area.Kind);
             if(requireMapScene&&s.Area.Kind==ReadingAreaKind.MapCard&&reading.Lines.Count>0&&(mapSceneVerified||HeaderHasInk(frame))){
                 var visible=MapVisible(frame,true);if(visible)ClearPhoneOwners();else if(mapSceneVerified){ClearConflicting(s);return;}
             }
@@ -166,7 +171,9 @@ public sealed class ReadingAreaSession : IDisposable
             if(reading.Lines.Count>0)lock(gate)s.SourceReading=reading;
             var messageArea=s.Area.Kind is ReadingAreaKind.Phone or ReadingAreaKind.Notification;
             var panel=s.Area.Structured||messageArea?SpatialText.Build(crop,reading,s.Area.Kind,includeImage:false):null;
-            if(s.Area.Kind==ReadingAreaKind.MapCard&&translator.SupportsStyledAreas&&reading.Lines.Any(l=>l.Words is {Count:>0}))panel=SourceCardLayout.BuildMap(crop,reading);
+            if(s.Area.Kind==ReadingAreaKind.Controls)panel=ControlPrompts.Build(crop,reading);
+            if(s.Area.Kind==ReadingAreaKind.MapCard&&s.Area.MapStyle=="formatted"&&translator.SupportsStyledAreas&&reading.Lines.Any(l=>l.Words is {Count:>0}))panel=unchanged&&s.Panel is {Kind:"map"} cachedPanel?cachedPanel:SourceCardLayout.BuildMap(crop,reading);
+            if(s.Area.Kind==ReadingAreaKind.MapCard&&s.Area.MapStyle=="classic")panel=null;
             var knownPhonePage=s.Area.Kind==ReadingAreaKind.Phone&&panel is not null&&s.Phone.MatchesCurrentPage(panel);
             var verifiedPhone=s.Area.Kind==ReadingAreaKind.Phone&&PhoneReadingEvidence.VerifiedConversation(crop,reading,source,knownPhonePage);
             // A bounded detected notification may contain a quoted/sender label.
@@ -200,7 +207,7 @@ public sealed class ReadingAreaSession : IDisposable
             }
             if(s.Area.Kind is ReadingAreaKind.Phone or ReadingAreaKind.Notification&&panel is not null){panel=s.Phone.Observe(panel,now());if(panel is null){Status?.Invoke(s.Area.Id,"بانتظار نص محادثة كامل؛ لن تُعرض لوحة باسم فقط.");Observe(s,"",null,crop);return;}}
             if(messageArea&&panel is not null&&SuppressDuplicate(s,panel,actualSource))return;
-            Observe(s,panel is {Cells.Count:>0}?string.Join("\n",panel.Cells.Select(c=>c.Source)):reading.Text.Trim(),!s.Area.Structured&&panel?.Kind!="map"||panel is {Cells.Count:0}?null:panel,crop);
+            Observe(s,panel is {Cells.Count:>0}?string.Join("\n",panel.Cells.Select(c=>c.Source)):reading.Text.Trim(),!s.Area.Structured&&panel?.Kind!="map"&&s.Area.Kind!=ReadingAreaKind.Controls||panel is {Cells.Count:0}?null:panel,crop);
             ReportReadState(s,reading.Lines.Count);
         }
         catch(OperationCanceledException) { }
@@ -226,17 +233,20 @@ public sealed class ReadingAreaSession : IDisposable
     {
         // Inspect only the navigation strip, only after an area has plausible
         // content. Identical headers and stable phone pages reuse their proof.
-        var header=frame.Crop(0,0,frame.Width,Math.Max(1,(int)(frame.Height*.35))).Fit(1200);var at=now();
+        var at=now();if(!force&&!onMap&&at-sceneAt<500)return false;
+        if(onMap&&navigation is {} nav&&sceneProof is {} proof&&at-sceneAt<1500&&NavigationProof(frame,nav)==proof)return true;
+        var header=frame.Crop(0,0,frame.Width,Math.Max(1,(int)(frame.Height*.35))).Fit(1200);
         if(sceneHeader is {} previous&&previous.Width==header.Width&&previous.Height==header.Height&&at-sceneAt<1500&&SameNavigation(previous,header,onMap?navigation:null))return onMap;
         if(!force&&!onMap&&at-sceneAt<500)return false;
         sceneHeader=header;sceneAt=at;
         try{
             var reading=(sceneReader??=makeReader()).ReadSpatial(header);onMap=MapSceneEvidence.Present(reading);if(onMap)mapSceneVerified=true;
             navigation=onMap?reading.Lines.Where(l=>l.Box is not null&&System.Text.RegularExpressions.Regex.IsMatch(l.Text,@"\b(?:MAP|BRIEF|PROGRESS)\b")).Select(l=>l.Box!.Value).Cast<TextBox?>().Aggregate((TextBox?)null,(a,b)=>a is {} old?old.Union(b!.Value):b):null;
-            return onMap;
+            sceneProof=onMap&&navigation is {} bounds?NavigationProof(frame,bounds):null;return onMap;
         }
         catch{onMap=false;sceneAt=long.MinValue/2;return false;}
     }
+    private static ulong NavigationProof(Frame frame,TextBox nav){ulong hash=14695981039346656037;int left=Math.Clamp((int)(nav.Left*frame.Width)-3,0,frame.Width-1),right=Math.Clamp((int)(nav.Right*frame.Width)+3,left+1,frame.Width),top=Math.Clamp((int)(nav.Top*frame.Height*.35)-3,0,frame.Height-1),bottom=Math.Clamp((int)(nav.Bottom*frame.Height*.35)+3,top+1,frame.Height);for(int y=top;y<bottom;y+=3)for(int x=left;x<right;x+=3){int n=y*frame.Stride+x*4;hash=(hash^(uint)((frame.Pixels[n]/8)|frame.Pixels[n+1]/8<<5|frame.Pixels[n+2]/8<<10))*1099511628211;}return hash;}
     private static bool SameNavigation(Frame previous,Frame current,TextBox? navigation)
     {
         if(navigation is not {} b)return previous.Pixels.AsSpan().SequenceEqual(current.Pixels);
@@ -360,7 +370,7 @@ public sealed class ReadingAreaSession : IDisposable
                 {s.Candidate=text;s.Since=at;s.RetryAt=0;s.Failures=0;s.TranslationError="";s.ConfirmNotification=s.Area.Kind==ReadingAreaKind.Notification;}
                 var cellsChanged=panel is not null&&s.LastSourcePanel is not null&&!panel.Cells.Select(c=>c.Source).SequenceEqual(s.LastSourcePanel.Cells.Select(c=>c.Source));
                 if((at-s.Since>=timing.SettleMs||(panel is {Cells.Count:>0}?panel.Cells.All(c=>s.Cache.ContainsKey(Key(c.Source))):s.Cache.ContainsKey(Key(text))))&&(s.Candidate!=s.Sent||cellsChanged)&&!s.Busy&&at>=s.RetryAt){s.Busy=true;start=true;}
-                if(s.Visible&&s.LastResult.Length>0&&SharesVisibleContent(s.LastPanel,s.Panel,s.Sent==s.Candidate)&&at-s.LastEmit>=s.Area.DurationMs/2){s.LastEmit=at;s.Revision++;renewed=Make(s,s.LastResult) with{Panel=s.LastPanel,Appearance=s.LastPanel?.Kind is "map" or "source-notification"?(s.Area.Appearance??new()) with{Backdrop="source"}:s.Area.Appearance};}
+                if(s.Visible&&s.LastResult.Length>0&&SharesVisibleContent(s.LastPanel,s.Panel,s.Sent==s.Candidate)&&at-s.LastEmit>=s.Area.DurationMs/2){s.LastEmit=at;s.Revision++;renewed=Make(s,s.LastResult) with{Panel=s.LastPanel,Appearance=Presentation(s.Area,s.LastPanel)};}
             }
         }
         if(clear is not null){Trace?.Invoke(new(s.Area.Id,s.Area.Name,"[source gone]","","cleared"));Caption?.Invoke(clear);}if(renewed is not null)Caption?.Invoke(renewed);
@@ -377,14 +387,15 @@ public sealed class ReadingAreaSession : IDisposable
     private void PublishCached(State s,long generation,bool final,string originalSource)
     {
         AreaCaption? caption=null;AreaTrace? trace=null;string? finalStatus=null;
+        PanelLayout? panel,rawPanel,oldDisplay,oldSource;Frame? frame;Reading reading;ReadingArea area;CropRegion? output;int fullWidth,fullHeight;string candidate,result;bool emit,partial;
         lock(gate)
         {
             if(disposed||!states.Contains(s)||s.Generation!=generation||s.Candidate.Length==0)return;
-            var panel=s.Panel;var frame=s.PanelFrame;
+            rawPanel=panel=s.Panel;frame=s.PanelFrame;reading=s.SourceReading;area=s.Area;output=s.Output;fullWidth=s.FullWidth;fullHeight=s.FullHeight;candidate=s.Candidate;oldDisplay=s.LastPanel;oldSource=s.LastSourcePanel;
             var plainMap=panel is null&&s.Area.Kind==ReadingAreaKind.MapCard;
-            var partial=panel is not null?panel.Cells.Any(c=>(!s.Cache.TryGetValue(Key(c.Source),out var value)||string.IsNullOrWhiteSpace(value))&&!(panel.Kind=="phone"&&PhoneHeadingText(c) is not null)):plainMap&&Pieces(s,s.Candidate,null).Any(c=>!s.Cache.TryGetValue(Key(c),out var value)||string.IsNullOrWhiteSpace(value));
+            partial=panel is not null?panel.Cells.Any(c=>(!s.Cache.TryGetValue(Key(c.Source),out var value)||string.IsNullOrWhiteSpace(value))&&!(panel.Kind=="phone"&&PhoneHeadingText(c) is not null)):plainMap&&Pieces(s,s.Candidate,null).Any(c=>!s.Cache.TryGetValue(Key(c),out var value)||string.IsNullOrWhiteSpace(value));
             if(panel is not null){panel=panel with{Cells=panel.Cells.Select(c=>{var value=VisibleCellTranslation(c,s.Cache,s.LastSourcePanel,s.LastPanel,panel.Kind=="phone");return panel.Kind=="map"?SourceCardLayout.Translated(c,value):c with{Text=value};}).ToArray()};}
-            var result=panel is {Cells.Count:>0}?string.Join("\n",panel.Cells.Select(c=>c.Text)):plainMap?string.Join("\n",Pieces(s,s.Candidate,null).Select(p=>s.Cache.GetValueOrDefault(Key(p),"")).Where(t=>t.Length>0)):s.Cache.GetValueOrDefault(Key(s.Candidate),"");
+            result=panel is {Cells.Count:>0}?string.Join("\n",panel.Cells.Select(c=>c.Text)):plainMap?string.Join("\n",Pieces(s,s.Candidate,null).Select(p=>s.Cache.GetValueOrDefault(Key(p),"")).Where(t=>t.Length>0)):s.Cache.GetValueOrDefault(Key(s.Candidate),"");
             if(final){
                 if(s.Candidate!=originalSource){s.Sent="";s.RetryAt=0;}
                 else if(partial||string.IsNullOrWhiteSpace(result)){s.Sent="";s.Failures++;s.RetryAt=now()+Math.Min(8000,1000*(1<<Math.Min(3,s.Failures-1)));}
@@ -395,35 +406,36 @@ public sealed class ReadingAreaSession : IDisposable
                 }
             }
             var colorsChanged=panel is not null&&s.LastSourcePanel is not null&&!panel.Cells.Select(c=>(c.Background,c.Foreground)).SequenceEqual(s.LastSourcePanel.Cells.Select(c=>(c.Background,c.Foreground)));
-            if(!string.IsNullOrWhiteSpace(result)&&(colorsChanged||result!=s.LastResult||panel is not null&&s.LastSourcePanel is not null&&!panel.Cells.Select(c=>Key(c.Source)).SequenceEqual(s.LastSourcePanel.Cells.Select(c=>Key(c.Source))))){
-                if(s.Area.Kind==ReadingAreaKind.Instructions){var layout=MissionCaptionLayout.Arrange(s.Area,s.Candidate,result,s.FullWidth,s.FullHeight);s.Output=layout.Output;if(s.Area.Structured)panel=layout.Panel;}
-                if(panel is {Kind:"notification"}){
-                    var body=panel.Cells.Where(c=>!c.Heading).ToArray();if(body.Length==0)body=panel.Cells.ToArray();
-                    if(!body.Any(c=>!string.IsNullOrWhiteSpace(c.Text)))return;
-                    var o=s.Area.PresentationOutput();
-                    panel=frame is not null&&s.SourceReading.Lines.Any(l=>l.Words is {Count:>0})?SourceCardLayout.Notification(frame,s.SourceReading,panel):SpatialText.TrimNotification(panel);
-                    var fitted=Math.Min(1,Math.Min((o.Right-o.Left)*s.FullWidth/panel.Width,(o.Bottom-o.Top)*s.FullHeight/panel.Height));
-                    s.Output=new(o.Top,o.Top+panel.Height*fitted/s.FullHeight,o.Right-panel.Width*fitted/s.FullWidth,o.Right);
-                }
-                if(panel is {Kind:"phone"}){
-                    var body=panel.Cells.Where(PhonePanelTracker.Body).ToArray();if(!body.Any(c=>!string.IsNullOrWhiteSpace(c.Text)))return;
-                    var o=s.Output??s.Area.PresentationOutput();double scale=Math.Max(.01,Math.Min((o.Right-o.Left)*s.FullWidth/panel.Width,(o.Bottom-o.Top)*s.FullHeight/panel.Height));
-                    // A pending expansion may carry the old Arabic temporarily. Once the fuller
-                    // translation arrives, grow its bubble instead of freezing the old short height.
-                    if(s.LastPanel is {Kind:"phone"} previous&&s.LastSourcePanel is {} raw&&panel.Cells.Count==raw.Cells.Count&&panel.Cells.Select((c,i)=>Key(raw.Cells[i].Source)==Key(c.Source)).All(same=>same)&&!panel.Cells.Where((c,i)=>previous.Cells[i].Text.Length>0&&c.Text.Length>previous.Cells[i].Text.Length+2).Any())
-                        panel=panel with{Width=previous.Width,Height=previous.Height,Cells=panel.Cells.Select((c,i)=>c with{Box=previous.Cells[i].Box,LineHeight=previous.Cells[i].LineHeight}).ToArray()};
-                    else panel=SpatialText.ReflowPhone(panel,s.Area.Appearance?.MatchSize==false?s.Area.FontSize*s.FullWidth/1920d/scale:null);
-                }
-                if(panel is {Kind:"map"}&&frame is not null)panel=SourceCardLayout.ArrangeMap(frame,s.SourceReading,panel);
-                s.LastResult=result;s.LastSourcePanel=s.Panel;s.LastPanel=panel;s.LastEmit=now();s.Visible=true;s.Revision++;
-                caption=Make(s,result) with{Panel=panel,Appearance=panel?.Kind is "map" or "source-notification"?(s.Area.Appearance??new()) with{Backdrop="source"}:s.Area.Appearance};
-                trace=new(s.Area.Id,s.Area.Name,string.Join("\n",s.Candidate.Split('\n').Select(StyledAreaText.Plain)),result,partial?"partial":"shown",(int)Math.Clamp(now()-s.Since,0,int.MaxValue));
+            emit=!string.IsNullOrWhiteSpace(result)&&(colorsChanged||result!=s.LastResult||panel is not null&&s.LastSourcePanel is not null&&!panel.Cells.Select(c=>Key(c.Source)).SequenceEqual(s.LastSourcePanel.Cells.Select(c=>Key(c.Source))));
+        }
+        // Bitmap cleanup, PNG compression and text reflow must never hold the
+        // lock used by WithoutMessageText on the main dialogue reading path.
+        if(emit){
+            if(area.Kind==ReadingAreaKind.Instructions){var layout=MissionCaptionLayout.Arrange(area,candidate,result,fullWidth,fullHeight);output=layout.Output;if(area.Structured)panel=layout.Panel;}
+            if(panel is {Kind:"notification"}){
+                var body=panel.Cells.Where(c=>!c.Heading).ToArray();if(body.Length==0)body=panel.Cells.ToArray();if(!body.Any(c=>!string.IsNullOrWhiteSpace(c.Text)))return;
+                var o=area.PresentationOutput();panel=frame is not null&&reading.Lines.Any(l=>l.Words is {Count:>0})?notificationLayout(frame,reading,panel):SpatialText.TrimNotification(panel);
+                var fitted=Math.Min(1,Math.Min((o.Right-o.Left)*fullWidth/panel.Width,(o.Bottom-o.Top)*fullHeight/panel.Height));output=new(o.Top,o.Top+panel.Height*fitted/fullHeight,o.Right-panel.Width*fitted/fullWidth,o.Right);
+            }
+            if(panel is {Kind:"phone"}){
+                if(!panel.Cells.Where(PhonePanelTracker.Body).Any(c=>!string.IsNullOrWhiteSpace(c.Text)))return;
+                var o=output??area.PresentationOutput();double scale=Math.Max(.01,Math.Min((o.Right-o.Left)*fullWidth/panel.Width,(o.Bottom-o.Top)*fullHeight/panel.Height));
+                if(oldDisplay is {Kind:"phone"} previous&&oldSource is {} raw&&panel.Cells.Count==raw.Cells.Count&&panel.Cells.Select((c,i)=>Key(raw.Cells[i].Source)==Key(c.Source)).All(same=>same)&&!panel.Cells.Where((c,i)=>previous.Cells[i].Text.Length>0&&c.Text.Length>previous.Cells[i].Text.Length+2).Any())panel=panel with{Width=previous.Width,Height=previous.Height,Cells=panel.Cells.Select((c,i)=>c with{Box=previous.Cells[i].Box,LineHeight=previous.Cells[i].LineHeight}).ToArray()};
+                else panel=SpatialText.ReflowPhone(panel,area.Appearance?.MatchSize==false?area.FontSize*fullWidth/1920d/scale:null);
+            }
+            if(panel is {Kind:"map"}&&frame is not null)panel=SourceCardLayout.ArrangeMap(frame,reading,panel);
+            lock(gate){
+                if(disposed||!states.Contains(s)||s.Generation!=generation||s.Candidate!=candidate||!(s.Panel?.Cells.Select(c=>Key(c.Source))??[]).SequenceEqual(rawPanel?.Cells.Select(c=>Key(c.Source))??[]))return;
+                s.Output=output;s.LastResult=result;s.LastSourcePanel=rawPanel;s.LastPanel=panel;s.LastEmit=now();s.Visible=true;s.Revision++;
+                caption=Make(s,result) with{Panel=panel,Appearance=Presentation(area,panel)};
+                trace=new(s.Area.Id,s.Area.Name,string.Join("\n",candidate.Split('\n').Select(StyledAreaText.Plain)),result,partial?"partial":"shown",(int)Math.Clamp(now()-s.Since,0,int.MaxValue));
             }
         }
         if(caption is not null){Status?.Invoke(s.Area.Id,$"تُعرض الترجمة · {caption.Panel?.Cells.Count(c=>!string.IsNullOrWhiteSpace(c.Text))??1} أجزاء");Caption?.Invoke(caption);}
         if(trace is not null)Trace?.Invoke(trace);
         if(finalStatus is not null)Status?.Invoke(s.Area.Id,finalStatus);
     }
+    private static CaptionAppearance? Presentation(ReadingArea area,PanelLayout? panel)=>area.Kind==ReadingAreaKind.Notification?(area.Appearance??new()) with{Backdrop="source",Outline=false,Accent=false,SpeakerColors=false}:panel?.Kind=="map"?(area.Appearance??new()) with{Backdrop="source",Accent=false}:area.Appearance;
 
     private async Task Translate(State s)
     {
@@ -435,7 +447,7 @@ public sealed class ReadingAreaSession : IDisposable
         {
             var pieces=Pieces(s,source,panel);
             foreach(var piece in pieces){
-                var ready=s.Area.Kind==ReadingAreaKind.MapCard?SourceCardLayout.Ready(piece):null;ready??=reviewed?.Invoke(piece);
+                var ready=s.Area.Kind==ReadingAreaKind.Controls?ControlPrompts.Ready(piece):s.Area.Kind==ReadingAreaKind.MapCard?MapFieldText.Ready(piece)??SourceCardLayout.Ready(piece):null;ready??=reviewed?.Invoke(piece);
                 if(ready is null&&panel is {Kind:"phone" or "notification"}&&panel.Cells.Any(c=>c.Heading&&Key(c.Source)==Key(piece)))ready=ArabicGameNames.Speaker(piece.Trim());
                 if(ready is null&&panel is {Kind:"notification"}&&panel.Cells.FirstOrDefault(c=>c.Heading&&Key(c.Source)==Key(piece)) is {} sender)ready=PhoneHeadingText(sender);
                 if(ready is {Length:>0}){lock(gate)s.Cache[Key(piece)]=ready;}

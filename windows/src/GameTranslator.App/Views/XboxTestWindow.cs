@@ -16,6 +16,7 @@ namespace GameTranslator.App.Views;
 public sealed class XboxTestWindow : Window
 {
     private readonly AppController controller;
+    private readonly ReplayRecorder replay=new();private Window? replayWindow;private readonly CancellationTokenSource replayLifetime=new();
     private XboxPlayerWindow? xboxPlayer;
     private PlayStationPlayerWindow? playStationPlayer;
     private readonly System.Threading.CancellationTokenSource updateCancel=new();
@@ -90,7 +91,7 @@ public sealed class XboxTestWindow : Window
         var automaticUpdates=new CheckBox{Content="فحص وتنزيل التحديث تلقائيًا خارج اللعب",IsChecked=controller.AutoUpdateEnabled,Margin=new Thickness(4),MinHeight=40};automaticUpdates.Checked+=(_,_)=>controller.AutoUpdateEnabled=true;automaticUpdates.Unchecked+=(_,_)=>controller.AutoUpdateEnabled=false;root.Children.Add(automaticUpdates);
         if(!preview)Loaded+=async(_,_)=>{_=CommunityCorrections.RefreshAsync();if(controller.AutoUpdateEnabled)await CheckForUpdate();};
         root.Children.Add(Label("1 · مصدر اللعبة — Xbox أو PS5"));
-        var consoleActions=Row();consoleActions.Children.Add(Button("Xbox — فتح البث داخل التطبيق",OpenXboxPlayer));consoleActions.Children.Add(Button("تجربة تسجيل Xbox · تحرير البث",async()=>await PauseXboxForRecording()));
+        var consoleActions=Row();consoleActions.Children.Add(Button("Xbox — فتح البث داخل التطبيق",OpenXboxPlayer));consoleActions.Children.Add(Button("تجربة تسجيل Xbox · تحرير البث",async()=>await PauseXboxForRecording()));var replayButton=Button("تسجيل آخر لقطة من البث",OpenReplay);replayButton.Tag="replay-open";consoleActions.Children.Add(replayButton);
         consoleActions.Children.Add(Button("اختيار نافذة بث خارجية",()=>{resetWindowPreference=true;RefreshWindows();UpdateConsoleHelp();}));
         consoleActions.Children.Add(Button("PS5 — فتح البث داخل التطبيق",OpenPlayStationPlayer));consoleActions.Children.Add(Button("PS5 — اقتران مباشر",ConfigurePlayStation));root.Children.Add(consoleActions);
         var consoleDetails=new StackPanel();consoleDetails.Children.Add(consoleHelp);UpdateConsoleHelp();
@@ -288,6 +289,8 @@ public sealed class XboxTestWindow : Window
         renewOverlay=(text,ms,box)=>DesktopSubtitleOverlay.Display(text,ms,controller.Settings.Style with{StackPrevious=false},box,controller.LastCaptionLineHeight);
         controller.LiveSubtitleRenewed+=renewOverlay;controller.LiveSubtitleShown += overlay;controller.LiveCoverShown+=DesktopSubtitleOverlay.Cover;
         controller.SubtitlesCleared += DesktopSubtitleOverlay.Clear;
+        controller.VideoFrameObserved+=replay.Push;
+        Closed+=(_,_)=>{controller.VideoFrameObserved-=replay.Push;DesktopCaptureStreamSession.ReplayCaptureEnabled=false;replayLifetime.Cancel();replay.Dispose();replayWindow?.Close();};
         controller.PropertyChanged += Changed;
         start.Click += async (_, _) =>
         {
@@ -370,6 +373,15 @@ public sealed class XboxTestWindow : Window
         resetWindowPreference=false;RefreshWindows();UpdateConsoleHelp();
     }
 
+    private void OpenReplay(){
+        if(replayWindow is {} existing){existing.Activate();return;}
+        var panel=new StackPanel{Margin=new Thickness(18),FlowDirection=FlowDirection.RightToLeft};var enabled=new CheckBox{Content="تفعيل حفظ آخر دقيقتين · يبدأ من وقت التفعيل",IsChecked=replay.Active,Foreground=Brushes.White,Margin=new Thickness(4),MinHeight=44};var sound=new CheckBox{Content="تضمين صوت الكمبيوتر · يجب أن يكون صوت البث مسموعًا",IsChecked=true,IsEnabled=!replay.Active,Foreground=Brushes.White,Margin=new Thickness(4)};var duration=new ComboBox{ItemsSource=new[]{"آخر 30 ثانية","آخر دقيقة","آخر دقيقتين"},SelectedIndex=0,MinHeight=40,Margin=new Thickness(4)};var quality=new ComboBox{ItemsSource=new[]{"1080p","4K · رفع الدقة إذا كان البث أقل"},SelectedIndex=0,MinHeight=40,Margin=new Thickness(4)};var state=Label("شغّل البث أو المعاينة، ثم فعّل الحفظ.",14);var save=Button("حفظ آخر لقطة MP4",()=>{});save.Tag="replay-save";
+        enabled.Checked+=(_,_)=>{try{replay.Start(sound.IsChecked==true);DesktopCaptureStreamSession.ReplayCaptureEnabled=true;sound.IsEnabled=false;}catch{enabled.IsChecked=false;state.Text="تعذر بدء مخزن التسجيل. تحقق من المساحة المتاحة.";}};enabled.Unchecked+=(_,_)=>{replay.Stop();DesktopCaptureStreamSession.ReplayCaptureEnabled=false;sound.IsEnabled=true;};
+        var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};timer.Tick+=(_,_)=>{if(save.IsEnabled)state.Text=(replay.Active?$"التسجيل مفعّل · المتوفر تقريبًا {replay.BufferedSeconds:0} ثانية.":"التسجيل موقوف.")+(replay.AudioError is {} error?"\n"+error:"");};timer.Start();
+        save.Click+=async(_,_)=>{var dialog=new Microsoft.Win32.SaveFileDialog{Filter="MP4 video (*.mp4)|*.mp4",DefaultExt=".mp4",FileName="ArabicGames-"+DateTime.Now.ToString("yyyyMMdd-HHmmss",System.Globalization.CultureInfo.InvariantCulture)+".mp4",InitialDirectory=Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),OverwritePrompt=true};if(dialog.ShowDialog()!=true)return;save.IsEnabled=false;try{state.Text="جارٍ تجهيز الفيديو…";double seconds=await replay.SaveAsync(dialog.FileName,new[]{30,60,120}[Math.Max(0,duration.SelectedIndex)],quality.SelectedIndex==1,replayLifetime.Token);state.Text=$"حُفظ المقطع · {seconds:0.0} ثانية.";}catch(OperationCanceledException){state.Text="أُلغي حفظ المقطع.";}catch(Exception error){state.Text="تعذر حفظ المقطع: "+error.Message;}finally{save.IsEnabled=true;}};
+        panel.Children.Add(Label("تسجيل فيديو Remote Play",23));panel.Children.Add(enabled);panel.Children.Add(sound);panel.Children.Add(duration);panel.Children.Add(quality);panel.Children.Add(Label("احفظ 30 ثانية أو دقيقة أو دقيقتين من الفيديو الذي وصل بعد التفعيل. جودة الإخراج لا تضيف تفاصيل غير موجودة في البث. إيقاف الحفظ يعيد معدل الالتقاط السابق.",14));panel.Children.Add(save);panel.Children.Add(state);
+        var window=new Window{Title="تسجيل البث",Owner=this,Width=510,Height=510,Content=panel,Background=new SolidColorBrush(Color.FromRgb(22,28,40)),WindowStartupLocation=WindowStartupLocation.CenterOwner};replayWindow=window;window.Closed+=(_,_)=>{timer.Stop();replayWindow=null;};window.Show();
+    }
     private async Task PauseXboxForRecording(){if(xboxPlayer is null){status.Text="إن كان المصدر متصفحًا خارجيًا، أغلق جلسة Remote Play هناك ثم جرّب زر المشاركة. هذا الخيار يحرر البث المدمج فقط.";return;}controller.Stop();controller.StopSourcePreview();controller.ClearLastFrame();await xboxPlayer.PauseForRecordingAsync();xboxPlayer.Close();xboxPlayer=null;status.Text="تحرير Remote Play للتسجيل (تجريبي): جرّب زر المشاركة في Xbox الآن. الترجمة متوقفة لغياب المصدر. للعودة اضغط فتح البث داخل التطبيق ثم ابدأ الترجمة. للتسجيل والترجمة معًا استخدم مصدر كرت التقاط/OBS دون Remote Play.";}
 
     private void InstallReadyUpdate()
@@ -451,6 +463,11 @@ public sealed class XboxTestWindow : Window
                 return;
             }
             if(saved){EngineSuccess();return;}
+            if(engineChoice.SelectedIndex==1){status.Text=result.State switch{
+                OnlineKeyState.QuotaExceeded=>"DeepL: وصل الحساب إلى حد الحصة أو الإنفاق."+(result.Limit>0?$" الاستخدام: {result.Used:N0} / {result.Limit:N0} حرف.":" راجع Usage وحد الإنفاق في DeepL API.")+(result.DetailCode is {} code?$" ({code})":""),
+                OnlineKeyState.RateLimited=>"DeepL: طلبات كثيرة مؤقتًا (429)، لا يعني نفاد الحصة. انتظر قليلًا ثم أعد الاختبار.",
+                OnlineKeyState.Invalid=>"DeepL: المفتاح مرفوض. تحقق من مفتاح DeepL API للحساب الصحيح.",
+                _=>"تعذر الاتصال بـDeepL: "+result.State+(result.DetailCode is {} detail?$" ({detail})":"")};return;}
             status.Text= (controller.HasGeminiKey && engineChoice.SelectedIndex!=1?"المفتاح محفوظ. نتيجة الاتصال: ":"نتيجة الاختبار: ")+result.State+(engineChoice.SelectedIndex!=1?"\n"+LiveServices.LastKeyCheckDetail:"");
         }
         catch { status.Text = "تعذر الاتصال بالمحرك المختار. المفتاح ما زال في الخانة."; }
@@ -528,7 +545,7 @@ public sealed class XboxTestWindow : Window
             : controller.IsRunning ? "الترجمة تعمل — "+(controller.TranslatorStatus switch {
                 TranslatorStatus.ServiceUnreachable=>"تعذر الاتصال بخدمة الترجمة أو انتهت المهلة؛ المفتاح لم يُحذف.",
                 TranslatorStatus.KeyRejected=>"خدمة الترجمة رفضت المفتاح.",
-                TranslatorStatus.QuotaExceeded=>"وصلت إلى حد الطلبات أو انتهت حصة الخدمة. لا تحتاج تنزيل نموذج.",
+                TranslatorStatus.QuotaExceeded=>"رفض DeepL الطلب بسبب حد الحصة أو الإنفاق. راجع Usage في حساب DeepL API.",
                 TranslatorStatus.ModelRejected=>"الخدمة رفضت اسم النموذج المختار. جرّب Gemini Flash-Lite.",
                 TranslatorStatus.EngineFailed=>"تعذر تشغيل محرك الترجمة.",
                 TranslatorStatus.OutputRejected=>"المحرك أعاد إنجليزية أو صياغة عامية؛ تُعاد المحاولة دون حذف النموذج. راجع سجل النصوص.",

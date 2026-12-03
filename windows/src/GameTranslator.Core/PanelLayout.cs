@@ -5,7 +5,7 @@ using System.IO.Compression;
 namespace GameTranslator.Core;
 
 public sealed record PanelCell(string Source,string Text,TextBox Box,string Background,string Foreground,
-    double LineHeight,bool Bubble=false,bool Heading=false,IReadOnlyList<StyledRun>? Runs=null);
+    double LineHeight,bool Bubble=false,bool Heading=false,IReadOnlyList<StyledRun>? Runs=null,string Role="");
 public sealed record PanelLayout(int Width,int Height,string Kind,string? Image,IReadOnlyList<PanelCell> Cells);
 
 /// <summary>Keep OCR geometry and measured colours. Never flatten unrelated messages into one sentence.</summary>
@@ -100,7 +100,7 @@ public static class SpatialText
         var total=Math.Max(originalHeight,cursor);
         return panel with{Height=(int)Math.Ceiling(total),Cells=placed.Select(p=>p.Cell with{Box=p.Cell.Box with{Top=p.Top/total,Bottom=(p.Top+p.Height)/total},LineHeight=(p.Cell.Heading?Math.Max(bodyFont,p.Cell.LineHeight*originalHeight*.98):bodyFont)/total}).ToArray()};
     }
-    private static string Ink(Frame frame,TextBox b,byte[] background)
+    internal static string Ink(Frame frame,TextBox b,byte[] background)
     {
         int light=0,dark=0;var coloured=new Dictionary<int,int>();
         for(int y=(int)(b.Top*frame.Height);y<Math.Min(frame.Height,(int)Math.Ceiling(b.Bottom*frame.Height));y+=2)

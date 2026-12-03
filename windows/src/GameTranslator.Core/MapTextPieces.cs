@@ -18,7 +18,7 @@ public static class MapTextPieces
             if(Regex.IsMatch(row,@"^n MEET DRE'QU[ÅA]N$",RegexOptions.IgnoreCase))row=row[2..];
             bool heading=row.Any(char.IsLetter)&&row.Where(char.IsLetter).All(char.IsUpper);
             bool eligibility=Regex.IsMatch(row,@"^(?:Jason|Lucia) only$",RegexOptions.IgnoreCase);
-            if(heading||eligibility){Flush();result.Add(row);}
+            if(heading||eligibility||MapFieldText.Role(row).Length>0){Flush();result.Add(row);}
             else{paragraph.Add(row);if(row.EndsWith('.')||row.EndsWith('!')||row.EndsWith('?'))Flush();}
         }
         Flush();return result.ToArray();
