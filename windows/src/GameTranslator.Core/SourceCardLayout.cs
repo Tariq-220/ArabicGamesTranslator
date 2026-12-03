@@ -58,14 +58,24 @@ public static class SourceCardLayout
  {
   var result=new Frame((byte[])frame.Pixels.Clone(),frame.Width,frame.Height,frame.Stride);foreach(var line in reading.Lines){if(line.Words is {Count:>0})foreach(var word in line.Words.Where(w=>!Symbol(frame,w)))SpatialText.Fill(result,word.Box,light?NoticeBackground(frame,word.Box):Around(frame,word.Box));else if(line.Box is {} b)SpatialText.Fill(result,b,light?NoticeBackground(frame,b):SpatialText.Sample(frame,b));}
   if(!light){SpatialText.Fill(result,new(0,0,1,1),MapBackground);return result;}
-  // Row spans of the card surface preserve its avatar/dividers and rounded contour,
-  // while making the surrounding asphalt/map fully transparent.
+  // Keep the connected card surface, not every similarly coloured road or
+  // blue scenery pixel nearby. Horizontal spans preserve avatars and badges
+  // inside the card while retaining its rounded corners and speech tail.
   var area=reading.Box??new TextBox(0,0,1,1);double pad=reading.Lines.Select(l=>l.LineHeight??.035).DefaultIfEmpty(.035).Max()*2.5;var background=SpatialText.Sample(frame,area);
-  for(int y=0;y<frame.Height;y++){int left=frame.Width,right=-1;for(int x=0;x<frame.Width;x++){int n=y*frame.Stride+x*4;int red=frame.Pixels[n+2],green=frame.Pixels[n+1],blue=frame.Pixels[n];bool inArea=x>=Math.Max(0,(area.Left-pad)*frame.Width)&&x<=Math.Min(frame.Width,(area.Right+pad)*frame.Width)&&y>=Math.Max(0,(area.Top-pad)*frame.Height)&&y<=Math.Min(frame.Height,(area.Bottom+pad)*frame.Height);bool surface=inArea&&(Math.Max(Math.Abs(red-background[0]),Math.Max(Math.Abs(green-background[1]),Math.Abs(blue-background[2])))<24||blue>150&&green>75&&blue-red>45);if(surface){left=Math.Min(left,x);right=x;}}for(int x=0;x<frame.Width;x++)result.Pixels[y*result.Stride+x*4+3]=(byte)(x>=left&&x<=right?255:0);}
+  var surface=new bool[frame.Width*frame.Height];
+  int x0=Math.Max(0,(int)((area.Left-pad)*frame.Width)),x1=Math.Min(frame.Width,(int)Math.Ceiling((area.Right+pad)*frame.Width)),y0=Math.Max(0,(int)((area.Top-pad)*frame.Height)),y1=Math.Min(frame.Height,(int)Math.Ceiling((area.Bottom+pad)*frame.Height));
+  for(int y=y0;y<y1;y++)for(int x=x0;x<x1;x++){int n=y*frame.Stride+x*4;surface[y*frame.Width+x]=Math.Max(Math.Abs(frame.Pixels[n+2]-background[0]),Math.Max(Math.Abs(frame.Pixels[n+1]-background[1]),Math.Abs(frame.Pixels[n]-background[2])))<24;}
+  var left=new int[frame.Height];var right=new int[frame.Height];Array.Fill(left,frame.Width);Array.Fill(right,-1);int best=0;var l=new int[frame.Height];var r=new int[frame.Height];var pending=new Stack<int>();
+  for(int start=0;start<surface.Length;start++){
+   if(!surface[start])continue;pending.Push(start);surface[start]=false;Array.Fill(l,frame.Width);Array.Fill(r,-1);int count=0;bool touchesText=false;
+   while(pending.TryPop(out int at)){int x=at%frame.Width,y=at/frame.Width;l[y]=Math.Min(l[y],x);r[y]=Math.Max(r[y],x);count++;if(x>=area.Left*frame.Width&&x<=area.Right*frame.Width&&y>=area.Top*frame.Height&&y<=area.Bottom*frame.Height)touchesText=true;for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){int nx=x+dx,ny=y+dy;if(nx<0||nx>=frame.Width||ny<0||ny>=frame.Height)continue;int next=ny*frame.Width+nx;if(surface[next]){surface[next]=false;pending.Push(next);}}}
+   if(touchesText&&count>best){best=count;Array.Copy(l,left,l.Length);Array.Copy(r,right,r.Length);}
+  }
+  for(int y=0;y<frame.Height;y++)for(int x=0;x<frame.Width;x++)result.Pixels[y*result.Stride+x*4+3]=(byte)(x>=left[y]&&x<=right[y]?255:0);
   return result;
  }
  public static PanelLayout Notification(Frame frame,Reading reading,PanelLayout panel){
-  var clean=Clean(frame,reading,true);var cells=panel.Cells.Select(c=>{var text=TextMatch.Normalize(c.Source);var lines=reading.Lines.Where(l=>l.Box is not null&&text.Contains(TextMatch.Normalize(l.Text),StringComparison.Ordinal)).ToArray();if(lines.Length==0)return c with{Foreground="#182030",Bubble=false};var raw=lines.Select(l=>l.Box!.Value).Aggregate((a,b)=>a.Union(b));return c with{Foreground="#182030",Bubble=false,Box=c.Box with{Left=Math.Max(c.Box.Left,raw.Left-.01),Top=Math.Max(c.Box.Top,raw.Top-.01),Bottom=c.Heading?Math.Min(c.Box.Bottom,raw.Bottom+.02):c.Box.Bottom}};}).ToArray();
+  var clean=Clean(frame,reading,true);var cells=panel.Cells.Select(c=>{var text=TextMatch.Normalize(c.Source);var lines=reading.Lines.Where(l=>l.Box is not null&&text.Contains(TextMatch.Normalize(l.Text),StringComparison.Ordinal)).ToArray();if(lines.Length==0)return c with{Foreground=c.Foreground=="#20232A"?"#182030":c.Foreground,Bubble=false};var raw=lines.Select(l=>l.Box!.Value).Aggregate((a,b)=>a.Union(b));return c with{Foreground=c.Foreground=="#20232A"?"#182030":c.Foreground,Bubble=false,Box=c.Box with{Left=Math.Max(c.Box.Left,raw.Left-.01),Top=Math.Max(c.Box.Top,raw.Top-.01),Bottom=c.Heading?Math.Min(c.Box.Bottom,raw.Bottom+.02):c.Box.Bottom}};}).ToArray();
   return panel with{Kind="notification",Image=SpatialText.Png(clean,true),Cells=cells};
  }
  public static PanelLayout ArrangeMap(Frame frame,Reading reading,PanelLayout panel)

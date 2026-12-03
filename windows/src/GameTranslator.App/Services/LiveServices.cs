@@ -129,6 +129,8 @@ public sealed class LiveServices : IAppServices
         }
     }
 
+    public void SetCaptureFrameRate(int fps)=>DesktopCaptureStreamSession.SamplingIntervalMs=(int)Math.Round(1000d/Math.Clamp(fps,1,60));
+
     public IStreamSession MakeStream(RegisteredConsole? console, byte[]? accountId, UserSettings? settings = null)
     {
         if (settings?.VideoSource == VideoSourceType.DesktopScreen || settings?.VideoSource == VideoSourceType.CaptureCard)

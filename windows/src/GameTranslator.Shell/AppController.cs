@@ -847,6 +847,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     {
         if(isRunning)return;
         StopSourcePreview();
+        services.SetCaptureFrameRate(Math.Max(Timing.CaptureFps,Timing.PreviewFps));
         var preview=services.MakeStream(console,accountId,settings);
         preview.FrameReceived+=PublishPreview;
         previewSession=preview;preview.Start();
@@ -992,7 +993,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public bool PreferLatestDialogue {get=>store.Load<bool?>("PreferLatestDialogue")??true;set=>store.Save("PreferLatestDialogue",value);}
     private ReadingTiming? readingTiming;
     public ReadingTiming Timing {get=>readingTiming??= (store.Load<ReadingTiming>("reading-timing-v1")??new(CaptureFps:FastCaptureEnabled?25:12,SettleMs:FasterPresentation?80:120,MinimumDisplayMs:FasterPresentation?450:700)).Validate();set{readingTiming=value.Validate();store.Save("reading-timing-v1",readingTiming);ApplyTiming();Changed(nameof(Timing));}}
-    private void ApplyTiming(){if(pipeline is not null){pipeline.MinimumStableMs=Timing.SettleMs;pipeline.MissingTextMs=Timing.GoneMs;pipeline.MinimumDisplayMs=Timing.MinimumDisplayMs;}areaSession?.SetTiming(Timing);}
+    private void ApplyTiming(){services.SetCaptureFrameRate(Math.Max(Timing.CaptureFps,Timing.PreviewFps));if(pipeline is not null){pipeline.MinimumStableMs=Timing.SettleMs;pipeline.MissingTextMs=Timing.GoneMs;pipeline.MinimumDisplayMs=Timing.MinimumDisplayMs;}areaSession?.SetTiming(Timing);}
     public bool SpeedBoostEnabled{get=>store.Load<bool>("speed-boost-v1");set{if(value==SpeedBoostEnabled)return;if(value){store.Save("speed-before-v1",Timing);store.Save("speed-boost-v1",true);Timing=Timing with{CaptureFps=Math.Max(20,Timing.CaptureFps),PreviewFps=Math.Min(12,Timing.PreviewFps),SettleMs=Math.Min(40,Timing.SettleMs),AreaReadMs=Math.Min(150,Timing.AreaReadMs??150)};}else{store.Save("speed-boost-v1",false);Timing=store.Load<ReadingTiming>("speed-before-v1")??new();store.Remove("speed-before-v1");}Changed(nameof(SpeedBoostEnabled));}}
     public bool FasterPresentation {get=>store.Load<bool>("FasterPresentation");set{store.Save("FasterPresentation",value);if(pipeline is not null)DialogueReadingPolicy.Configure(pipeline,PreferLatestDialogue,ReadingContentMode,value);Timing=Timing with{SettleMs=value?80:120,MinimumDisplayMs=value?450:700};}}
 

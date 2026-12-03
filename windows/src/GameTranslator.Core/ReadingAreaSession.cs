@@ -30,6 +30,7 @@ public sealed class ReadingAreaSession : IDisposable
     private readonly Func<string,TextBox,bool>? dialogue;
     private readonly bool requireMapScene;
     private readonly Func<Frame,Reading,PanelLayout,PanelLayout> notificationLayout;
+    private const double SceneHeaderHeight=.55;
     private ITextReader? sceneReader;private Frame? sceneHeader;private TextBox? navigation;private bool onMap;private ulong? sceneProof;private long sceneAt=long.MinValue/2;
     private readonly CancellationTokenSource lifetime=new();
     private int cursor, processing;private static long captionRevision=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()*1000;private State? phoneOwner;private bool mapSceneVerified;
@@ -138,12 +139,15 @@ public sealed class ReadingAreaSession : IDisposable
             if(fullPhone is not null&&crop==fullPhone&&PhoneReadingEvidence.Accepts(crop,reading,source,false,false))s.FullPhoneUntil=now()+1500;
             lock(gate){if(disposed||!states.Contains(s))return;}
             if(ReuseIdenticalFrames&&!unchanged){s.CachedReading=reading;s.CachedAt=now();s.CachedFrame=new Frame((byte[])crop.Pixels.Clone(),crop.Width,crop.Height,crop.Stride);}
-            if(verifyNotification&&!NotificationReadingEvidence.Accepts(crop,reading,(text,b)=>dialogue?.Invoke(text,b.PlacedIn(actualSource))??false)){
+            if(verifyNotification&&!NotificationReadingEvidence.Accepts(crop,reading,(text,b)=>dialogue?.Invoke(text,b.PlacedIn(actualSource))??false,boundedCard:locatedNotification||(source.Right-source.Left)*(source.Bottom-source.Top)<=.20&&source.Bottom-source.Top<=.45&&crop.Width>=crop.Height*1.2)){
                 var rejected=Key(reading.Text);if(s.LastRejected!=rejected){s.LastRejected=rejected;Trace?.Invoke(new(s.Area.Id,s.Area.Name,reading.Text,"","ignored_unverified_notification"));}
-                Status?.Invoke(s.Area.Id,"اكتُشف شكل بطاقة؛ بانتظار اسم المرسل ونص رسالة واضح، دون أخذ حوار اللعبة.");Observe(s,"",null,crop);return;
+                Status?.Invoke(s.Area.Id,"اكتُشف شكل محتمل؛ بانتظار نص رسالة واضح داخل بطاقة تنبيه مؤكدة.");Observe(s,"",null,crop);return;
             }
             if(verifyNotification)locatedNotification=true;
             if(s.Area.Kind==ReadingAreaKind.Menu&&s.Area.AutoDetect)reading=MenuReading.Select(crop,reading,!states.Any(x=>x.Area.Kind==ReadingAreaKind.MapCard));
+            // Scene proof must precede the ownership filter: a stale handset
+            // claim must never remove the very map text needed to reclaim it.
+            if(requireMapScene&&s.Area.Kind==ReadingAreaKind.MapCard&&(mapSceneVerified||HeaderHasInk(frame))&&MapVisible(frame,true))ClearPhoneOwners();
             if(s.Area.Kind is not (ReadingAreaKind.Phone or ReadingAreaKind.Notification)){
                 var originalCount=reading.Lines.Count;reading=WithoutMessageText(reading,actualSource,false);
                 if(originalCount>0&&reading.Lines.Count==0){ClearConflicting(s);return;}
@@ -199,7 +203,6 @@ public sealed class ReadingAreaSession : IDisposable
                 if(MapVisible(frame,!knownPhonePage||mapPending)){
                     ClearConflicting(s);Status?.Invoke(s.Area.Id,"هذه صفحة الخريطة؛ أوقفت بطاقة الجوال حتى تظهر محادثته.");return;
                 }
-                ClearMapOwners();
             }
             if(messageArea){
                 if(panel is not {Cells.Count:>0}){Status?.Invoke(s.Area.Id,"قُرئ نص بلا مواضع رسائل؛ بانتظار قراءة مكانية، دون تحويله إلى مربع حوار.");Observe(s,"",null,crop);return;}
@@ -241,18 +244,18 @@ public sealed class ReadingAreaSession : IDisposable
         // content. Identical headers and stable phone pages reuse their proof.
         var at=now();if(!force&&!onMap&&at-sceneAt<500)return false;
         if(onMap&&navigation is {} nav&&sceneProof is {} proof&&at-sceneAt<1500&&NavigationProof(frame,nav)==proof)return true;
-        var header=frame.Crop(0,0,frame.Width,Math.Max(1,(int)(frame.Height*.35))).Fit(1200);
+        var header=frame.Crop(0,0,frame.Width,Math.Max(1,(int)(frame.Height*SceneHeaderHeight))).Fit(1200);
         if(sceneHeader is {} previous&&previous.Width==header.Width&&previous.Height==header.Height&&at-sceneAt<1500&&SameNavigation(previous,header,onMap?navigation:null))return onMap;
         if(!force&&!onMap&&at-sceneAt<500)return false;
         sceneHeader=header;sceneAt=at;
         try{
             var reading=(sceneReader??=makeReader()).ReadSpatial(header);onMap=MapSceneEvidence.Present(reading);if(onMap)mapSceneVerified=true;
-            navigation=onMap?reading.Lines.Where(l=>l.Box is not null&&System.Text.RegularExpressions.Regex.IsMatch(l.Text,@"\b(?:MAP|BRIEF|PROGRESS)\b")).Select(l=>l.Box!.Value).Cast<TextBox?>().Aggregate((TextBox?)null,(a,b)=>a is {} old?old.Union(b!.Value):b):null;
+            navigation=onMap?MapSceneEvidence.Anchors(reading).Where(l=>l.Box is not null).Select(l=>l.Box!.Value).Cast<TextBox?>().Aggregate((TextBox?)null,(a,b)=>a is {} old?old.Union(b!.Value):b):null;
             sceneProof=onMap&&navigation is {} bounds?NavigationProof(frame,bounds):null;return onMap;
         }
         catch{onMap=false;sceneAt=long.MinValue/2;return false;}
     }
-    private static ulong NavigationProof(Frame frame,TextBox nav){ulong hash=14695981039346656037;int left=Math.Clamp((int)(nav.Left*frame.Width)-3,0,frame.Width-1),right=Math.Clamp((int)(nav.Right*frame.Width)+3,left+1,frame.Width),top=Math.Clamp((int)(nav.Top*frame.Height*.35)-3,0,frame.Height-1),bottom=Math.Clamp((int)(nav.Bottom*frame.Height*.35)+3,top+1,frame.Height);for(int y=top;y<bottom;y+=3)for(int x=left;x<right;x+=3){int n=y*frame.Stride+x*4;hash=(hash^(uint)((frame.Pixels[n]/8)|frame.Pixels[n+1]/8<<5|frame.Pixels[n+2]/8<<10))*1099511628211;}return hash;}
+    private static ulong NavigationProof(Frame frame,TextBox nav){ulong hash=14695981039346656037;int left=Math.Clamp((int)(nav.Left*frame.Width)-3,0,frame.Width-1),right=Math.Clamp((int)(nav.Right*frame.Width)+3,left+1,frame.Width),top=Math.Clamp((int)(nav.Top*frame.Height*SceneHeaderHeight)-3,0,frame.Height-1),bottom=Math.Clamp((int)(nav.Bottom*frame.Height*SceneHeaderHeight)+3,top+1,frame.Height);for(int y=top;y<bottom;y+=3)for(int x=left;x<right;x+=3){int n=y*frame.Stride+x*4;hash=(hash^(uint)((frame.Pixels[n]/8)|frame.Pixels[n+1]/8<<5|frame.Pixels[n+2]/8<<10))*1099511628211;}return hash;}
     private static bool SameNavigation(Frame previous,Frame current,TextBox? navigation)
     {
         if(navigation is not {} b)return previous.Pixels.AsSpan().SequenceEqual(current.Pixels);
@@ -265,7 +268,7 @@ public sealed class ReadingAreaSession : IDisposable
     {
         // Uniform frames used during loading have no navigation to OCR. Real headers
         // are inspected only while a plausible map card is being processed.
-        int min=255,max=0;for(int y=0;y<frame.Height*.25;y+=Math.Max(1,frame.Height/40))for(int x=0;x<frame.Width;x+=Math.Max(1,frame.Width/80)){int at=y*frame.Stride+x*4;int v=(frame.Pixels[at]+frame.Pixels[at+1]+frame.Pixels[at+2])/3;min=Math.Min(min,v);max=Math.Max(max,v);}return max-min>45;
+        int min=255,max=0;for(int y=0;y<frame.Height*SceneHeaderHeight;y+=Math.Max(1,frame.Height/40))for(int x=0;x<frame.Width;x+=Math.Max(1,frame.Width/80)){int at=y*frame.Stride+x*4;int v=(frame.Pixels[at]+frame.Pixels[at+1]+frame.Pixels[at+2])/3;min=Math.Min(min,v);max=Math.Max(max,v);}return max-min>45;
     }
     private void ClearPhoneOwners(){State[] owners;lock(gate)owners=states.Where(s=>s.Area.Kind==ReadingAreaKind.Phone&&(s.Visible||s.OwnedMessages is not null||s.Candidate.Length>0)).ToArray();foreach(var owner in owners)ClearConflicting(owner);}
     private bool OutsideVerifiedPhone(State candidate)
@@ -274,12 +277,6 @@ public sealed class ReadingAreaSession : IDisposable
             Outside(panel.Cells.Select(c=>c.Box.PlacedIn(bounds)).Aggregate((a,b)=>a.Union(b)),roi));}
         static bool Outside(TextBox phone,CropRegion roi){double common=Math.Max(0,Math.Min(phone.Right,roi.Right)-Math.Max(phone.Left,roi.Left))*Math.Max(0,Math.Min(phone.Bottom,roi.Bottom)-Math.Max(phone.Top,roi.Top));double area=Math.Max(.000001,(phone.Right-phone.Left)*(phone.Bottom-phone.Top));return common/area<.70;}
     }
-    private void ClearMapOwners()
-    {
-        State[] maps;lock(gate)maps=states.Where(s=>s.Area.Kind==ReadingAreaKind.MapCard&&(s.Visible||s.Candidate.Length>0)).ToArray();
-        foreach(var map in maps)ClearConflicting(map);
-    }
-
     private bool SuppressDuplicate(State state,PanelLayout panel,TextBox source)
     {
         if(state.Area.Kind==ReadingAreaKind.Phone&&!state.Area.Independent)return SuppressOtherPhoneCards(state);
@@ -324,7 +321,7 @@ public sealed class ReadingAreaSession : IDisposable
         bool inNotice;lock(gate)inNotice=states.Any(other=>other.Area.Kind==ReadingAreaKind.Notification
             &&Math.Max(0,Math.Min(box.Right,other.Area.Source.Right)-Math.Max(box.Left,other.Area.Source.Left))*Math.Max(0,Math.Min(box.Bottom,other.Area.Source.Bottom)-Math.Max(box.Top,other.Area.Source.Top))
                 >=(box.Right-box.Left)*(box.Bottom-box.Top)*.9);
-        return inNotice&&NotificationReadingEvidence.Accepts(crop,reading);
+        return inNotice&&NotificationReadingEvidence.Accepts(crop,reading,boundedCard:true);
     }
     private bool ResolveNotificationOverlap(State state,PanelLayout panel,TextBox bounds)
     {
@@ -492,7 +489,7 @@ public sealed class ReadingAreaSession : IDisposable
             foreach(var piece in pieces){
                 var ready=s.Area.Kind==ReadingAreaKind.Controls?ControlPrompts.Ready(piece):s.Area.Kind==ReadingAreaKind.MapCard?MapFieldText.Ready(piece)??SourceCardLayout.Ready(piece):null;ready??=reviewed?.Invoke(piece);
                 if(ready is null&&panel is {Kind:"phone" or "notification"}&&panel.Cells.Any(c=>c.Heading&&Key(c.Source)==Key(piece)))ready=ArabicGameNames.Speaker(piece.Trim());
-                if(ready is null&&panel is {Kind:"notification"}&&panel.Cells.FirstOrDefault(c=>c.Heading&&Key(c.Source)==Key(piece)) is {} sender)ready=PhoneHeadingText(sender);
+                if(ready is null&&panel is {Kind:"notification"}&&panel.Cells.FirstOrDefault(c=>c.Heading&&Key(c.Source)==Key(piece)) is {} sender)ready=PhoneHeadingText(sender,allowUppercase:true);
                 if(ready is {Length:>0}){lock(gate)s.Cache[Key(piece)]=ready;}
             }
             var missing=pieces.Where(t=>{lock(gate)return !s.Cache.ContainsKey(Key(t));}).OrderBy(t=>panel is {Kind:"phone" or "notification"}&&panel.Cells.Any(c=>c.Heading&&Key(c.Source)==Key(t))?1:0).ToArray();
@@ -553,13 +550,13 @@ public sealed class ReadingAreaSession : IDisposable
         }
         return "";
     }
-    private static string? PhoneHeadingText(PanelCell cell)
+    private static string? PhoneHeadingText(PanelCell cell,bool allowUppercase=false)
     {
         if(!cell.Heading)return null;var source=cell.Source.Trim();
         if(ArabicGameNames.Speaker(source) is {} known)return known;
         // An unknown contact remains source-grounded metadata, never an invented Arabic name.
         // This exception does not apply to message bodies or untranslated interface headings.
-        if(source.Length>60||source.Where(char.IsLetter).All(char.IsUpper)||System.Text.RegularExpressions.Regex.IsMatch(source,@"\b(?:Suggested|Reminders|Notifications|Members|Messages|New)\b",System.Text.RegularExpressions.RegexOptions.IgnoreCase))return null;
+        if(source.Length>60||!allowUppercase&&source.Where(char.IsLetter).All(char.IsUpper)||System.Text.RegularExpressions.Regex.IsMatch(source,@"\b(?:Suggested|Reminders|Notifications|Members|Messages|New)\b",System.Text.RegularExpressions.RegexOptions.IgnoreCase))return null;
         return System.Text.RegularExpressions.Regex.IsMatch(source,@"^[A-Z][A-Za-z'’.-]*(?: [A-Z][A-Za-z'’.-]*){0,2}$")?source:null;
     }
     private static AreaCaption Make(State s,string text,bool clear=false)=>new(s.Area.Id,Interlocked.Increment(ref captionRevision),text,s.Output??s.Area.PresentationOutput(),

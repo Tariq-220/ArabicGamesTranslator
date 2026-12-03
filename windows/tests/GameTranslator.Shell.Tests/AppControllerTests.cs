@@ -86,6 +86,8 @@ internal sealed class FakeReader(Reading? lines = null) : ITextReader
 
 internal sealed class FakeServices : IAppServices
 {
+    public int? CaptureFrameRate {get;private set;}
+    public void SetCaptureFrameRate(int fps)=>CaptureFrameRate=fps;
     public List<ConsoleInfo> Consoles { get; } = [new("192.168.1.253", "PS5-789", true)];
     public List<LgTv> Tvs { get; } = [new("LG TV", "192.168.1.153")];
     public RegisteredConsole? Registered { get; private set; }

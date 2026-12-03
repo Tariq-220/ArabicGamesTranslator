@@ -17,7 +17,10 @@ public sealed class XboxPlayerWindow : Window
     public const string PlayerTitle="Xbox — ArabicGames";
     private readonly WebView2 browser=new();
     private readonly TextBlock message=new(){Text="جارٍ فتح Xbox الرسمي…",Margin=new Thickness(12)};
-    private bool closing;
+    private bool closing,recordingSound,previousMute=true;
+    /// <summary>Temporarily make the embedded source audible for loopback recording.</summary>
+    public bool RecordingSound {get=>recordingSound;set{if(value==recordingSound)return;recordingSound=value;if(closing)return;if(browser.CoreWebView2 is {} web){if(value){previousMute=web.IsMuted;web.IsMuted=false;}else web.IsMuted=previousMute;}}}
+
     public bool RecordingPaused{get;private set;}
     private IntPtr playerHandle;
     public XboxPlayerWindow()
@@ -80,6 +83,6 @@ public sealed class XboxPlayerWindow : Window
         web.Navigate("https://play.xbox.com/remoteplay");
         // Keep setup chrome out of the captured game client: it was translated as a permanent HUD label.
         message.Visibility=Visibility.Collapsed;
-        web.IsMuted=true;
+        web.IsMuted=!recordingSound;
     }
 }

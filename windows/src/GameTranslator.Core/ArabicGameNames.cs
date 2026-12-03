@@ -29,7 +29,7 @@ public static class ArabicGameNames
     // Screen terminology is not a list of people: it must not qualify a map
     // heading or vehicle model as a phone contact.
     private static readonly IReadOnlyDictionary<string,string> ScreenTerms=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){
-        ["Leaf Links"]="ليف لينكس",["Mamba GT"]="مامبا جي تي",["Auto World"]="أوتو وورلد",["Pay 'N' Sprays"]="باي إن سبرايز",["G T"]="جي تي",["DWNPLYs"]="داونبلاي"
+        ["KG"]="كي جي",["PG"]="بي جي",["Leaf Links"]="ليف لينكس",["Mamba GT"]="مامبا جي تي",["Auto World"]="أوتو وورلد",["Pay 'N' Sprays"]="باي إن سبرايز",["G T"]="جي تي",["DWNPLYs"]="داونبلاي"
     };
     private static readonly Regex[] PreservedTerms=new[]{"NINEININE","GT King","Buckin' Set"}.Select(t=>new Regex(@"(?<![A-Za-z0-9])"+Regex.Escape(t)+@"(?![A-Za-z0-9])",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant)).ToArray();
     internal static string WithoutGroundedTerms(string source,string translated){foreach(var term in PreservedTerms)if(term.IsMatch(source))translated=term.Replace(translated,"");return translated;}
@@ -37,7 +37,7 @@ public static class ArabicGameNames
     private static readonly string[] OrderedNames=Names.Keys.OrderByDescending(k=>k.Length).ToArray();
     private static readonly HashSet<string> ArabicLabels=Names.Values.ToHashSet(StringComparer.Ordinal);
     // Do not churn Regex's small global cache for every term on every caption/cache lookup.
-    private static readonly (string Arabic,Regex Pattern,Regex? Declaration)[] Terms=Names.Concat(ScreenTerms).OrderByDescending(p=>p.Key.Length).Select(p=>(p.Value,new Regex(@"(?<![A-Za-z])"+Regex.Escape(p.Key)+@"(?![A-Za-z])",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant),p.Key is "Local" or "Locals" or "Driver"?new Regex(@"(?im)^\s*"+Regex.Escape(p.Key)+@"\s*[:：]"):p.Key=="Randy"?new Regex(@"(?<![A-Za-z])Randy(?![A-Za-z])"):null)).ToArray();
+    private static readonly (string Arabic,Regex Pattern,Regex? Declaration)[] Terms=Names.Concat(ScreenTerms).OrderByDescending(p=>p.Key.Length).Select(p=>(p.Value,new Regex(@"(?<![A-Za-z])"+Regex.Escape(p.Key)+@"(?![A-Za-z])",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant),p.Key is "Local" or "Locals" or "Driver"?new Regex(@"(?im)^\s*"+Regex.Escape(p.Key)+@"\s*[:：]"):p.Key=="Randy"?new Regex(@"(?<![A-Za-z])Randy(?![A-Za-z])"):p.Key is "KG" or "PG"?new Regex(@"(?<![A-Za-z0-9])"+Regex.Escape(p.Key)+@"(?![A-Za-z0-9])"):null)).ToArray();
     private static readonly Regex LabelPattern=new(@"(?m)^(?<label>[^:\r\n]{1,40})(?<colon>[:：])");
     public static string CanonicalSpeaker(string name){var value=name.Trim();if(SpeakerKeys.TryGetValue(value,out var key))return key;var plain=string.Concat(value.Normalize(NormalizationForm.FormD).Where(c=>CharUnicodeInfo.GetUnicodeCategory(c)!=UnicodeCategory.NonSpacingMark)).Normalize(NormalizationForm.FormC);if(SpeakerKeys.TryGetValue(plain,out key))return key;
         // Strip only short OCR fragments before an exact known speaker label.

@@ -158,6 +158,8 @@ public interface IAppServices
     Task<IReadOnlyList<LgTv>> DiscoverTvsAsync();
     /// <summary>TV ile eşleşir ve TV uygulamasını sunucu adresiyle başlatmayı dener.</summary>
     Task<TvPairing> PairTvAsync(LgTv tv, string? key, string server);
+    /// <summary>Apply saved source cadence as well as the separate OCR sampling gate.</summary>
+    void SetCaptureFrameRate(int fps) { }
     IStreamSession MakeStream(RegisteredConsole? console, byte[]? accountId, UserSettings? settings = null);
     /// <param name="appConnected">TV uygulaması bilgisayara bağlı mı (Samsung'da bağlıyken TV'ye dokunulmaz).</param>
     /// <param name="onMoved">TV ağda yeni bir adreste bulununca çağrılır.</param>

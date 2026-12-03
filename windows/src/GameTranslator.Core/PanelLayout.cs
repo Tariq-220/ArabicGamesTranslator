@@ -32,6 +32,7 @@ public static class SpatialText
         var groups=new List<List<TextLine>>();
         var contact=kind==ReadingAreaKind.Phone?lines.Take(2).FirstOrDefault(l=>l.Box!.Value.Top<.35&&!l.Text.Contains(':')&&ArabicGameNames.Speaker(l.Text.Trim()) is not null):null;
         bool Header(TextLine line)=>phoneLike&&(line==contact||line.Box!.Value.Top<.16)&&!PhonePanelTracker.Body(new(line.Text,"",line.Box!.Value,"#FFFFFF","#20232A",.03));
+        static double Tilt(TextLine line){var words=line.Words;if(words is not {Count:>=2})return 0;var a=words[0].Box;var b=words[^1].Box;double dx=(b.Left+b.Right-a.Left-a.Right)/2;return dx>.15?(b.Top+b.Bottom-a.Top-a.Bottom)/2/dx:0;}
         foreach(var line in lines)
         {
             var b=line.Box!.Value;var h=b.Bottom-b.Top;
@@ -39,7 +40,13 @@ public static class SpatialText
                 if(Header(line)||g.Any(Header))return false;
                 var last=g[^1].Box!.Value;var overlap=Math.Min(last.Right,b.Right)-Math.Max(last.Left,b.Left);
                 var gap=(b.Top-last.Bottom)*frame.Height;
-                return gap>=-h*frame.Height*.2&&gap<=Math.Max(h,last.Bottom-last.Top)*frame.Height*.65
+                double slope=Tilt(line),priorSlope=Tilt(g[^1]);
+                double advance=(b.Top+b.Bottom-last.Top-last.Bottom)*.5*frame.Height;
+                bool tiltedWrap=kind==ReadingAreaKind.Phone&&Math.Abs(slope)>.015&&Math.Sign(slope)==Math.Sign(priorSlope)
+                    &&Math.Abs(slope-priorSlope)<=Math.Max(Math.Abs(slope),Math.Abs(priorSlope))*.75
+                    &&advance>=Math.Min(line.LineHeight??h,g[^1].LineHeight??last.Bottom-last.Top)*frame.Height*.45
+                    &&gap>=-Math.Min(h,last.Bottom-last.Top)*frame.Height*.65;
+                return (gap>=-h*frame.Height*.2||tiltedWrap)&&gap<=Math.Max(h,last.Bottom-last.Top)*frame.Height*.65
                     &&overlap>Math.Min(last.Right-last.Left,b.Right-b.Left)*.45
                     &&ColorDistance(Sample(frame,last),Sample(frame,b))<42
                     // Short menu entries remain separate; wrapped paragraphs and bubbles stay together.
