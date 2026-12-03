@@ -184,6 +184,9 @@ public sealed class ReadingAreaSession : IDisposable
             var originalMessage=reading;var wrongSource=messageArea&&PhoneReadingEvidence.Incompatible(reading,verifiedAuthors);
             if(s.Area.Kind==ReadingAreaKind.Phone)reading=PhoneReadingEvidence.WithoutGameplay(reading,verifiedPhone?crop:null);
             if(!reading.Lines.SequenceEqual(originalMessage.Lines))panel=SpatialText.Build(crop,reading,s.Area.Kind,includeImage:false);
+            if(s.Area.Kind==ReadingAreaKind.Phone&&!knownPhonePage&&IncomingNotification(s,crop,reading,actualSource)){
+                ClearConflicting(s);Status?.Invoke(s.Area.Id,"هذا تنبيه وارد؛ تُرك لبطاقة التنبيهات دون إظهاره كفقاعات جوال.");return;
+            }
             var phoneAccepted=s.Area.Kind!=ReadingAreaKind.Phone||PhoneReadingEvidence.Accepts(crop,reading,source,locatedPhone,knownPhonePage);
             if(messageArea&&(PhoneReadingEvidence.Incompatible(reading,verifiedAuthors)||wrongSource&&!phoneAccepted||s.Area.Kind==ReadingAreaKind.Notification&&wrongSource)){
                 var rejected=Key(originalMessage.Text);var log=s.LastRejected!=rejected;ClearConflicting(s);s.LastRejected=rejected;
@@ -311,6 +314,18 @@ public sealed class ReadingAreaSession : IDisposable
     }
 
     private static double Intersection(TextBox a,TextBox b){var overlap=Math.Max(0,Math.Min(a.Right,b.Right)-Math.Max(a.Left,b.Left))*Math.Max(0,Math.Min(a.Bottom,b.Bottom)-Math.Max(a.Top,b.Top));var smaller=Math.Max(.000001,Math.Min((a.Right-a.Left)*(a.Bottom-a.Top),(b.Right-b.Left)*(b.Bottom-b.Top)));return overlap/smaller;}
+    private bool IncomingNotification(State state,Frame crop,Reading reading,TextBox source)
+    {
+        if(reading.Box is not {} local)return false;var box=local.PlacedIn(source);
+        // A compact incoming card low on screen is not a handset page. Check its
+        // actual text position against the configured notice ROI, even when the
+        // handset reader happened to run first. Established chats bypass this.
+        if(box.Top<.48||(box.Right-box.Left)*state.FullWidth<(box.Bottom-box.Top)*state.FullHeight*1.4)return false;
+        bool inNotice;lock(gate)inNotice=states.Any(other=>other.Area.Kind==ReadingAreaKind.Notification
+            &&Math.Max(0,Math.Min(box.Right,other.Area.Source.Right)-Math.Max(box.Left,other.Area.Source.Left))*Math.Max(0,Math.Min(box.Bottom,other.Area.Source.Bottom)-Math.Max(box.Top,other.Area.Source.Top))
+                >=(box.Right-box.Left)*(box.Bottom-box.Top)*.9);
+        return inNotice&&NotificationReadingEvidence.Accepts(crop,reading);
+    }
     private bool ResolveNotificationOverlap(State state,PanelLayout panel,TextBox bounds)
     {
         State[] conflicts;
