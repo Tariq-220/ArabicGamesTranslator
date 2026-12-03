@@ -46,6 +46,17 @@ public sealed class WindowsOcrReader : ITextReader
     /// </summary>
     public Reading ReadSpatial(Frame image){if(image.Width<1||image.Height<1)return Reading.Empty;image=image.Fit((int)OcrEngine.MaxImageDimension);int factor=Math.Max(1,(int)Math.Ceiling(40d/Math.Min(image.Width,image.Height)));return factor>4?Reading.Empty:RecognizeOnce(factor>1?image.Scaled(factor):image);}
 
+    public Reading ReadMap(Frame image)
+    {
+        var raw=MapFieldText.Split(ReadSpatial(image));var rows=raw.Lines.ToList();
+        foreach(var label in raw.Lines.Where(l=>l.Box is not null&&MapFieldText.Labels.ContainsKey(l.Text.Trim())).Take(4)){
+            var b=label.Box!.Value;if(raw.Lines.Any(v=>v!=label&&MapFieldText.Role(v.Text)=="field-value"&&v.Box is {} vb&&Math.Abs((b.Top+b.Bottom-vb.Top-vb.Bottom)/2)<Math.Max(b.Bottom-b.Top,vb.Bottom-vb.Top)*.8))continue;
+            double h=b.Bottom-b.Top;var box=new GameTranslator.Core.TextBox(.5,Math.Max(0,b.Top-h*.4),.99,Math.Min(1,b.Bottom+h*.4));var crop=RegionCropper.Crop(image,new(box.Top,box.Bottom,box.Left,box.Right));var ink=Frame.Blank(crop.Width,crop.Height);for(int n=0;n<ink.Pixels.Length;n+=4){int r=crop.Pixels[n+2],g=crop.Pixels[n+1],blue=crop.Pixels[n];byte c=(byte)(Math.Min(r,Math.Min(g,blue))>175||Math.Max(r,Math.Max(g,blue))>150&&Math.Max(r,Math.Max(g,blue))-Math.Min(r,Math.Min(g,blue))>65?255:0);ink.Pixels[n]=ink.Pixels[n+1]=ink.Pixels[n+2]=c;ink.Pixels[n+3]=255;}
+            var recovered=ReadSpatial(ink.Scaled(2));foreach(var value in recovered.Lines.Where(l=>MapFieldText.Role(l.Text)=="field-value"&&l.Box is not null))rows.Add(value with{Box=value.Box!.Value.PlacedIn(box),LineHeight=(value.LineHeight??value.Box.Value.Bottom-value.Box.Value.Top)*(box.Bottom-box.Top),Words=value.Words?.Select(w=>w with{Box=w.Box.PlacedIn(box)}).ToArray()});
+        }
+        return new Reading(rows.OrderBy(l=>l.Box?.Top??0));
+    }
+
     private Reading Recognize(Frame image)
     {
         var raw = RecognizeOnce(image);

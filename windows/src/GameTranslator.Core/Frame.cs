@@ -169,6 +169,8 @@ public static class RegionCropper
 /// <summary>Bir görüntüdeki yazıyı okur (Windows'ta Windows.Media.Ocr).</summary>
 public interface ITextReader
 {
+    /// <summary>Map-only targeted field recovery; other readers keep their existing spatial path.</summary>
+    Reading ReadMap(Frame image)=>ReadSpatial(image);
     /// <summary>Spatial panels retain original glyph positions/colours, rather than white-subtitle preprocessing.</summary>
     Reading ReadSpatial(Frame image) => ReadLines(image, false);
     string Read(Frame image);

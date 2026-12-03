@@ -128,7 +128,7 @@ public sealed class ReadingAreaSession : IDisposable
             }
             lifetime.Token.ThrowIfCancellationRequested();
             var unchanged=ReuseIdenticalFrames&&s.CachedFrame is {} previous&&now()-s.CachedAt<1000&&previous.Width==crop.Width&&previous.Height==crop.Height&&previous.Stride==crop.Stride&&previous.Pixels.AsSpan().SequenceEqual(crop.Pixels);
-            var reading=unchanged?s.CachedReading:s.Area.Kind==ReadingAreaKind.Instructions?s.Reader.ReadLines(crop,true):s.Reader.ReadSpatial(crop);
+            var reading=unchanged?s.CachedReading:s.Area.Kind==ReadingAreaKind.Instructions?s.Reader.ReadLines(crop,true):s.Area.Kind==ReadingAreaKind.MapCard?s.Reader.ReadMap(crop):s.Reader.ReadSpatial(crop);
             // An automatically detected inner light rectangle can omit the contact/header.
             // Recover only inside the original user box, at most one extra read per second.
             if(fullPhone is not null&&crop!=fullPhone&&!PhoneReadingEvidence.Incompatible(reading,true)&&!PhoneReadingEvidence.Accepts(crop,reading,source,locatedPhone,false)&&now()-s.PhoneFallbackAt>=1000){
@@ -154,7 +154,7 @@ public sealed class ReadingAreaSession : IDisposable
                 if(originalCount>0&&reading.Lines.Count==0){ClearConflicting(s);return;}
             }
             // Paragraph/line boundaries are retained for menus; messages are not mixed into dialogue.
-            if(s.Area.Kind==ReadingAreaKind.MapCard){var rawMap=reading;reading=new Reading(reading.Lines.Where(l=>l.Box is {} b&&SpatialText.HasDarkBackground(crop,b)));
+            if(s.Area.Kind==ReadingAreaKind.MapCard){var rawMap=reading;var dark=reading.Lines.Where(l=>l.Box is {} b&&SpatialText.HasDarkBackground(crop,b)).ToArray();var prose=dark.Where(l=>l.Text.Split(' ',StringSplitOptions.RemoveEmptyEntries).Length>=4&&l.Text.Any(char.IsLower)).ToArray();reading=new Reading(reading.Lines.Where(l=>dark.Contains(l)||prose.Length>0&&MapFieldText.Role(l.Text).Length>0&&l.Box is {} b&&prose.Any(p=>p.Box is {} pb&&b.Top>=pb.Top&&b.Right>=pb.Left&&b.Left<=pb.Right)));
                 if(rawMap.Lines.Count>0&&reading.Lines.Count==0){var key=Key(rawMap.Text);if(s.LastRejected!=key){s.LastRejected=key;Trace?.Invoke(new(s.Area.Id,s.Area.Name,rawMap.Text,"","ignored_unverified_map"));}Observe(s,"",null,crop);Status?.Invoke(s.Area.Id,"قرأ OCR نصًا، لكن لم تتأكد خلفية وصف الخريطة داخل المربع؛ راجع منطقة القراءة.");return;}
             }
             reading=s.Area.Kind==ReadingAreaKind.Controls?ControlPrompts.Select(reading):AuxiliaryReadingEvidence.Select(reading,s.Area.Kind);
