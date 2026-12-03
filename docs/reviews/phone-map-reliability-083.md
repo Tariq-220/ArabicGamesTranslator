@@ -1,6 +1,6 @@
 # Review after Windows 0.5.28
 
-This work does not change release versions, OTA manifests, user settings or Android/TV code. It is not a new installer or a verified live-game fix.
+Windows 0.5.29 is a test repair. OTA manifests, user settings and Android/TV code remain unchanged. Live-game latency has not been measured.
 
 ## Reproduced defects and changes
 
@@ -10,7 +10,7 @@ This work does not change release versions, OTA manifests, user settings or Andr
 - Missing top-map OCR still left a stale phone owner able to mask the map description. Three distinct, aligned commands from the small right-side map-control crop provide a second scene proof before ownership filtering. Ordinary instructions and repeated labels do not qualify. Its proof uses full-frame coordinates and is cached by source pixels.
 - Group-chat titles are not character names; dark group pages with a separate member count and visible message ink were excluded by the bright-bubble proof. A bounded group page now has explicit metadata evidence. Detected handset geometry, rather than the original wide search ROI, is used for its evidence bounds.
 - A rejected long phone piece used the same spatial batch path on every retry. Its next already-scheduled retry now uses the normal single-item path, which sends sentence segments through the same provider/model and Arabic validation. No immediate extra request, discarded sentence, model change or weakened quality guard is introduced. Test transport rejects the complete batch item, accepts the sentence request, and verifies caching.
-- Continuously confirmed phone pages no longer repeat the large scene OCR just because scenery moved. Initial map checks and checks when the phone evidence changes remain enabled. The dialogue pipeline, stabilizer, source timing and DeepL implementation are unchanged.
+- Continuously confirmed phone pages no longer repeat the large scene OCR just because scenery moved. Initial map checks and checks when the phone evidence changes remain enabled. A fresh physical phone proof is reused across alternative phone cards as well. The dialogue pipeline, stabilizer, source timing and DeepL implementation are unchanged.
 
 ## Verification and limits
 

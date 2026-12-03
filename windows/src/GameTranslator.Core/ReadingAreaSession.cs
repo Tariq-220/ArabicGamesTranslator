@@ -95,7 +95,7 @@ public sealed class ReadingAreaSession : IDisposable
             }
             if(state is null)return;
             var s=state;s.FullWidth=frame.Width;s.FullHeight=frame.Height;
-            if(requireMapScene&&s.Area.Kind==ReadingAreaKind.Phone&&(!s.StrongPhone||now()-s.PhoneVerifiedAt>=900||onMap)&&HeaderHasInk(frame)&&MapVisible(frame,false)){
+            if(requireMapScene&&s.Area.Kind==ReadingAreaKind.Phone&&(!HasRecentPhoneProof()||onMap)&&HeaderHasInk(frame)&&MapVisible(frame,false)){
                 ClearPhoneOwners();Status?.Invoke(s.Area.Id,"صفحة الخريطة مفتوحة؛ أُوقفت قراءة الجوال حتى العودة للعب.");return;
             }
             if(s.Area.Kind==ReadingAreaKind.Phone&&!s.Area.Independent&&s.Area.AutoDetect&&OutsideVerifiedPhone(s)){
@@ -202,7 +202,7 @@ public sealed class ReadingAreaSession : IDisposable
             if(!phoneAccepted){var key=Key(originalMessage.Text);if(key.Length>0&&s.LastRejected!=key){s.LastRejected=key;Trace?.Invoke(new(s.Area.Id,s.Area.Name,originalMessage.Text,"","ignored_unverified_phone",Error:PhoneReadingEvidence.Describe(crop,originalMessage,locatedPhone)));}Status?.Invoke(s.Area.Id,"لم تتأكد محادثة الجوال؛ اختر منطقة شاشة الجوال أو بطاقة جوال السيارة.");Observe(s,"",null,crop);return;}
             if(requireMapScene&&s.Area.Kind==ReadingAreaKind.Phone&&reading.Lines.Count>0){
                 bool mapPending;lock(gate)mapPending=states.Any(x=>x.Area.Kind==ReadingAreaKind.MapCard&&(x.Visible||x.Candidate.Length>0));
-                if((!verifiedPhone||!knownPhonePage||mapPending||onMap)&&MapVisible(frame,!knownPhonePage||mapPending)){
+                if((!verifiedPhone||!knownPhonePage&&!HasRecentPhoneProof()||mapPending||onMap)&&MapVisible(frame,!knownPhonePage||mapPending,allowControls:!verifiedPhone||mapPending)){
                     ClearConflicting(s);Status?.Invoke(s.Area.Id,"هذه صفحة الخريطة؛ أوقفت بطاقة الجوال حتى تظهر محادثته.");return;
                 }
             }
@@ -240,7 +240,7 @@ public sealed class ReadingAreaSession : IDisposable
         Status?.Invoke(s.Area.Id,status);
     }
 
-    private bool MapVisible(Frame frame,bool force)
+    private bool MapVisible(Frame frame,bool force,bool allowControls=true)
     {
         // Inspect only the navigation strip, only after an area has plausible
         // content. Identical headers and stable phone pages reuse their proof.
@@ -249,7 +249,7 @@ public sealed class ReadingAreaSession : IDisposable
         var header=frame.Crop(0,0,frame.Width,Math.Max(1,(int)(frame.Height*SceneHeaderHeight))).Fit(1200);
         var headerNav=navigation is {} n&&!navigationFromControls?n with{Top=n.Top/SceneHeaderHeight,Bottom=n.Bottom/SceneHeaderHeight}:(TextBox?)null;
         bool cached=!navigationFromControls&&sceneHeader is {} previous&&previous.Width==header.Width&&previous.Height==header.Height&&at-sceneAt<1500&&SameNavigation(previous,header,onMap?headerNav:null);
-        if(cached&&(onMap||!force||controlsChecked&&controlFrameProof==NavigationProof(frame,MapControlBounds)))return onMap;
+        if(cached&&(onMap||!force||!allowControls||controlsChecked&&controlFrameProof==NavigationProof(frame,MapControlBounds)))return onMap;
         if(!force&&!onMap&&at-sceneAt<500)return false;
         try{
             if(!cached){
@@ -261,7 +261,7 @@ public sealed class ReadingAreaSession : IDisposable
             // Top tabs/sidebar OCR can be absent while the map's distinctive
             // right-hand controls are readable. Use a small second crop only
             // for a plausible candidate, and cache its pixels as well.
-            if(!onMap&&force){
+            if(!onMap&&force&&allowControls){
                 var controls=RegionCropper.Crop(frame,new(MapControlBounds.Top,MapControlBounds.Bottom,MapControlBounds.Left,MapControlBounds.Right)).Fit(600);
                 controlFrameProof=NavigationProof(frame,MapControlBounds);controlsChecked=true;
                 var reading=(sceneReader??=makeReader()).ReadSpatial(controls);onMap=MapSceneEvidence.ControlsPresent(reading);
@@ -288,6 +288,7 @@ public sealed class ReadingAreaSession : IDisposable
         int min=255,max=0;for(int y=0;y<frame.Height*SceneHeaderHeight;y+=Math.Max(1,frame.Height/40))for(int x=0;x<frame.Width;x+=Math.Max(1,frame.Width/80)){int at=y*frame.Stride+x*4;int v=(frame.Pixels[at]+frame.Pixels[at+1]+frame.Pixels[at+2])/3;min=Math.Min(min,v);max=Math.Max(max,v);}return max-min>45;
     }
     private void ClearPhoneOwners(){State[] owners;lock(gate)owners=states.Where(s=>s.Area.Kind==ReadingAreaKind.Phone&&(s.Visible||s.OwnedMessages is not null||s.Candidate.Length>0)).ToArray();foreach(var owner in owners)ClearConflicting(owner);}
+    private bool HasRecentPhoneProof(){lock(gate)return states.Any(s=>s.Area.Kind==ReadingAreaKind.Phone&&s.StrongPhone&&s.Misses==0&&s.OwnedMessages is not null&&now()-s.PhoneVerifiedAt<900);}
     private bool OutsideVerifiedPhone(State candidate)
     {
         lock(gate){var roi=candidate.Area.Source;return states.Any(other=>other!=candidate&&other.Area.Kind==ReadingAreaKind.Phone&&!other.Area.Independent&&other.Area.AutoDetect&&other.Misses==0&&now()-other.PhoneVerifiedAt<900&&other.OwnedMessages is {Cells.Count:>0} panel&&other.PhoneBounds is {} bounds&&
