@@ -15,8 +15,8 @@ public static class SourceCardLayout
  {
   var mask=new bool[frame.Width*frame.Height];var excluded=new bool[mask.Length];var rows=reading.Lines.Where(l=>l.Box is not null).ToArray();
   foreach(var word in rows.SelectMany(l=>l.Words??[]))for(int y=Math.Max(0,(int)(word.Box.Top*frame.Height)-1);y<Math.Min(frame.Height,word.Box.Bottom*frame.Height+1);y++)for(int x=Math.Max(0,(int)(word.Box.Left*frame.Width)-1);x<Math.Min(frame.Width,word.Box.Right*frame.Width+1);x++)excluded[y*frame.Width+x]=true;
-  foreach(var row in rows){var b=row.Box!.Value;double h=(row.LineHeight??b.Bottom-b.Top)*frame.Height;int top=Math.Max(0,(int)(b.Top*frame.Height-h*.35)),bottom=Math.Min(frame.Height,(int)(b.Bottom*frame.Height+h*.35));
-   for(int y=top;y<bottom;y++)for(int x=Math.Max(0,(int)(b.Left*frame.Width-h*2.2));x<Math.Min(frame.Width,b.Right*frame.Width+h*2.2);x++){
+  foreach(var row in rows){var b=row.Box!.Value;double h=(row.LineHeight??b.Bottom-b.Top)*frame.Height;bool title=row.Text.Any(char.IsLetter)&&row.Text.Where(char.IsLetter).All(char.IsUpper);double pad=title?.9:.35;int top=Math.Max(0,(int)(b.Top*frame.Height-h*pad)),bottom=Math.Min(frame.Height,(int)(b.Bottom*frame.Height+h*pad));
+   for(int y=top;y<bottom;y++)for(int x=Math.Max(0,(int)(b.Left*frame.Width-h*(title?3.2:2.2)));x<Math.Min(frame.Width,b.Right*frame.Width+h*2.2);x++){
     if(excluded[y*frame.Width+x])continue;
     int n=y*frame.Stride+x*4;int r=frame.Pixels[n+2],g=frame.Pixels[n+1],blue=frame.Pixels[n];if(Math.Max(r,Math.Max(g,blue))-Math.Min(r,Math.Min(g,blue))>70&&Math.Max(r,Math.Max(g,blue))>125)mask[y*frame.Width+x]=true;
    }
