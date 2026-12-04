@@ -41,6 +41,8 @@ jobs:
           PY
       - name: Test phone preview, card ownership, expiry, translation and pairing
         working-directory: android
+        env:
+          ROBOLECTRIC_REPO: https://maven-central.storage-download.googleapis.com/maven2
         run: bash gradlew :phone:testDebugUnitTest :phone:assembleRelease --console=plain
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
