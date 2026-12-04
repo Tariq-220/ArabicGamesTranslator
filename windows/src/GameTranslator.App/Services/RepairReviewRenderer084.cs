@@ -12,7 +12,11 @@ namespace GameTranslator.App.Services;
 /// <summary>Review fixtures use actual Windows OCR/rendering; no cloud requests, installer or user settings.</summary>
 public static class RepairReviewRenderer084
 {
- sealed class Arabic:ITextTranslator{public bool SupportsStyledAreas=>true;public Task<string> TranslateAsync(string source,CancellationToken token=default)=>Task.FromResult(StyledAreaText.IsStyled(source)?StyledAreaText.Encode([new(StyledAreaText.Plain(source).StartsWith("Family Savings",StringComparison.OrdinalIgnoreCase)?"مدخرات العائلة تحقق فوائد.":"أنت في فئة «باكن سيت». واصل زيادة مدخرات العائلة للوصول إلى الهدف التالي والحصول على فوائد أعلى.")]):"استمر في الإيداع في مدخرات العائلة.");}
+ sealed class Arabic:ITextTranslator{
+  public bool SupportsStyledAreas=>true;
+  public Task<string> TranslateAsync(string source,CancellationToken token=default){var text=StyledAreaText.Plain(source);string translated=text.StartsWith("Fashion retailer",StringComparison.OrdinalIgnoreCase)?"متجر أزياء يبيع ملابس ليلية وأحذية وإكسسوارات.":text.StartsWith("Find and destroy",StringComparison.OrdinalIgnoreCase)?"اعثر على مختبر كيتي ليتر في روكريدج ودمّره.":text.StartsWith("The Guardia",StringComparison.OrdinalIgnoreCase)?"يستخدم الإخوة غوارديا منشأة سيبر للشحن لتجارتهم.":text.StartsWith("Family Savings",StringComparison.OrdinalIgnoreCase)?"مدخرات العائلة تحقق فوائد.":"أنت في فئة «باكن سيت». واصل زيادة مدخرات العائلة للوصول إلى الهدف التالي والحصول على فوائد أعلى.";return Task.FromResult(StyledAreaText.IsStyled(source)?StyledAreaText.Encode([new(translated)]):translated);}
+ }
+
  static void Text(DrawingContext dc,string text,double x,double y,double size,bool bold=false,Brush? brush=null,bool right=false)=>dc.DrawText(new FormattedText(text,System.Globalization.CultureInfo.GetCultureInfo("en-US"),FlowDirection.LeftToRight,new Typeface(new FontFamily("Segoe UI"),FontStyles.Normal,bold?FontWeights.Bold:FontWeights.Normal,FontStretches.Normal),size,brush??Brushes.White,1){MaxTextWidth=1000,TextAlignment=right?TextAlignment.Right:TextAlignment.Left},new Point(x,y));
  static RenderTargetBitmap Bitmap(DrawingVisual drawing,int w=1280,int h=720){var b=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);b.Render(drawing);return b;}
  static Frame Pixels(BitmapSource b){var data=new byte[b.PixelWidth*b.PixelHeight*4];b.CopyPixels(data,b.PixelWidth*4,0);return new(data,b.PixelWidth,b.PixelHeight,b.PixelWidth*4);}
@@ -32,7 +36,7 @@ public static class RepairReviewRenderer084
    string expected=variant==0?"نولا":variant==1?"مختبر روكريدج":"منشأة سيبر";
    for(int n=0;n<45;n++){at+=100;session.ProcessAsync(frame).GetAwaiter().GetResult();Task.Delay(15).GetAwaiter().GetResult();}
    var shown=events.LastOrDefault(c=>c.Id==area.Id&&!c.Clear);if(shown is null||!shown.Text.Contains(expected)||shown.Panel is null||shown.Output!=area.Output)throw new InvalidOperationException("Map case "+variant+" lost title or authored output: "+shown?.Text);
-   if(variant==0&&(!shown.Text.Contains("الطراز")||!shown.Text.Contains("رسمي")||!shown.Text.Contains("المزايا")))throw new InvalidOperationException("Store fields incomplete: "+shown.Text);
+   if(variant==0&&(!shown.Text.Contains("الطراز")||!shown.Text.Contains("رسمي")||!shown.Text.Contains("المزايا")))throw new InvalidOperationException("Store fields incomplete: "+shown.Text+"\nOCR: "+raw.Text);
    if(variant==1&&!shown.Text.Contains("كيتي ليتر"))throw new InvalidOperationException("Mission heading lost");
    if(variant==2&&(!shown.Text.Contains("الحراسة")||!shown.Text.Contains("قيمة الغنيمة")))throw new InvalidOperationException("Facility fields lost");
    if(events.Any(c=>c.Id!=area.Id&&!c.Clear))throw new InvalidOperationException("Phone claimed map case "+variant);

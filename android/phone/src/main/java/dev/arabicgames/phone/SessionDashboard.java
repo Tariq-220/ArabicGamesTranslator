@@ -9,7 +9,7 @@ final class SessionDashboard {
   root.removeView(player);root.addView(player,Math.min(1,root.getChildCount()),new LinearLayout.LayoutParams(-1,compactHeight));
   expand=new Button(a);expand.setText("⛶");expand.setContentDescription("تكبير أو تصغير معاينة اللعبة");expand.setTag("expand-player");expand.setTextColor(Ui.TEXT);expand.setBackground(Ui.background(a,0xc0183c50));FrameLayout.LayoutParams ep=new FrameLayout.LayoutParams(Ui.dp(a,44),Ui.dp(a,40),Gravity.TOP|Gravity.LEFT);ep.setMargins(Ui.dp(a,8),Ui.dp(a,8),0,0);player.addView(expand,ep);
   options=Ui.column(a);options.setPadding(Ui.dp(a,14),0,Ui.dp(a,14),Ui.dp(a,12));options.addView(Ui.text(a,"جاهز للترجمة",24));
-  for(int i=root.getChildCount()-1;i>=0;i--){View child=root.getChildAt(i);if(child instanceof ConnectionBar){root.removeViewAt(i);options.addView(child);}}
+  for(int i=root.getChildCount()-1;i>=0;i--){View child=root.getChildAt(i);if(child instanceof ConnectionBar){root.removeViewAt(i);root.addView(child,Math.min(2,root.getChildCount()),new LinearLayout.LayoutParams(-1,-2));}}
   row(a,options,"المترجم  ›  "+AiPreferences.label(AiPreferences.provider(a))+" · العربية",AiSettingsActivity.class);
   row(a,options,"مناطق القراءة والبطاقات  ›",ReadingCardsActivity.class);
   row(a,options,"التوقيت وتحسين السرعة  ›",TimingActivity.class);

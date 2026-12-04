@@ -18,7 +18,7 @@ final class AiClient {
   if(source.length()>1200)throw new Failure("النص المقروء طويل جدًا. اضبط منطقة الترجمة بدل القوائم.");
   try{return send(config,source,context,endpoint(config));}catch(IllegalArgumentException e){throw new Failure("عنوان خادم الكمبيوتر غير صالح. راجع العنوان المحلي والمنفذ.");}
  }
- static String translateIndependent(AiPreferences.Config config,String source)throws Failure{if(!AiPreferences.DEEPL.equals(config.provider))return translate(config,source,java.util.Collections.emptyList());if(source.length()>1200)throw new Failure("ضيّق منطقة القراءة.");if(!config.cloud()||config.key.isEmpty())throw new Failure("اختر المحرك ومفتاحه أولًا.");return sendOnce(config,source,java.util.Collections.emptyList(),endpoint(config),0);}
+ static String translateIndependent(AiPreferences.Config config,String source)throws Failure{if(!AiPreferences.DEEPL.equals(config.provider))return translate(config,source,java.util.Collections.emptyList());if(source.length()>5000)throw new Failure("نص البطاقة أطول من الحد.");if(!config.cloud()||config.key.isEmpty())throw new Failure("اختر المحرك ومفتاحه أولًا.");return sendOnce(config,source,java.util.Collections.emptyList(),endpoint(config),0);}
  static String endpoint(AiPreferences.Config config){
   if(AiPreferences.LAN.equals(config.provider))return LocalEndpoint.validate(config.endpoint)+"/translate";
   if(AiPreferences.DEEPL.equals(config.provider))return config.key.endsWith(":fx")?"https://api-free.deepl.com/v2/translate":"https://api.deepl.com/v2/translate";
@@ -37,7 +37,7 @@ final class AiClient {
   String response=exchange(config,source,context,endpoint,deadline,null);try{return AiRequest.parse(config.provider,response);}catch(Exception error){throw new Failure("أعاد المحرك ردًا غير صالح.",0,1000,false,"invalid_response");}
  }
  static java.util.List<String> sendManyIndependent(AiPreferences.Config config,java.util.List<String> texts,String endpoint)throws Failure{
-  if(!AiPreferences.DEEPL.equals(config.provider)||texts.isEmpty()||texts.size()>4||texts.stream().anyMatch(t->t.isEmpty()||t.length()>1200))throw new Failure("دفعة نصوص غير صالحة.");
+  if(!AiPreferences.DEEPL.equals(config.provider)||texts.isEmpty()||texts.size()>4||texts.stream().anyMatch(t->t.isEmpty()||t.length()>5000))throw new Failure("دفعة نصوص غير صالحة.");
   String raw=exchange(config,texts.get(0),java.util.Collections.emptyList(),endpoint,0,texts);try{
    org.json.JSONArray values=new org.json.JSONObject(raw).getJSONArray("translations");if(values.length()!=texts.size())throw new Exception();java.util.List<String> result=new java.util.ArrayList<>();
    for(int i=0;i<values.length();i++)try{result.add(AiRequest.parse(config.provider,new org.json.JSONObject().put("translations",new org.json.JSONArray().put(values.getJSONObject(i))).toString()));}catch(Exception invalid){result.add("");}return result;

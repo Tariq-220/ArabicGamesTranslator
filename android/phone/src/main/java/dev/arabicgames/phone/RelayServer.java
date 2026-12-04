@@ -22,6 +22,11 @@ final class RelayServer extends NanoHTTPD {
   if(!ticket.equals(pendingTicket)||!s.getRemoteIpAddress().equals(pendingIp))return newFixedLengthResponse(Response.Status.SERVICE_UNAVAILABLE,"text/plain","Pairing busy");
   Response r=newFixedLengthResponse(Response.Status.OK,"application/json",approved?"{\"code\":\""+code+"\"}":"{\"pending\":true}");r.addHeader("Cache-Control","no-store");return r;
  }
+ private final Map<String,JSONObject> areaState=new LinkedHashMap<>();private final Map<String,Long> areaUntil=new HashMap<>();
+ private final Map<String,String> linkedScreens=new HashMap<>();
+ synchronized void linkScreen(String ip,String tvCode){if((linkedScreens.size()<8||linkedScreens.containsKey(ip))&&dev.arabicgames.Pairing.privateIpv4(ip)&&tvCode.matches("[0-9]{8}"))linkedScreens.put(ip,tvCode);}
+ synchronized void unlinkScreen(String ip){linkedScreens.remove(ip);}
+ synchronized void confirmScreen(String ip){if(context!=null&&linkedScreens.containsKey(ip))context.getSharedPreferences("relay",0).edit().putString("linked-screens",new JSONObject(linkedScreens).toString()).apply();}
  private String lastText;private long lastUntil,revision;
  private final Map<String,Long> pollingSeen=new ConcurrentHashMap<>();
  private final Set<Stream> streams = ConcurrentHashMap.newKeySet();
@@ -32,14 +37,14 @@ final class RelayServer extends NanoHTTPD {
  RelayServer(String code,int port) { this(code,port,2500); }
  RelayServer(String code,int port,long heartbeatMs){this(code,port,heartbeatMs,null);}
  RelayServer(String code,android.content.Context context){this(code,8787,2500,context);}
- private RelayServer(String code,int port,long heartbeatMs,android.content.Context context){super(port);this.code=code;this.heartbeatMs=heartbeatMs;this.context=context==null?null:context.getApplicationContext();active=this;}
+ private RelayServer(String code,int port,long heartbeatMs,android.content.Context context){super(port);this.code=code;this.heartbeatMs=heartbeatMs;this.context=context==null?null:context.getApplicationContext();if(this.context!=null)try{JSONObject saved=new JSONObject(this.context.getSharedPreferences("relay",0).getString("linked-screens","{}"));for(java.util.Iterator<String> keys=saved.keys();keys.hasNext();){String ip=keys.next();linkScreen(ip,saved.optString(ip));}}catch(JSONException ignored){}active=this;}
  int clients() { long now=System.nanoTime()/1_000_000;pollingSeen.entrySet().removeIf(e->now-e.getValue()>5000);Set<String> active=new HashSet<>(receivers.keySet());active.addAll(pollingSeen.keySet());return active.size(); }
  private synchronized boolean allowed(String ip, String supplied) {
   long now=System.nanoTime()/1_000_000;
   long[] a=attempts.get(ip);
   if(a==null || now-a[0]>60000) { if(attempts.size()>256)attempts.clear(); a=new long[]{now,0};attempts.put(ip,a); }
   if(a[1]>=8)return false;
-  if(!code.equals(supplied)){a[1]++;return false;}return true;
+  if(!code.equals(supplied)&&!(supplied!=null&&supplied.equals(linkedScreens.get(ip)))){a[1]++;return false;}return true;
  }
  @Override public synchronized Response serve(IHTTPSession session) {
   if(session.getMethod()!=Method.GET)return newFixedLengthResponse(Response.Status.METHOD_NOT_ALLOWED,"text/plain","GET only");
@@ -50,13 +55,14 @@ final class RelayServer extends NanoHTTPD {
   if("/latest".equals(session.getUri())){
    if(pollingSeen.size()<16||pollingSeen.containsKey(receiver))pollingSeen.put(receiver,System.nanoTime()/1_000_000);
    long left=lastUntil-System.nanoTime()/1_000_000;boolean active=lastText!=null&&left>0;
-   try{String json=new JSONObject().put("revision",revision).put("active",active).put("text",active?lastText:"").put("duration",active?left:0).toString();Response r=newFixedLengthResponse(Response.Status.OK,"application/json; charset=utf-8",json);r.addHeader("Cache-Control","no-store");return r;}catch(Exception e){return newFixedLengthResponse(Response.Status.INTERNAL_ERROR,"text/plain","Unavailable");}
+   try{String json=new JSONObject().put("revision",revision).put("active",active).put("text",active?lastText:"").put("duration",active?left:0).put("style",new JSONObject(styleJson())).put("areas",liveAreas()).toString();Response r=newFixedLengthResponse(Response.Status.OK,"application/json; charset=utf-8",json);r.addHeader("Cache-Control","no-store");return r;}catch(Exception e){return newFixedLengthResponse(Response.Status.INTERNAL_ERROR,"text/plain","Unavailable");}
   }
   if(!"/events".equals(session.getUri()))return newFixedLengthResponse(Response.Status.NOT_FOUND,"text/plain","Not found");
   Stream old=receivers.remove(receiver);if(old!=null)old.close();
   if(streams.size()>=8)return newFixedLengthResponse(Response.Status.SERVICE_UNAVAILABLE,"text/plain","Receiver limit reached");
   Stream stream=new Stream(receiver);streams.add(stream);receivers.put(receiver,stream);if(context!=null)stream.offer(("event: style\ndata: "+styleJson()+"\n\n").getBytes(StandardCharsets.UTF_8));
   long remaining=lastUntil-System.nanoTime()/1_000_000;if(lastText!=null&&remaining>0)stream.offer(caption(lastText,(int)remaining,revision));
+  for(JSONObject area:liveAreaValues())stream.offer(event("area",area.toString()));
   Response r=newChunkedResponse(Response.Status.OK,"text/event-stream; charset=utf-8",stream);
   r.addHeader("Cache-Control","no-store");r.addHeader("X-Content-Type-Options","nosniff");return r;
  }
@@ -67,15 +73,18 @@ final class RelayServer extends NanoHTTPD {
  private void localCaption(String text,int ms,boolean clear){if(context==null)return;try{JSONObject c=card(),style=new JSONObject(styleJson());Status.areaCaptions.put("dialogue",new JSONObject().put("id","dialogue").put("revision",LOCAL_CAPTION_SEQUENCE.incrementAndGet()).put("clear",clear).put("text",text).put("duration",ms).put("output",c.optJSONObject("output")).put("fontSize",c.optInt("fontSize",28)).put("background",c.optInt("background",72)).put("appearance",style.optJSONObject("appearance")));}catch(JSONException ignored){}}
  private String captionJson(String text,int ms,long revision){try{return new JSONObject().put("text",text).put("duration",ms).put("revision",revision).put("customPlacement",true).put("box",card().optJSONObject("output")).toString();}catch(Exception e){return "{}";}}
  private byte[] caption(String text,int ms,long revision){return ("event: subtitle\ndata: "+captionJson(text,ms,revision)+"\n\n").getBytes(StandardCharsets.UTF_8);}
- synchronized void area(JSONObject value){broadcast("area",value.toString());}
+ private java.util.List<JSONObject> liveAreaValues(){long now=System.nanoTime()/1_000_000;java.util.List<JSONObject> result=new ArrayList<>();for(String id:new ArrayList<>(areaState.keySet())){long left=areaUntil.getOrDefault(id,0L)-now;if(left<=0){areaState.remove(id);areaUntil.remove(id);continue;}try{result.add(new JSONObject(areaState.get(id).toString()).put("duration",left));}catch(JSONException ignored){}}return result;}
+ private org.json.JSONArray liveAreas(){return new org.json.JSONArray(liveAreaValues());}
+ synchronized void area(JSONObject value){String id=value.optString("id");if(id.isEmpty())return;if(value.optBoolean("clear")){areaState.remove(id);areaUntil.remove(id);}else if(areaState.size()<16||areaState.containsKey(id)){areaState.put(id,value);areaUntil.put(id,System.nanoTime()/1_000_000+Math.max(1,Math.min(30000,value.optInt("duration",5000))));}broadcast("area",value.toString());}
  synchronized void openTvPanel(){broadcast("settings","{}");}
  synchronized void clear() { lastText=null;lastUntil=0;revision++;localCaption("",0,true);broadcast("clear","{\"revision\":"+revision+"}"); }
- private void broadcast(String event,String json) { byte[] data=("event: "+event+"\ndata: "+json+"\n\n").getBytes(StandardCharsets.UTF_8);for(Stream s:streams)s.offer(data); }
+ private static byte[] event(String event,String json){return ("event: "+event+"\ndata: "+json+"\n\n").getBytes(StandardCharsets.UTF_8);}
+ private void broadcast(String event,String json) {byte[] data=event(event,json);for(Stream s:streams)s.offer(data);}
  @Override public void stop() { if(active==this)active=null; for(Stream s:streams)s.close();pollingSeen.clear();super.stop(); }
  private final class Stream extends InputStream {
   final String receiver;
   Stream(String receiver){this.receiver=receiver;}
-  final ArrayBlockingQueue<byte[]> queue=new ArrayBlockingQueue<>(4);
+  final ArrayBlockingQueue<byte[]> queue=new ArrayBlockingQueue<>(32);
   volatile boolean closed;byte[] current=new byte[0];int pos;
   void offer(byte[] data) { if(!queue.offer(data)){queue.poll();queue.offer(data);} }
   public int read() throws IOException { byte[] b=new byte[1];int n=read(b,0,1);return n<0?-1:b[0]&255; }

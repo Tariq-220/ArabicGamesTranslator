@@ -20,6 +20,7 @@ final class ReadingCards {
   a.put(card("menu","القوائم","menu",box(.02,.02,.98,.96),box(.02,.02,.98,.96),mode.equals("all")||mode.equals("left")||mode.equals("right")));
   if(!mode.equals("subtitles")){int index=mode.equals("phoneLeft")?2:mode.equals("phoneRight")?1:6;a.getJSONObject(index).put("source",box(old[0],old[1],old[0]+old[2],old[1]+old[3]));}
   a.put(card("bike-phone","جوال الدباب","phone",box(.015,.08,.49,.98),box(.62,.12,.94,.95),false));
+  a.put(card("controls","تعليمات الأزرار","controls",box(.76,.64,.995,.99),box(.52,.64,.76,.99),false));
   return a;
  }
  static synchronized JSONArray load(Context c){android.content.SharedPreferences p=c.getSharedPreferences("reading",0);try{String raw=p.getString(KEY,null);if(raw!=null){if(!p.getBoolean("baseline-065",false))p.edit().putString("cards-before-065",raw).putString("cards-baseline-previous-v1",p.getString(BASE,raw)).putString(BASE,raw).putBoolean("baseline-065",true).apply();return new JSONArray(raw);}JSONArray a=defaults(c);p.edit().putString(KEY,a.toString()).putString(BASE,a.toString()).putBoolean("baseline-065",true).apply();return a;}catch(JSONException e){try{return defaults(c);}catch(JSONException impossible){return new JSONArray();}}}

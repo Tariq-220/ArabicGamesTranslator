@@ -7,7 +7,8 @@ import android.view.*;
 import android.widget.*;
 
 public final class AiSettingsActivity extends Activity {
- private final String[] providers={AiPreferences.LOCAL,AiPreferences.GEMINI,AiPreferences.OPENAI,AiPreferences.DEEPL,AiPreferences.LAN,AiPreferences.GOOGLE,AiPreferences.NATIVE};
+ private String[] providers={AiPreferences.LOCAL,AiPreferences.GEMINI,AiPreferences.OPENAI,AiPreferences.DEEPL,AiPreferences.GOOGLE,AiPreferences.NATIVE};
+ private boolean online(String p){return !AiPreferences.LOCAL.equals(p)&&!AiPreferences.NATIVE.equals(p);}
  private Spinner provider,modelChoice;private EditText model,game,key,address;private CheckBox consent;private TextView feedback;
  private String editingProvider;
  private final java.util.Map<String,String> keyDrafts=new java.util.HashMap<>(),modelDrafts=new java.util.HashMap<>();
@@ -21,13 +22,14 @@ public final class AiSettingsActivity extends Activity {
  }
  @Override public void onCreate(Bundle saved){
   LiveTools.theme(this);super.onCreate(saved);getWindow().setStatusBarColor(Ui.BG);getWindow().setNavigationBarColor(Ui.BG);
+  if(AiPreferences.LAN.equals(AiPreferences.provider(this)))providers=new String[]{AiPreferences.LOCAL,AiPreferences.GEMINI,AiPreferences.OPENAI,AiPreferences.DEEPL,AiPreferences.GOOGLE,AiPreferences.NATIVE,AiPreferences.LAN};
   Draft retained=(Draft)getLastNonConfigurationInstance();if(retained!=null){keyDrafts.putAll(retained.keys);modelDrafts.putAll(retained.models);}
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
   LinearLayout root=Ui.column(this);root.setPadding(Ui.dp(this,16),Ui.dp(this,16),Ui.dp(this,16),Ui.dp(this,20));root.setBackgroundColor(Ui.BG);
   root.addView(Ui.text(this,"محرك الترجمة",26));
-  root.addView(Ui.text(this,"المحلي بلا إنترنت. Gemini وOpenAI وDeepL تترجم نص الحوار مع السياق؛ لا نرسل صور اللعبة. تحتاج مفتاح API خاصًا بالخدمة، وقد تُحتسب تكلفة حسب حسابك. الترجمة تحتاج تجربة فعلية للمقارنة.",15));
+  root.addView(Ui.text(this,"اختر المحرك واحفظ مفتاحه. يُرسل نص اللعبة فقط إلى الخدمة المختارة؛ إعدادات البطاقات منفصلة.",15));
   root.addView(Ui.text(this,"المحرك",16));provider=new Spinner(this);
-  provider.setAdapter(optionAdapter(new String[]{"محلي — بدون إنترنت","Gemini — سحابي","OpenAI — سحابي","DeepL — ترجمة متخصصة","QuickMT / Jisr على الكمبيوتر","Google — إنترنت بدون مفتاح","QuickMT / جسر — على الجوال بدون إنترنت"}));LinearLayout engineRow=new LinearLayout(this);engineRow.setOrientation(LinearLayout.HORIZONTAL);engineRow.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+  provider.setAdapter(optionAdapter(java.util.Arrays.stream(providers).map(AiPreferences::label).toArray(String[]::new)));LinearLayout engineRow=new LinearLayout(this);engineRow.setOrientation(LinearLayout.HORIZONTAL);engineRow.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
   engineRow.addView(provider,new LinearLayout.LayoutParams(0,-2,1));
   apiLink=Ui.button(this,engineRow,"API ↗",false,()->{
    String selected=providers[provider.getSelectedItemPosition()];String url;
@@ -41,10 +43,6 @@ public final class AiSettingsActivity extends Activity {
   apiLink.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));apiLink.setMinWidth(Ui.dp(this,76));
   root.addView(engineRow);
   address=field(root,InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);address.setHint("عنوان خادم كمبيوترك: http://192.168.0.10:8790");address.setText(AiPreferences.prefs(this).getString("lanAddress",""));address.setVisibility(View.GONE);
-  root.addView(Ui.text(this,"اختر «على الجوال» للتشغيل المحلي، أو «على الكمبيوتر» لاستخدام خادم اللابتوب. الاتصال بالخادم المنزلي يحتاج رمز الربط فقط.",13));
-  Ui.button(this,root,"التحكم بالتأخير وسرعة القراءة المحلية",false,()->LiveTools.navigate(this,TimingActivity.class));
-  Ui.button(this,root,"تنزيل / إدارة QuickMT وجسر على الجوال",false,()->LiveTools.navigate(this,LocalModelsActivity.class));
-  root.addView(Ui.text(this,"اختر النموذج من القائمة — لا تحتاج كتابة اسمه",15));
   modelChoice=new Spinner(this);modelChoice.setTag("model-choice");modelChoice.setMinimumHeight(Ui.dp(this,52));modelChoice.setBackground(Ui.background(this,Ui.CARD));root.addView(modelChoice,new LinearLayout.LayoutParams(-1,-2));
   model=field(root,InputType.TYPE_CLASS_TEXT);model.setHint("اسم نموذج مخصص — خيار متقدم فقط");model.setVisibility(View.GONE);
   root.addView(Ui.text(this,"اسم اللعبة للسياق",15));game=field(root,InputType.TYPE_CLASS_TEXT);game.setText(AiPreferences.prefs(this).getString("game","Red Dead Redemption 2"));
@@ -56,16 +54,13 @@ public final class AiSettingsActivity extends Activity {
   fast=new CheckBox(this);fast.setText("وضع أسرع لـGemini: سياق سطر واحد بدل ثلاثة؛ قد تقل دقة ربط الحوار. سرعة الخدمة غير مضمونة.");fast.setTextColor(Ui.TEXT);fast.setChecked(AiPreferences.prefs(this).getBoolean("geminiFast",false));root.addView(fast);
   deepLFast=new CheckBox(this);deepLFast.setText("DeepL: سياق آخر سطر فقط بدل ثلاثة — جرّبه للمقارنة؛ قد يقل فهم الحوار، ولا يضمن سرعة الخدمة.");deepLFast.setTextColor(Ui.TEXT);deepLFast.setChecked(AiPreferences.prefs(this).getBoolean("deeplFast",false));root.addView(deepLFast);
   if(retained!=null){game.setText(retained.game);address.setText(retained.address);consent.setChecked(retained.consent);fast.setChecked(retained.fast);deepLFast.setChecked(retained.deepLFast);}
-  Ui.button(this,root,"تجربة Gemini Flash لجودة الحوار",false,()->{
-   provider.setSelection(1);provider.post(()->{model.setText("gemini-3.8-flash");modelDrafts.put(AiPreferences.GEMINI,"gemini-3.8-flash");showModelChoices(AiPreferences.GEMINI,"gemini-3.8-flash");fast.setChecked(false);feedback.setText("إعداد تجربة: Gemini 3.8 Flash مع سياق 3 سطور وتفكير low. يحتاج مفتاحك وموافقتك؛ التكلفة والسرعة قد تختلف. احفظ أو استخدم للجلسة، ثم قارن المشهد نفسه.");});
-  });
   feedback=Ui.text(this,"المفتاح يُحفظ مشفّرًا على الجهاز. لا يُرسل إلى الشاشة. لا يوجد تبديل صامت إلى المحلي عند فشل AI.",14);root.addView(feedback);
   provider.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
    public void onNothingSelected(android.widget.AdapterView<?> parent){}
    public void onItemSelected(android.widget.AdapterView<?> parent,View v,int position,long id){
     String p=providers[position];if(p.equals(editingProvider))return;
     if(editingProvider!=null){keyDrafts.put(editingProvider,key.getText().toString());modelDrafts.put(editingProvider,model.getText().toString());}
-    editingProvider=p;boolean online=position!=0&&position!=6,needsKey=online&&!AiPreferences.GOOGLE.equals(p);model.setEnabled(needsKey&&!AiPreferences.DEEPL.equals(p));keyCaption.setVisibility(needsKey?View.VISIBLE:View.GONE);apiLink.setText(AiPreferences.NATIVE.equals(p)?"نماذج ↓":"API ↗");key.setEnabled(needsKey);key.setVisibility(online?View.VISIBLE:View.GONE);consent.setEnabled(online);consent.setVisibility(online?View.VISIBLE:View.GONE);
+    editingProvider=p;boolean online=online(p),needsKey=online&&!AiPreferences.GOOGLE.equals(p);model.setEnabled(needsKey&&!AiPreferences.DEEPL.equals(p));keyCaption.setVisibility(needsKey?View.VISIBLE:View.GONE);apiLink.setText(AiPreferences.NATIVE.equals(p)?"نماذج ↓":"API ↗");key.setEnabled(needsKey);key.setVisibility(needsKey?View.VISIBLE:View.GONE);consent.setEnabled(online);consent.setVisibility(online?View.VISIBLE:View.GONE);
     address.setVisibility(AiPreferences.LAN.equals(p)?View.VISIBLE:View.GONE);fast.setVisibility(AiPreferences.GEMINI.equals(p)?View.VISIBLE:View.GONE);deepLFast.setVisibility(AiPreferences.DEEPL.equals(p)?View.VISIBLE:View.GONE);testButton.setVisibility(online?View.VISIBLE:View.GONE);testButton.setText(needsKey?"حفظ واختبار API":"حفظ واختبار الاتصال");
     model.setText(modelDrafts.getOrDefault(p,AiPreferences.prefs(AiSettingsActivity.this).getString(p+".model",AiPreferences.defaultModel(p))));key.setText(keyDrafts.getOrDefault(p,""));showModelChoices(p,model.getText().toString());
     boolean stored=!AiPreferences.prefs(AiSettingsActivity.this).getString(p+".key","").isEmpty();
@@ -73,9 +68,9 @@ public final class AiSettingsActivity extends Activity {
     feedback.setText(AiPreferences.GOOGLE.equals(p)?"Google يرسل النص عبر الإنترنت بدون مفتاح، وليس Google Cloud API الرسمي. يحتاج موافقتك وقد يتوقف أو يحدد الطلبات. لا يُرسل سياق الحوارات السابقة.":AiPreferences.sessionOnly(p)?"المفتاح يعمل لهذه الجلسة فقط، وسيحتاج إدخالًا بعد إنهاء عملية التطبيق.":stored?"يوجد مفتاح محفوظ لـ"+AiPreferences.label(p)+". الخانة الفارغة لا تعني أنه انحذف؛ الصق مفتاحًا جديدًا لاستبداله.":online?"لا يوجد مفتاح محفوظ لـ"+AiPreferences.label(p)+". الصق المفتاح وفعّل الموافقة ثم احفظ.":"المحلي لا يحتاج مفتاح API.");
    }
   });
-  String active=retained!=null?retained.provider:AiPreferences.provider(this);provider.setSelection(AiPreferences.NATIVE.equals(active)?6:AiPreferences.GOOGLE.equals(active)?5:AiPreferences.LAN.equals(active)?4:AiPreferences.DEEPL.equals(active)?3:AiPreferences.OPENAI.equals(active)?2:AiPreferences.GEMINI.equals(active)?1:0);
+  String active=retained!=null?retained.provider:AiPreferences.provider(this);provider.setSelection(Math.max(0,java.util.Arrays.asList(providers).indexOf(active)));
   saveButton=Ui.button(this,root,"حفظ المحرك والعودة",true,()->{
-   if(provider.getSelectedItemPosition()!=0&&provider.getSelectedItemPosition()!=6&&!consent.isChecked()){
+   if(online(providers[provider.getSelectedItemPosition()])&&!consent.isChecked()){
     new android.app.AlertDialog.Builder(this).setTitle("الموافقة على إرسال الحوار")
      .setMessage("سيرسل التطبيق نص حوار اللعبة وسياقه إلى "+AiPreferences.label(providers[provider.getSelectedItemPosition()])+" لترجمته. تطبق سياسة الخدمة وتكلفة حسابك. هل توافق على حفظ هذا الاختيار؟")
      .setPositiveButton("أوافق وأحفظ",(dialog,which)->{consent.setChecked(true);saveButton.performClick();})
@@ -83,7 +78,7 @@ public final class AiSettingsActivity extends Activity {
    }
    try{
     String gameName=game.getText().toString();if(gameName.length()>100)throw new IllegalArgumentException("اسم اللعبة طويل جدًا؛ استخدم أقل من 100 حرف.");
-    if(provider.getSelectedItemPosition()==4)AiPreferences.prefs(this).edit().putString("lanAddress",LocalEndpoint.validate(address.getText().toString())).apply();
+    if(AiPreferences.LAN.equals(providers[provider.getSelectedItemPosition()]))AiPreferences.prefs(this).edit().putString("lanAddress",LocalEndpoint.validate(address.getText().toString())).apply();
     AiPreferences.save(this,providers[provider.getSelectedItemPosition()],model.getText().toString().trim(),gameName,key.getText().toString(),consent.isChecked());
     AiPreferences.prefs(this).edit().putBoolean("geminiFast",fast.isChecked()).putBoolean("deeplFast",deepLFast.isChecked()).apply();
     key.setText("");CaptureService.translationChanged();Status.message="تم اختيار محرك "+AiPreferences.label(AiPreferences.provider(this))+". ابدأ قراءة اللعبة للمقارنة.";finish();
@@ -93,7 +88,7 @@ public final class AiSettingsActivity extends Activity {
   Ui.button(this,root,"استخدام لهذه الجلسة فقط",false,()->{
    try{
     if(provider.getSelectedItemPosition()==0)throw new IllegalArgumentException("اختر Gemini أو OpenAI أو DeepL أولًا.");
-    String endpoint=provider.getSelectedItemPosition()==4?LocalEndpoint.validate(address.getText().toString()):"";
+    String endpoint=AiPreferences.LAN.equals(providers[provider.getSelectedItemPosition()])?LocalEndpoint.validate(address.getText().toString()):"";
     AiPreferences.useForSession(providers[provider.getSelectedItemPosition()],model.getText().toString().trim(),game.getText().toString(),key.getText().toString(),consent.isChecked(),provider.getSelectedItemPosition()==3?deepLFast.isChecked():fast.isChecked(),endpoint);
     key.setText("");CaptureService.translationChanged();Status.message="AI يعمل بمفتاح مؤقت في الذاكرة لهذه الجلسة فقط. لم يُحفظ على الجهاز.";finish();
    }catch(IllegalArgumentException e){feedback.setText(e.getMessage());}

@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package dev.arabicgames.phone;
+import android.graphics.*;import android.util.Base64;import java.util.*;
+/** Retain source artwork and glyphs at source resolution; erase only the detected text. */
+final class CardSourceImage{
+ static String make(Bitmap frame,List<PhoneAreas.Row> rows){Bitmap clean=frame.copy(Bitmap.Config.ARGB_8888,true);try{Canvas canvas=new Canvas(clean);Paint paint=new Paint();for(PhoneAreas.Row row:rows){if(MapCardPolicy.ready(row.source)!=null&&row.source.matches("[0-9$£€%,./ ?+–—-]+"))continue;paint.setColor(CaptionVisual.color(row.background,Color.TRANSPARENT));RectF b=row.box;canvas.drawRect(Math.max(0,b.left*frame.getWidth()-2),Math.max(0,b.top*frame.getHeight()-1),Math.min(frame.getWidth(),b.right*frame.getWidth()+2),Math.min(frame.getHeight(),b.bottom*frame.getHeight()+1),paint);}return encode(clean);}finally{clean.recycle();}}
+ private static String encode(Bitmap bitmap){java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();bitmap.compress(Bitmap.CompressFormat.PNG,100,bytes);return bytes.size()>800000?"":Base64.encodeToString(bytes.toByteArray(),Base64.NO_WRAP);}
+ static String crop(String encoded,double l,double t,double r,double b){Bitmap bitmap=null,crop=null;try{byte[] bytes=Base64.decode(encoded,Base64.DEFAULT);bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length);if(bitmap==null)return "";int x=(int)(l*bitmap.getWidth()),y=(int)(t*bitmap.getHeight());crop=Bitmap.createBitmap(bitmap,x,y,Math.max(1,Math.min(bitmap.getWidth()-x,(int)Math.ceil((r-l)*bitmap.getWidth()))),Math.max(1,Math.min(bitmap.getHeight()-y,(int)Math.ceil((b-t)*bitmap.getHeight()))));return encode(crop);}catch(RuntimeException e){return "";}finally{if(crop!=null&&crop!=bitmap)crop.recycle();if(bitmap!=null)bitmap.recycle();}}
+}
