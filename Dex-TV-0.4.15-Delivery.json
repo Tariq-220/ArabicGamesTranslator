@@ -1,0 +1,12 @@
+{
+  "name": "Dex-TV-0.4.15.apk",
+  "version": "0.4.15",
+  "source": "51fe8fc60016635261c5e62b9de69cfc6ee9a964",
+  "build_ci": 47375700058,
+  "tests": 35,
+  "bytes": 1861162,
+  "sha256": "5161625aa89610608dd7d75730966cab0d742372d52a813bd180a129775a2438",
+  "certificate_sha256": "8bfb9b64929ed8a0565eaf89ab61469ef91370ce968e5a99873fa437d62e02ca",
+  "windows_or_phone_changed": false,
+  "physical_tv_tested": false
+}
