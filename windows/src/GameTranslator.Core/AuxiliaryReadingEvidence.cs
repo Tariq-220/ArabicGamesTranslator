@@ -26,7 +26,7 @@ public static class AuxiliaryReadingEvidence
         if(kind is not (ReadingAreaKind.Instructions or ReadingAreaKind.MapCard))return reading;
         if(reading.Lines.Count(l=>Regex.IsMatch(l.Text.Trim(),@"^(?:Third Party Notices|Privacy & Cookies|Terms of Use)$",RegexOptions.IgnoreCase))>=2)return Reading.Empty;
         if(kind==ReadingAreaKind.MapCard)reading=new Reading(reading.Lines.Select(l=>l with{Text=MapTextPieces.CleanRow(l.Text)}));
-        var result=new Reading(reading.Lines.Where(l=>!IsControl(l.Text)&&!PhoneReadingEvidence.IsDialogue(l.Text)&&(l.Text.Count(char.IsLetter)>=2||kind==ReadingAreaKind.MapCard&&MapFieldText.Value(l.Text))&&
+        var result=new Reading(reading.Lines.Where(l=>!IsControl(l.Text)&&!PhoneReadingEvidence.IsDialogue(l.Text)&&(l.Text.Count(char.IsLetter)>=2||kind==ReadingAreaKind.MapCard&&(MapFieldText.Value(l.Text)||MapFieldText.NumericToken(l.Text)&&l.Box is {} valueBox&&reading.Lines.Any(label=>label.Text.Trim().Equals("GOAL",StringComparison.OrdinalIgnoreCase)&&label.Box is {} goalBox&&Math.Abs((valueBox.Top+valueBox.Bottom-goalBox.Top-goalBox.Bottom)/2)<Math.Max(valueBox.Bottom-valueBox.Top,goalBox.Bottom-goalBox.Top))))&&
             (kind!=ReadingAreaKind.Instructions||!Regex.IsMatch(l.Text.Trim(),@"^[•·\s]*(?:a\s*)?ct$|^NIN$",RegexOptions.IgnoreCase))));
         if(kind!=ReadingAreaKind.MapCard)return result;
         // A dark patch behind a vehicle/name/HUD is insufficient. A map description has prose;
