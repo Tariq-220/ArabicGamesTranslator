@@ -1,0 +1,18 @@
+{
+  "tests": 191,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "source": "054bae9c9d59c0f55113ba683139c8d0dd2bfd3c",
+  "build_ci": 47407890603,
+  "verification": "Production OCR-selection-to-HTTP-to-Arabic-renderer-and-TV-relay tested with deterministic OCR fixtures and local HTTP responses; no physical-phone or real DeepL-account test.",
+  "name": "Dex-Android-0.5.7-arm64.apk",
+  "version": "0.5.7",
+  "versionCode": 34,
+  "bytes": 48109495,
+  "sha256": "d21df2a39725a3e16899c50668eab111510d762730ce087e3ce030e607636779",
+  "certificate_sha256": "8bfb9b64929ed8a0565eaf89ab61469ef91370ce968e5a99873fa437d62e02ca",
+  "windows_or_tv_changed": false,
+  "physical_phone_tested": false,
+  "deepl_live_latency_measured": false
+}
