@@ -4,7 +4,7 @@ import android.graphics.Rect;import android.graphics.RectF;import com.google.mlk
 /** Select subtitle lines in video coordinates, including split speaker/body OCR lines. */
 final class DialogueRegion{
  static final float[] RECOVERY={.10f,.58f,.80f,.41f};
- static int settle(String text,int configured){return configured>0&&!text.contains("\n")&&text.length()<=220&&(PhoneAreas.dialogue(text)||text.trim().split("\\s+").length>=2)&&text.matches("(?s).*[.!?…]$")?0:configured;}
+ static int settle(String text,int configured){return configured>0&&text.length()<=220&&(PhoneAreas.dialogue(text.split("\n")[0])||!text.contains("\n")&&text.trim().split("\\s+").length>=2)&&text.matches("(?s).*[.!?…]$")?0:configured;}
  static boolean central(Rect b,int width,int height,float[] roi){float x=roi[0]+roi[2]*b.exactCenterX()/Math.max(1,width),y=roi[1]+roi[3]*b.exactCenterY()/Math.max(1,height);return x>=.18f&&x<=.82f&&y>=.48f;}
  static final class Line{final String text;final Rect box;Line(String text,Rect box){this.text=text;this.box=box;}}
  static final class Selection{final String text,reason;final int rawLines,accepted;final Rect bounds;final boolean labelled;Selection(String text,String reason,int rawLines,int accepted,Rect bounds,boolean labelled){this.text=text;this.reason=reason;this.rawLines=rawLines;this.accepted=accepted;this.bounds=bounds;this.labelled=labelled;}}
