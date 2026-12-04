@@ -29,7 +29,8 @@ try {
     $BasePath=[IO.Path]::GetFullPath($BasePath).TrimEnd([IO.Path]::DirectorySeparatorChar)
     if($old -and $old.version -match '^\d+\.\d+\.\d+$' -and [version]$old.version -gt [version]$manifest.version){throw 'A newer version is already installed.'}
     foreach($name in @('GameTranslator.RemotePlay.dll','GameTranslator.TvInstall.dll')){if(-not(Test-Path -LiteralPath (Join-Path $BasePath $name))){throw 'Existing app files are incomplete; use the complete installer instead.'}}
-    $versions=Join-Path $InstallRoot 'versions'
+    $payloadRoot=if($old -and $old.root){[string]$old.root}else{$InstallRoot}
+    $versions=Join-Path $payloadRoot 'versions'
     $target=Join-Path $versions ($manifest.version+'-fix-'+[Guid]::NewGuid().ToString('N').Substring(0,8))
     if([IO.Path]::GetFullPath($target).StartsWith($BasePath+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){throw 'Cannot copy an app into its own subfolder.'}
     Write-Host 'Applying reading fix locally. No model or API key download is needed...'
@@ -43,10 +44,11 @@ try {
         }
         $shell=New-Object -ComObject WScript.Shell
         $shortcut=$shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'ArabicGames.lnk'))
-        $shortcut.TargetPath=Join-Path $target 'GameTranslator.exe';$shortcut.WorkingDirectory=$target;$shortcut.IconLocation=$shortcut.TargetPath;$shortcut.Save()
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Launch-Current.ps1') -Destination (Join-Path $InstallRoot 'Launch-Current.ps1') -Force
+        $shortcut.TargetPath=Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell/v1.0/powershell.exe';$shortcut.Arguments='-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "'+(Join-Path $InstallRoot 'Launch-Current.ps1')+'"';$shortcut.WorkingDirectory=$InstallRoot;$shortcut.IconLocation=Join-Path $target 'GameTranslator.exe';$shortcut.Save()
     }
     if(Test-Path -LiteralPath $currentFile){Copy-Item -LiteralPath $currentFile -Destination (Join-Path $InstallRoot 'previous.json') -Force}
-    @{version=[string]$manifest.version;path=$target}|ConvertTo-Json|Set-Content -LiteralPath ($currentFile+'.tmp') -Encoding UTF8
+    @{version=[string]$manifest.version;path=$target;root=$payloadRoot}|ConvertTo-Json|Set-Content -LiteralPath ($currentFile+'.tmp') -Encoding UTF8
     Move-Item -LiteralPath ($currentFile+'.tmp') -Destination $currentFile -Force
     if($TestMode){Write-Output $target;return}
     Start-Process -FilePath (Join-Path $target 'GameTranslator.exe') -WorkingDirectory $target

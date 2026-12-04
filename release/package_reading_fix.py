@@ -14,7 +14,7 @@ if __name__=='__main__':
   dst=out/'files'/relative;dst.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(src,dst)
   files.append({'path':relative,'sha256':hashlib.sha256(src.read_bytes()).hexdigest()})
  (out/'patch.json').write_text(json.dumps({'version':version,'files':files},indent=2),encoding='utf-8')
- for name in ['Reading-Fix.ps1','Reading-Fix.cmd']:shutil.copyfile(root/'installer'/name,out/name)
+ for name in ['Reading-Fix.ps1','Reading-Fix.cmd','Launch-Current.ps1']:shutil.copyfile(root/'installer'/name,out/name)
  for name in ['LICENSE','NOTICE']:shutil.copyfile(root/name,out/name)
  sha=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
  (out/'START-HERE-ar.txt').write_text('فك الضغط كاملًا ثم شغّل Reading-Fix.cmd. يكتشف النسخة الحالية ويثبت الإصلاح في مجلد جديد محليًا دون إعادة تنزيل النماذج أو حذف المفاتيح. إن طلب مجلدًا اختر الذي يحتوي GameTranslator.exe. بعد التشغيل اضغط بدء الترجمة؛ العربية على الكمبيوتر مطفأة حتى لا تحجب القراءة أثناء اللعب على التلفزيون. النسخة السابقة تبقى في مكانها.\nSource: https://github.com/Tariq-220/ArabicGamesTranslator/archive/'+sha+'.zip\n',encoding='utf-8-sig')

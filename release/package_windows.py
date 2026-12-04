@@ -30,11 +30,11 @@ def package(root,publish,runtime,output):
     archive=output/f'ArabicGames-Windows-{version}-Full-Install.zip'
     with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED,6) as z:
         for p,name in files:z.write(p,'ArabicGames-Windows/'+name)
-        for name in ['Install.ps1','Install.cmd','Rollback.cmd']:z.write(root/'installer'/name,name)
+        for name in ['Install.ps1','Install.cmd','Rollback.cmd','Launch-Current.ps1']:z.write(root/'installer'/name,name)
         z.writestr('manifest.json',json.dumps(manifest,ensure_ascii=False))
         z.writestr(f'ArabicGames-Source-{version}.zip',source.getvalue())
         z.write(root/'LICENSE','LICENSE');z.write(root/'NOTICE','NOTICE')
-        z.writestr('START-HERE-ar.txt','فك ضغط الحزمة وشغّل Install.cmd مرة واحدة. من بعدها يفحص التطبيق إصدارات GitHub وينزّل الجديد تلقائيًا خارج جلسة اللعب. اضغط تثبيت التحديث وإعادة التشغيل عندما يناسبك. المفاتيح والإعدادات محفوظة خارج مجلدات الإصدارات، والنسخة السابقة تبقى للرجوع عبر Rollback.cmd. تحميل التحديث يتطلب مستودع GitHub عامًا ومربوطًا داخل إعداد الإصدار.\n')
+        z.writestr('START-HERE-ar.txt','فك ضغط الحزمة وشغّل Install.cmd مرة واحدة، واختر مجلد التثبيت على C أو D. افتح البرنامج لاحقًا من اختصار ArabicGames الجديد على سطح المكتب. من بعدها يفحص التطبيق إصدارات GitHub وينزّل الجديد تلقائيًا خارج جلسة اللعب. اضغط تثبيت التحديث وإعادة التشغيل عندما يناسبك. المفاتيح والإعدادات محفوظة خارج مجلدات الإصدارات، والنسخة السابقة تبقى للرجوع عبر Rollback.cmd. تحميل التحديث يتطلب مستودع GitHub عامًا ومربوطًا داخل إعداد الإصدار.\n')
     with zipfile.ZipFile(archive) as z:assert z.testzip() is None
     activation=output/'ArabicGames-Enable-AutoUpdate.zip'
     with zipfile.ZipFile(activation,'w',zipfile.ZIP_DEFLATED) as z:

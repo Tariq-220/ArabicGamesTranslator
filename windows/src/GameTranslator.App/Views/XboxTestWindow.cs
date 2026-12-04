@@ -170,6 +170,7 @@ public sealed class XboxTestWindow : Window
         root.Children.Add(Label("3 · ربط الشاشة — من تطبيق Android / Google TV اختر اكتشاف الجوال أو الكمبيوتر وحدد هذا اللابتوب. لا تحتاج كتابة العنوان؛ اللابتوب يبقى يعمل."));
         connectionInfo.Text=$"عنوان الكمبيوتر: {controller.ComputerAddress ?? "غير متصل"} | المنفذ: {controller.ServerPort}";
         root.Children.Add(connectionInfo);root.Children.Add(Button("نسخ عنوان الكمبيوتر",()=>Clipboard.SetText(controller.ComputerAddress??"")));
+        root.Children.Add(Button("ربط شاشة Android / Google TV برمز الشاشة",ShowTvCodePairing));
         root.Children.Add(Button("اكتشاف الشاشات وربط LG webOS",ShowTvConnections));
         root.Children.Add(Button("Monitor / شاشة ثانية — QR للجوال والتابلت",ShowSecondScreen));
         root.Children.Add(Button("Monitor — إظهار العربية على شاشة الكمبيوتر",()=>{show.IsChecked=true;DesktopSubtitleOverlay.IsOverlayEnabled=true;status.Text="الترجمة ستظهر فوق نافذة اللعب على اللابتوب. للشاشة المنفصلة امسح QR من الجوال أو التابلت.";}));
@@ -536,7 +537,7 @@ public sealed class XboxTestWindow : Window
         connectionInfo.Text=$"عنوان الكمبيوتر: {controller.ComputerAddress ?? "غير متصل"} | المنفذ: {controller.ServerPort} | شاشات: {controller.TvClients}";
         UpdateConnectionBar();
         start.Content = controller.IsRunning ? "■ إيقاف الترجمة" : "▶ بدء الترجمة";
-        source.Text = controller.LastSource;
+        source.Text = controller.LastOcrSource.Length>0?controller.LastOcrSource:controller.LastSource;
         translated.Text = controller.LastTranslation;
         if (controller.LastLineMetrics is { } m)
             timing.Text = m.Origin==LineOrigin.Pack ? $"ترجمة من قاموس المراجعة — بدون طلب للمحرك | الإجمالي: {m.TotalMs} ms" : $"القراءة: {m.OcrMs} ms | الترجمة: {m.TranslationMs} ms | الإجمالي داخل البرنامج: {m.TotalMs} ms";
@@ -550,7 +551,7 @@ public sealed class XboxTestWindow : Window
                 TranslatorStatus.EngineFailed=>"تعذر تشغيل محرك الترجمة.",
                 TranslatorStatus.OutputRejected=>"المحرك أعاد إنجليزية أو صياغة عامية؛ تُعاد المحاولة دون حذف النموذج. راجع سجل النصوص.",
                 TranslatorStatus.ServiceBusy=>"المحرك مشغول؛ الحوار له أولوية وتُؤجّل رسائل الجوال.",
-                _=>"حالة الترجمة: "+controller.TranslatorStatus }) : "متوقف";
+                _=>controller.ReadingDiagnostics.Length>0?controller.ReadingDiagnostics:"حالة الترجمة: "+controller.TranslatorStatus }) : "متوقف";
     }
     private static void OpenUrl(string url)=>System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url){UseShellExecute=true});
     private void ShowActivationSteps()
@@ -603,6 +604,12 @@ public sealed class XboxTestWindow : Window
             _=>"https://aistudio.google.com/apikey"};
         if(IsLocalModel){StartLocalModel();return;}
         OpenUrl(url);
+    }
+    private void ShowTvCodePairing(){
+        var panel=new StackPanel{Margin=new Thickness(20)};panel.Children.Add(Label("على الشاشة اضغط عرض رمز الشاشة، ثم أدخل الأرقام الثمانية هنا. الجهازان على الشبكة المحلية نفسها؛ الاكتشاف والإصلاح القديمان باقيان."));
+        var code=new InputBox{MaxLength=8,FontSize=26,FlowDirection=FlowDirection.LeftToRight,TextAlignment=TextAlignment.Center,Margin=new Thickness(4)};panel.Children.Add(code);var message=Label("");panel.Children.Add(message);Button? pair=null;
+        pair=Button("ربط بهذه الشاشة",async()=>{pair!.IsEnabled=false;message.Text="جارٍ التحقق من رمز الشاشة…";try{var host=await controller.PairScreenCodeAsync(code.Text);message.Text=host is null?"لم يكتمل الربط. افتح رمزًا جديدًا وتأكد من نفس الشبكة وإذن جدار الحماية، أو استخدم الاكتشاف / العنوان اليدوي.":"✓ تم الربط بالشاشة "+host;}catch(ArgumentException error){message.Text=error.Message;}catch{message.Text="تعذر الربط بالكود؛ الاكتشاف والربط اليدوي متاحان.";}finally{pair.IsEnabled=true;}});panel.Children.Add(pair);
+        var window=new Window{Title="رمز الشاشة",Owner=this,Width=540,Height=360,Content=panel,Background=Background,Foreground=Foreground,FlowDirection=FlowDirection.RightToLeft};window.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("/GameTranslator;component/Theme/ArabicTestStyles.xaml",UriKind.Relative)});window.Show();
     }
     private async void ShowTvConnections()
     {

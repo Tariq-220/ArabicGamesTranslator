@@ -17,7 +17,7 @@ public sealed class ReadingAreaSession : IDisposable
         public Frame? CachedFrame;public Reading CachedReading=Reading.Empty;public long CachedAt;
         public long PhoneFallbackAt=long.MinValue/2,FullPhoneUntil=long.MinValue/2,NotificationFallbackAt=long.MinValue/2;
         public CancellationTokenSource? ActiveTranslation;
-        public long MapEvidenceAt=long.MinValue/2;public int Misses;public long MissingSince;public bool Busy, Visible,ConfirmNotification,StrongPhone;public long RetryAt;public int Failures;
+        public long MapEvidenceAt=long.MinValue/2,MapProofAt=long.MinValue/2;public int Misses;public long MissingSince;public bool Busy, Visible,ConfirmNotification,StrongPhone;public long RetryAt;public int Failures;
         public CropRegion? Output;public PanelLayout? Panel,LastPanel,LastSourcePanel;public Frame? PanelFrame;public long LastEmit;public string LastRejected="";
         public readonly Dictionary<string,string> Cache=new(StringComparer.Ordinal);
         public readonly HashSet<string> RejectedPieces=new(StringComparer.Ordinal);
@@ -152,12 +152,13 @@ public sealed class ReadingAreaSession : IDisposable
             if(s.Area.Kind==ReadingAreaKind.Menu&&s.Area.AutoDetect)reading=MenuReading.Select(crop,reading,!states.Any(x=>x.Area.Kind==ReadingAreaKind.MapCard));
             bool localMap=requireMapScene&&MapSceneEvidence.CardPresent(crop,reading);
             if(localMap&&s.Area.Kind==ReadingAreaKind.Phone){ClearConflicting(s);Status?.Invoke(s.Area.Id,"هذا وصف خريطة؛ بقي لبطاقة الخريطة.");return;}
-            if(s.Area.Kind==ReadingAreaKind.MapCard&&localMap){lock(gate){s.MapEvidenceAt=now();s.SourceReading=reading;}ClearPhoneOwners();}
+            bool mapProof=s.Area.Kind==ReadingAreaKind.MapCard&&(localMap||requireMapScene&&HeaderHasInk(frame)&&MapVisible(frame,true));
+            if(mapProof){lock(gate){s.MapEvidenceAt=s.MapProofAt=now();s.SourceReading=reading;}ClearPhoneOwners();}
             if(s.Area.Kind==ReadingAreaKind.MapCard&&mapSceneLost&&!localMap){ClearConflicting(s);return;}
             // Scene proof must precede the ownership filter: a stale handset
             // claim must never remove the very map text needed to reclaim it.
             if(requireMapScene&&s.Area.Kind==ReadingAreaKind.MapCard&&(mapSceneVerified||HeaderHasInk(frame))&&MapVisible(frame,true))ClearPhoneOwners();
-            if(s.Area.Kind is not (ReadingAreaKind.Phone or ReadingAreaKind.Notification)){
+            if(s.Area.Kind is not (ReadingAreaKind.Phone or ReadingAreaKind.Notification)&&!mapProof){
                 var originalCount=reading.Lines.Count;reading=WithoutMessageText(reading,actualSource,false,verifiedOnly:s.Area.Kind==ReadingAreaKind.MapCard);
                 if(originalCount>0&&reading.Lines.Count==0){ClearConflicting(s);return;}
             }
@@ -404,14 +405,14 @@ public sealed class ReadingAreaSession : IDisposable
     }
     private void ReleaseConflictingOwners(State owner)
     {
-        State[] pending;lock(gate)pending=states.Where(s=>(owner.StrongPhone||s.Area.Kind==ReadingAreaKind.Menu)&&s.Area.Kind is ReadingAreaKind.Instructions or ReadingAreaKind.MapCard or ReadingAreaKind.Menu&&s.Candidate.Length>0).ToArray();
+        State[] pending;lock(gate)pending=states.Where(s=>(owner.StrongPhone||s.Area.Kind==ReadingAreaKind.Menu)&&s.Area.Kind is ReadingAreaKind.Instructions or ReadingAreaKind.MapCard or ReadingAreaKind.Menu&&s.Candidate.Length>0&&!(s.Area.Kind==ReadingAreaKind.MapCard&&now()-s.MapProofAt<1800)).ToArray();
         foreach(var other in pending){
             Reading input;lock(gate)input=other.SourceReading.Lines.Count>0?other.SourceReading:other.Panel is {} panel?new Reading(panel.Cells.Select(c=>new TextLine(c.Source,c.Box))):new Reading([new TextLine(other.Candidate,new(0,0,1,1))]);
             var source=other.Area.Source;
             if(WithoutMessageText(input,new(source.Left,source.Top,source.Right,source.Bottom),false).Lines.Count<input.Lines.Count)ClearConflicting(other);
         }
     }
-    private void ClearConflicting(State s){AreaCaption? clear=null;CancellationTokenSource? cancel;lock(gate){cancel=s.ActiveTranslation;var hadContent=s.Visible||s.Candidate.Length>0;s.Visible=false;s.Candidate=s.Sent=s.LastResult="";s.LastPanel=s.LastSourcePanel=s.Panel=s.OwnedMessages=null;s.PhoneBounds=null;s.StrongPhone=false;s.MapEvidenceAt=long.MinValue/2;s.Phone.Reset();s.Generation++;if(hadContent){s.Revision++;clear=Make(s,"",true);}}try{cancel?.Cancel();}catch(ObjectDisposedException){}Status?.Invoke(s.Area.Id,"النص تابع لمنطقة أخرى؛ مُنع العرض المكرر.");if(clear is not null)Caption?.Invoke(clear);}
+    private void ClearConflicting(State s){AreaCaption? clear=null;CancellationTokenSource? cancel;lock(gate){cancel=s.ActiveTranslation;var hadContent=s.Visible||s.Candidate.Length>0;s.Visible=false;s.Candidate=s.Sent=s.LastResult="";s.LastPanel=s.LastSourcePanel=s.Panel=s.OwnedMessages=null;s.PhoneBounds=null;s.StrongPhone=false;s.MapEvidenceAt=s.MapProofAt=long.MinValue/2;s.Phone.Reset();s.Generation++;if(hadContent){s.Revision++;clear=Make(s,"",true);}}try{cancel?.Cancel();}catch(ObjectDisposedException){}Status?.Invoke(s.Area.Id,"النص تابع لمنطقة أخرى؛ مُنع العرض المكرر.");if(clear is not null)Caption?.Invoke(clear);}
 
     private void Observe(State s,string text,PanelLayout? panel,Frame frame)
     {
@@ -424,7 +425,7 @@ public sealed class ReadingAreaSession : IDisposable
             {
                 if(s.Misses==0)s.MissingSince=at;
                 var gone=s.Area.Kind==ReadingAreaKind.Notification?Math.Max(timing.GoneMs,s.Area.Appearance?.NotificationHoldMs??1200):s.Area.Kind==ReadingAreaKind.Phone?Math.Max(900,timing.GoneMs):timing.GoneMs;
-                if((s.Visible||s.Candidate.Length>0)&&++s.Misses>=2&&at-s.MissingSince>=gone){s.Visible=false;s.Sent="";s.Candidate="";s.LastResult="";s.LastPanel=s.LastSourcePanel=null;s.PanelFrame=null;s.OwnedMessages=null;s.PhoneBounds=null;s.StrongPhone=false;s.MapEvidenceAt=long.MinValue/2;s.Phone.Reset();s.Generation++;s.Revision++;clear=Make(s,"",true);}
+                if((s.Visible||s.Candidate.Length>0)&&++s.Misses>=2&&at-s.MissingSince>=gone){s.Visible=false;s.Sent="";s.Candidate="";s.LastResult="";s.LastPanel=s.LastSourcePanel=null;s.PanelFrame=null;s.OwnedMessages=null;s.PhoneBounds=null;s.StrongPhone=false;s.MapEvidenceAt=s.MapProofAt=long.MinValue/2;s.Phone.Reset();s.Generation++;s.Revision++;clear=Make(s,"",true);}
             }
             else
             {

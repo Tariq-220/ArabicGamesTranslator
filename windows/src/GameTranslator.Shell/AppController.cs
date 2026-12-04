@@ -162,6 +162,9 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public string LastTranslation { get => lastTranslation; private set => Set(ref lastTranslation, value); }
     public TranslatorStatus TranslatorStatus { get => translatorStatus; private set => Set(ref translatorStatus, value); }
     /// <summary>Bilgisayarda yazı tanıma dili yok; ayarlardan eklenmesi gerekir.</summary>
+    private string readingDiagnostics="",lastOcrSource="";
+    public string ReadingDiagnostics {get=>readingDiagnostics;private set=>Set(ref readingDiagnostics,value);}
+    public string LastOcrSource {get=>lastOcrSource;private set=>Set(ref lastOcrSource,value);}
     public bool OcrMissing { get => ocrMissing; private set => Set(ref ocrMissing, value); }
     /// <summary>Canlı altyazı çevirisi duraklatıldı (Num 0); ek bölge ve serbest alan çevirileri çalışmaya devam eder.</summary>
     public bool SubtitlesPaused { get => subtitlesPaused; private set => Set(ref subtitlesPaused, value); }
@@ -306,6 +309,11 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     }
 
     public Task<IReadOnlyList<LgTv>> DiscoverTvsAsync() => services.DiscoverTvsAsync();
+
+    public async Task<string?> PairScreenCodeAsync(string code,CancellationToken token=default){
+        await StartServerAsync();var host=await TvCodePairing.ConnectAsync(code,ServerPort,token);if(host is null)return null;
+        tv=new LgTv("Android / Google TV",host,TvBrand.AndroidTv);store.Save(StoreKeys.Tv,tv);tvAppMissing=false;Changed(nameof(Tv),nameof(TvStatusText),nameof(TvTone));server.SendStyle(PresentationStyle);return host;
+    }
 
     public async Task PairAsync(LgTv target)
     {
@@ -1101,6 +1109,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         if (reader is null) return;
         translationQueue?.Dispose();translationQueue=new TranslationWorkQueue(MakeTranslator());
         var built = new SubtitlePipeline(reader, new ProfileTranslator(translationQueue.Dialogue,DialogueGame,(source,arabic)=>post(()=>TranslationRejected?.Invoke(source,arabic)),validateArabic:settings.TargetLanguage=="ar"), server, new ReadScheduler(changeThreshold: 8, maxReuse: 1));
+        LastOcrSource="";ReadingDiagnostics="بانتظار أول قراءة من صورة اللعبة";
+        built.OcrObserved+=reading=>post(()=>{LastOcrSource=reading.Text;ReadingDiagnostics=reading.Error is not null?"تعذرت قراءة OCR: "+reading.Error:reading.Text.Length==0?"تصل صورة اللعبة؛ OCR لم يقرأ نصًا داخل المربع بعد":"قرأ OCR نصًا · "+reading.Text.Length+" حرفًا";AreaTraceObserved?.Invoke(new("dialogue","الحوار",reading.Text,"",reading.Error is not null?"ocr_failed":reading.Text.Length==0?"ocr_empty":"ocr_read",Error:reading.Error));});
         built.LineDiscarded+=(source,reason)=>post(()=>LineDiscarded?.Invoke(source,reason));
         built.CaptionCleared+=()=>post(()=>SubtitlesCleared?.Invoke());
         var gameProfile=DialogueGame;built.ReadingFilter=(reading,area)=>ReadingModes.DialogueOnly(ReadingContentMode)?DialogueProfile.DialogueOnly(areaSession?.WithoutInstructionText(reading,area)??reading,area,gameProfile):reading;built.SourceFilter=text=>DialogueProfile.English(text,gameProfile);

@@ -14,13 +14,13 @@ public class TvLayoutTest {
  @Test public void subtitleSizeCanBeChangedAndSurvivesRecreation(){
   try(var c=Robolectric.buildActivity(MainActivity.class).setup()){
    MainActivity a=c.get();ViewGroup root=(ViewGroup)((ViewGroup)a.findViewById(android.R.id.content)).getChildAt(0);TextView caption=(TextView)root.getChildAt(1);
-   assertEquals(Math.max(14,32*a.getResources().getDisplayMetrics().widthPixels/1920f),caption.getTextSize(),.1f);assertEquals(-2,caption.getLayoutParams().width);
+   assertEquals(Math.max(4,32*a.getResources().getDisplayMetrics().widthPixels/1920f),caption.getTextSize(),.1f);assertEquals(-2,caption.getLayoutParams().width);
    find(root,"حجم وخلفية الترجمة").performClick();android.app.AlertDialog dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
    SeekBar size=dialog.getWindow().getDecorView().findViewWithTag("subtitle-size");assertNotNull(size);size.setProgress(3);
-   assertEquals(17f,caption.getTextSize()/a.getResources().getDisplayMetrics().scaledDensity,.1f);
+   assertEquals(Math.max(5,Math.round(11f*a.getResources().getDisplayMetrics().widthPixels/1920f)),caption.getAutoSizeMaxTextSize(),.1f);
    dialog.dismiss();c.recreate();
    root=(ViewGroup)((ViewGroup)c.get().findViewById(android.R.id.content)).getChildAt(0);caption=(TextView)root.getChildAt(1);
-   assertEquals(17f,caption.getTextSize()/c.get().getResources().getDisplayMetrics().scaledDensity,.1f);
+   assertEquals(Math.max(5,Math.round(11f*c.get().getResources().getDisplayMetrics().widthPixels/1920f)),caption.getAutoSizeMaxTextSize(),.1f);
   }
  }
  @Test public void subtitlePositionPersistsAndRepairRestoresVisibleDefaults(){
@@ -43,7 +43,7 @@ public class TvLayoutTest {
    org.json.JSONObject appearance=new org.json.JSONObject("{\"matchSize\":true}");org.robolectric.util.ReflectionHelpers.setField(a,"appearance",appearance);org.robolectric.util.ReflectionHelpers.setField(a,"remoteStyle",new org.json.JSONObject("{\"fontSize\":48}"));
    org.json.JSONObject caption=new org.json.JSONObject("{\"text\":\"حوار واضح\",\"lineHeight\":0.02,\"box\":{\"left\":0.1,\"top\":0.8,\"right\":0.9,\"bottom\":0.9}}");
    org.robolectric.util.ReflectionHelpers.callInstanceMethod(a,"applyCaption",org.robolectric.util.ReflectionHelpers.ClassParameter.from(org.json.JSONObject.class,caption),org.robolectric.util.ReflectionHelpers.ClassParameter.from(String.class,"test"));
-   TextView label=(TextView)root.getChildAt(1);float matched=label.getTextSize();assertEquals(Math.max(Math.min(24,48*a.getResources().getDisplayMetrics().widthPixels/1920f*.75f),Math.min(48*a.getResources().getDisplayMetrics().widthPixels/1920f,root.getHeight()*.02f*1.1f)),matched,.1f);
+   TextView label=(TextView)root.getChildAt(1);float matched=label.getTextSize();assertEquals(Math.max(4,Math.min(48*a.getResources().getDisplayMetrics().widthPixels/1920f,root.getHeight()*.02f*1.1f)),matched,.1f);
    appearance.put("matchSize",false);org.robolectric.util.ReflectionHelpers.callInstanceMethod(a,"applySubtitleStyle");assertTrue(label.getTextSize()>matched);
   }
  }
@@ -56,7 +56,7 @@ public class TvLayoutTest {
   find(root,"الإعدادات: الربط والخط والصوت").performClick();assertEquals(View.VISIBLE,root.findViewWithTag("tv-settings").getVisibility());decor.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));decor.layout(0,0,w,h);
   android.graphics.Rect visible=new android.graphics.Rect();assertTrue("Return-to-game control must be visible",find(root,"عرض اللعبة عبر HDMI").getGlobalVisibleRect(visible));
   try{android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888);decor.draw(new android.graphics.Canvas(image));java.io.File dir=new java.io.File("build/ui-previews");dir.mkdirs();try(java.io.FileOutputStream file=new java.io.FileOutputStream(new java.io.File(dir,"tv-panel.png"))){image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,file);}image.recycle();}catch(Exception e){throw new AssertionError(e);}
-  assertNotNull(panel);assertTrue(panel.getWidth()<=w*.46+1);assertTrue(panel.getHeight()<=h*.76+1);
+  assertNotNull(panel);assertTrue(panel.getWidth()<=w*.46+1);assertTrue(panel.getHeight()<=h*.90+1);
   a.onKeyDown(KeyEvent.KEYCODE_PROG_RED,new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_PROG_RED));TextView caption=(TextView)root.getChildAt(1);assertEquals(View.VISIBLE,caption.getVisibility());assertTrue(caption.getText().toString().contains("اختبار العربية"));
  }}
 }

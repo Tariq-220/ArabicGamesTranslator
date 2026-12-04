@@ -6,6 +6,8 @@ namespace GameTranslator.Core;
 
 /// <summary>Kare → bölge → yazı tanıma → kararlılık → çeviri → TV.</summary>
 /// <param name="clock">Milisaniye saati; testlerde sahtesi verilir.</param>
+public sealed record OcrObservation(string Text,int Width,int Height,string? Error);
+
 public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator translator, ISubtitleSender sender,
     ReadScheduler? scheduler = null, Func<long>? clock = null)
 {
@@ -137,6 +139,8 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     /// <summary>Son gösterilen çevirinin oyundaki altyazısının karedeki yeri.</summary>
     public TextBox? LastBox { get; private set; }
     public TranslatorStatus? LastError { get; private set; }
+    public event Action<OcrObservation>? OcrObserved;
+    private string lastOcrState="";private long lastOcrAt=long.MinValue/2;
 
     /// <summary>Yeni çeviri gösterilince çağrılır (kaynak, çeviri).</summary>
     public event Action<string, string>? PairShown;
@@ -204,6 +208,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             }
         }
         // Yazı tanıma uzun sürebilir; çağıranı (arayüzü) bekletmemek için iş parçacığı havuzunda yapılır.
+        string? ocrFailure=null;
         var (raw, ocrMs) = await Task.Run(() =>
         {
             try
@@ -226,11 +231,13 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                 }
                 return (read, (int?)readMs);
             }
-            catch { return (Reading.Empty, (int?)null); }
+            catch(Exception error) { ocrFailure=error.GetType().Name+"/0x"+error.HResult.ToString("X8");return (Reading.Empty, (int?)null); }
         });
         // Kumanda ipuçları ("R2 Swing") altyazı değildir; çevrilmez, yeri de altyazının yerine katılmaz.
         // Yazı tanımanın uydurduğu sözcük çöpleri ("ou$3e") de çevirmene gitmez.
         // Alandaki menü ve köşe göstergeleri de altyazı değildir; yalnız altyazı bloğu çevrilir ve kutusu ona göre olur.
+        string diagnostic=(ocrFailure??"")+"|"+raw.Text;
+        if(diagnostic!=lastOcrState||now()-lastOcrAt>=5000){lastOcrState=diagnostic;lastOcrAt=now();OcrObserved?.Invoke(new(raw.Text,frame.Width,frame.Height,ocrFailure));}
         var area = new TextBox(region.Left, region.Top, region.Right, region.Bottom);
         var filtered=ReadingFilter?.Invoke(raw,area)??raw;
         if(OwnedTextFilter is {} ownerFilter){

@@ -45,7 +45,7 @@ public final class AreaCaptionLayer extends FrameLayout {
   int outWidth=Math.max(40,(int)Math.round((right-left)*screenWidth)),outHeight=Math.max(30,(int)Math.round((bottom-top)*screenHeight));
   View view;
   if(hasCells(panel))view=panel(panel,appearance,outWidth,outHeight,data.optInt("fontSize",24),data.optInt("background",0));
-  else{TextView label=new TextView(getContext());CaptionVisual.apply(label,appearance,data.optInt("background",0),Math.max(14,screenWidth*data.optInt("fontSize",24)/1920f));label.setText(CaptionVisual.speaker(text,appearance));label.setMaxWidth(outWidth);view=label;}
+  else{TextView label=new TextView(getContext());CaptionVisual.apply(label,appearance,data.optInt("background",0),Math.max(4,screenWidth*data.optInt("fontSize",24)/1920f));label.setText(CaptionVisual.speaker(text,appearance));label.setMaxWidth(outWidth);label.setMaxHeight(outHeight);label.setAutoSizeTextTypeUniformWithConfiguration(4,Math.max(5,Math.round(label.getTextSize())),1,TypedValue.COMPLEX_UNIT_PX);view=label;}
   view.setFocusable(false);views.put(id,view);addView(view);
   
   int width=Math.max(1,getWidth()),height=Math.max(1,getHeight());
