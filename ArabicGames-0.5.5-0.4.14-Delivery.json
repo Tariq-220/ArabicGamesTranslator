@@ -1,0 +1,30 @@
+{
+  "source": "89cefd37ab096f84d65d6e1715e6b67a4d5300e9",
+  "phone_version": "0.5.5",
+  "tv_version": "0.4.14",
+  "windows_version": "0.5.31",
+  "phone_ci": 47331330728,
+  "phone_tests": 66,
+  "tv_tests": 32,
+  "windows_ci": 47330325433,
+  "windows_tests": 943,
+  "physical_game_tested": false,
+  "provider_requests_used_for_tests": 0,
+  "release_published": false,
+  "settings_preserved": true,
+  "certificate_sha256": "8bfb9b64929ed8a0565eaf89ab61469ef91370ce968e5a99873fa437d62e02ca",
+  "files": {
+    "ArabicGames-Phone-0.5.5-arm64.apk": {
+      "bytes": 47359847,
+      "sha256": "7e04e66933d11883e51287829a854b8cefea791143b476729da21e06a9ab6bbe"
+    },
+    "ArabicGames-TV-0.4.14.apk": {
+      "bytes": 1127978,
+      "sha256": "d56fba82861d404ccd9b64892326aa9e9a021f38db83deea7ac7f4d5ba614a14"
+    },
+    "ArabicGames-Windows-0.5.31-Update.zip": {
+      "bytes": 33438422,
+      "sha256": "eb7303d6b1dee8f1013f28330760c090bd9342a15ee2f279824f86a5b57f49f8"
+    }
+  }
+}
