@@ -1,0 +1,37 @@
+{
+  "brand": "Dex",
+  "source": "a82ff4e2a35445df8753ceab0246e5110e10751e",
+  "windows_version": "0.5.31",
+  "phone_version": "0.5.5",
+  "tv_version": "0.4.14",
+  "windows_ci": 47335166813,
+  "android_ci": 47335163629,
+  "profile_check_ci": 47335331239,
+  "windows_tests": 945,
+  "phone_tests": 72,
+  "tv_tests": 32,
+  "provider_requests_used_for_tests": 0,
+  "physical_game_tested": false,
+  "latest_or_ota_changed": false,
+  "approved_layout_sha256": "7e41114ddd4877a0a2a5353980819094542939cb32d013421f4f34843f4c0383",
+  "icon_sha256": "fa2d536830d2cfe68260ec0540ebd0f08d80faf8ea9672d1028918b2cde7895c",
+  "certificate_sha256": "8bfb9b64929ed8a0565eaf89ab61469ef91370ce968e5a99873fa437d62e02ca",
+  "files": {
+    "Dex-Android-0.5.5-arm64.apk": {
+      "bytes": 48093111,
+      "sha256": "4ea982a255498fe510c7c649172ade846be01c86c756fe03d9bc24d257fff690"
+    },
+    "Dex-TV-0.4.14.apk": {
+      "bytes": 1861162,
+      "sha256": "555264c005fc3d8846cfedbc42905bfed6f731b19efdd6a0b7676ac731d82901"
+    },
+    "Dex-Windows-0.5.31-Update.zip": {
+      "bytes": 33327599,
+      "sha256": "4b3fdc84f2cd7f7a1978ba4a86afcc29582ad1e332d2e6e7f2d5c3b9fc5dccd5"
+    },
+    "Dex-Windows-0.5.31-Full-Install.zip": {
+      "bytes": 198510057,
+      "sha256": "2bdad0910976cac4d48566d01cbcc5ac816a5f5bc118125ef4327a4032993488"
+    }
+  }
+}
