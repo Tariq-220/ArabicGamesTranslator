@@ -9,7 +9,7 @@ final class Status {
  static volatile String code="", source="", arabic="", metrics="";
  static volatile String cloudMetrics="آخر طلب AI: لم يكتمل طلب جديد في هذه الجلسة بعد.";
  static volatile int clients,framesRead;
- static volatile String observedOcr="";
+ static volatile String observedOcr="",rawOcr="";
  /** Prefer Wi-Fi/hotspot addresses over a mobile/VPN interface on multihomed phones. */
  static int networkRank(String name){String n=name.toLowerCase(java.util.Locale.ROOT);if(n.startsWith("tun")||n.startsWith("tap")||n.startsWith("ppp")||n.startsWith("rmnet")||n.startsWith("ccmni"))return 100;return n.startsWith("ap")||n.startsWith("swlan")?0:n.startsWith("wlan")||n.startsWith("wifi")?1:n.startsWith("eth")?2:10;}
  static java.util.List<String> addresses(){java.util.List<java.util.Map.Entry<String,String>> found=new java.util.ArrayList<>();

@@ -4,8 +4,8 @@ import java.util.concurrent.ConcurrentHashMap;
 final class CardDiagnostics {
  static final class Entry{int reads,lines;String stage="بانتظار القراءة";}
  private static final ConcurrentHashMap<String,Entry> entries=new ConcurrentHashMap<>();
- static synchronized void read(String id,int lines){Entry e=entries.computeIfAbsent(id,k->new Entry());e.reads++;e.lines=lines;e.stage=lines==0?"لم يقرأ نصًا":"تمت القراءة";}
- static synchronized void state(String id,String value){entries.computeIfAbsent(id,k->new Entry()).stage=value;}
+ static synchronized void read(String id,int lines){Entry e=entries.computeIfAbsent(id,k->new Entry());e.reads++;e.lines=lines;e.stage=lines==0?"لم يقرأ نصًا":"تمت القراءة";PipelineLog.event(id,"ocr_count",e.stage+" · "+lines+" أسطر","");}
+ static synchronized void state(String id,String value){entries.computeIfAbsent(id,k->new Entry()).stage=value;PipelineLog.event(id,"card_state",value,"");}
  static synchronized String summary(String id){Entry e=entries.get(id);return e==null?"بانتظار القراءة":"قراءات: "+e.reads+" · آخر نص: "+e.lines+" أسطر · "+e.stage;}
  static void reset(){entries.clear();}
 }

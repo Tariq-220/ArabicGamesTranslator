@@ -35,6 +35,6 @@
     canvas.getContext('2d').drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
     const image = canvas.toDataURL('image/jpeg', .80);
     state.count = count;
-    return output('FRAME', {image,full: !!window.__arabicCardsFull});
+    return output('FRAME', {image,full: !!window.__arabicCardsFull,dialogueBounds: window.__arabicBounds});
   } catch (e) { return output('CAPTURE_BLOCKED'); }
 })();
