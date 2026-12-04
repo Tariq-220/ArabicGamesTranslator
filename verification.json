@@ -1,0 +1,11 @@
+{
+  "version": "0.4.13",
+  "version_code": 41,
+  "package": "dev.arabicgames.tv",
+  "source": "e23b0f7",
+  "build_ci": 47285847989,
+  "certificate_sha256": "8bfb9b64929ed8a0565eaf89ab61469ef91370ce968e5a99873fa437d62e02ca",
+  "sha256": "739470b52ef7c770dd5fd9caf441da87facabed7e146a453f5442c5dca324d02",
+  "physical_tv_tested": false,
+  "public_or_ota_release": false
+}
