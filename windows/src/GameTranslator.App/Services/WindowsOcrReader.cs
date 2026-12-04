@@ -46,32 +46,17 @@ public sealed class WindowsOcrReader : ITextReader
     /// </summary>
     public Reading ReadSpatial(Frame image){if(image.Width<1||image.Height<1)return Reading.Empty;image=image.Fit((int)OcrEngine.MaxImageDimension);int factor=Math.Max(1,(int)Math.Ceiling(40d/Math.Min(image.Width,image.Height)));return factor>4?Reading.Empty:RecognizeOnce(factor>1?image.Scaled(factor):image);}
 
-    internal Action<string>? MapDiagnostic {get;set;}
-
     public Reading ReadMap(Frame image)
     {
         var raw=MapFieldText.Split(ReadSpatial(image));var rows=raw.Lines.ToList();
         foreach(var label in raw.Lines.Where(l=>l.Box is not null&&MapFieldText.Labels.ContainsKey(l.Text.Trim())).Take(4)){
-            var b=label.Box!.Value;bool goal=label.Text.Trim().Equals("GOAL",StringComparison.OrdinalIgnoreCase);
-            bool SameRow(TextLine value)=>value!=label&&value.Box is {} vb&&Math.Abs((b.Top+b.Bottom-vb.Top-vb.Bottom)/2)<Math.Max(b.Bottom-b.Top,vb.Bottom-vb.Top)*.8;
-            var existing=raw.Lines.Where(v=>SameRow(v)&&MapFieldText.NumericToken(v.Text)).ToArray();
-            if(raw.Lines.Any(v=>SameRow(v)&&MapFieldText.Role(v.Text)=="field-value"&&(!goal||v.Text.Contains('/')&&MapFieldText.Value(v.Text))))continue;
-            double h=b.Bottom-b.Top,left=existing.Length>0?Math.Max(0,existing.Min(v=>v.Box!.Value.Left)-.025):Math.Max(.3,b.Right+.02);
-            var box=new GameTranslator.Core.TextBox(Math.Min(.9,left),Math.Max(0,b.Top-h*.65),.995,Math.Min(1,b.Bottom+h*.65));var crop=RegionCropper.Crop(image,new(box.Top,box.Bottom,box.Left,box.Right));
-            Reading Recover(Frame input,int scale=2){var observed=ReadSpatial(input.Scaled(scale));MapDiagnostic?.Invoke($"Field {label.Text} scale {scale}: {observed.Text}");return MapFieldText.Split(new Reading(new[]{new TextLine(label.Text,new(0,0,.001,1))}.Concat(observed.Lines.Select(l=>l with{Text=MapFieldText.RepairValue(l.Text)}))));}
-            var recovered=Recover(crop);
-            if(!recovered.Lines.Any(l=>MapFieldText.Role(l.Text)=="field-value"&&(!goal||l.Text.Contains('/')))){
-                var ink=Frame.Blank(crop.Width,crop.Height);for(int n=0;n<ink.Pixels.Length;n+=4){int r=crop.Pixels[n+2],g=crop.Pixels[n+1],blue=crop.Pixels[n];byte c=(byte)(Math.Min(r,Math.Min(g,blue))>175||Math.Max(r,Math.Max(g,blue))>150&&Math.Max(r,Math.Max(g,blue))-Math.Min(r,Math.Min(g,blue))>65?255:0);ink.Pixels[n]=ink.Pixels[n+1]=ink.Pixels[n+2]=c;ink.Pixels[n+3]=255;}recovered=Recover(ink);
-            }
-            if(goal){
-                int Score(Reading value)=>value.Lines.Where(l=>MapFieldText.Value(l.Text)&&l.Text.Contains('/')).Select(l=>l.Text.Count(char.IsDigit)).DefaultIfEmpty(0).Max();
-                var alternate=Recover(crop,3);if(Score(alternate)>Score(recovered))recovered=alternate;
-                var contrast=Recover(TextImage.WhiteTextOnly(crop,2),3);if(Score(contrast)>Score(recovered))recovered=contrast;
-            }
-            var values=recovered.Lines.Where(l=>MapFieldText.Role(l.Text)=="field-value"&&l.Box is not null&&(!goal||l.Text.Contains('/'))).ToArray();
-            if(values.Length>0){rows.RemoveAll(v=>SameRow(v)&&MapFieldText.NumericToken(v.Text));foreach(var value in values)rows.Add(value with{Box=value.Box!.Value.PlacedIn(box),LineHeight=(value.LineHeight??value.Box.Value.Bottom-value.Box.Value.Top)*(box.Bottom-box.Top),Words=value.Words?.Select(w=>w with{Box=w.Box.PlacedIn(box)}).ToArray()});}
+            // Numeric GOAL rows are carried as original pixels; OCR must not guess commas or truncate zeros.
+            if(label.Text.Trim().Equals("GOAL",StringComparison.OrdinalIgnoreCase))continue;
+            var b=label.Box!.Value;if(raw.Lines.Any(v=>v!=label&&MapFieldText.Role(v.Text)=="field-value"&&v.Box is {} vb&&Math.Abs((b.Top+b.Bottom-vb.Top-vb.Bottom)/2)<Math.Max(b.Bottom-b.Top,vb.Bottom-vb.Top)*.8))continue;
+            double h=b.Bottom-b.Top;var box=new GameTranslator.Core.TextBox(.5,Math.Max(0,b.Top-h*.4),.99,Math.Min(1,b.Bottom+h*.4));var crop=RegionCropper.Crop(image,new(box.Top,box.Bottom,box.Left,box.Right));var ink=Frame.Blank(crop.Width,crop.Height);for(int n=0;n<ink.Pixels.Length;n+=4){int r=crop.Pixels[n+2],g=crop.Pixels[n+1],blue=crop.Pixels[n];byte c=(byte)(Math.Min(r,Math.Min(g,blue))>175||Math.Max(r,Math.Max(g,blue))>150&&Math.Max(r,Math.Max(g,blue))-Math.Min(r,Math.Min(g,blue))>65?255:0);ink.Pixels[n]=ink.Pixels[n+1]=ink.Pixels[n+2]=c;ink.Pixels[n+3]=255;}
+            var recovered=ReadSpatial(ink.Scaled(2));foreach(var value in recovered.Lines.Where(l=>MapFieldText.Role(l.Text)=="field-value"&&l.Box is not null))rows.Add(value with{Box=value.Box!.Value.PlacedIn(box),LineHeight=(value.LineHeight??value.Box.Value.Bottom-value.Box.Value.Top)*(box.Bottom-box.Top),Words=value.Words?.Select(w=>w with{Box=w.Box.PlacedIn(box)}).ToArray()});
         }
-        return MapFieldText.Split(new Reading(rows.OrderBy(l=>l.Box?.Top??0)));
+        return new Reading(rows.OrderBy(l=>l.Box?.Top??0));
     }
 
     private Reading Recognize(Frame image)
