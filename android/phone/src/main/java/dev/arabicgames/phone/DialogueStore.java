@@ -11,10 +11,13 @@ import java.util.concurrent.*;
 final class DialogueStore {
  private static DialogueStore instance;
  static synchronized DialogueStore get(Context c){if(instance==null)instance=new DialogueStore(new File(c.getFilesDir(),"dialogue-history.json"));return instance;}
+ interface Sink{void write(File file,String json)throws IOException;}
+ private final Sink sink;
  private final File file;private final ReviewedPairs persistentReviewed;private final ArrayList<JSONObject> lines=new ArrayList<>();
  private final ExecutorService writer=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"dialogue-storage");t.setDaemon(true);return t;});
  private long revision,nextId;private boolean writing;
- DialogueStore(File file){this.file=file;this.persistentReviewed=new ReviewedPairs(new File(file.getPath()+".reviewed.json"));try{if(file.exists()&&file.length()<4_000_000){JSONArray stored=new JSONArray(new String(java.nio.file.Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8));for(int i=Math.max(0,stored.length()-200);i<stored.length();i++){JSONObject entry=stored.getJSONObject(i);lines.add(entry);nextId=Math.max(nextId,entry.optLong("id"));}}}catch(Exception ignored){lines.clear();}}
+ DialogueStore(File file){this(file,(target,json)->{File temp=new File(target.getPath()+".tmp");java.nio.file.Files.write(temp.toPath(),json.getBytes(StandardCharsets.UTF_8));java.nio.file.Files.move(temp.toPath(),target.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);});}
+ DialogueStore(File file,Sink sink){this.sink=sink;this.file=file;this.persistentReviewed=new ReviewedPairs(new File(file.getPath()+".reviewed.json"));try{if(file.exists()&&file.length()<4_000_000){JSONArray stored=new JSONArray(new String(java.nio.file.Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8));for(int i=Math.max(0,stored.length()-200);i<stored.length();i++){JSONObject entry=stored.getJSONObject(i);lines.add(entry);nextId=Math.max(nextId,entry.optLong("id"));}}}catch(Exception ignored){lines.clear();}}
  synchronized void add(String game,String mode,String source,String arabic,String engine){add(game,mode,source,arabic,engine,0,0,0);}
  synchronized void add(String game,String mode,String source,String arabic,String engine,long readMs,long translationMs,long totalMs){add(game,mode,source,arabic,engine,readMs,translationMs,totalMs,-1,0);}
  synchronized void add(String game,String mode,String source,String arabic,String engine,long readMs,long translationMs,long totalMs,long inferenceMs,long queueMs){
@@ -44,8 +47,9 @@ final class DialogueStore {
  }
  private void changed(){revision++;if(writing)return;writing=true;writer.execute(()->{
   while(true){long saved;String json;synchronized(this){saved=revision;json=snapshot().toString();}
-   synchronized(this){if(saved!=revision)continue;try{File temp=new File(file.getPath()+".tmp");java.nio.file.Files.write(temp.toPath(),json.getBytes(StandardCharsets.UTF_8));java.nio.file.Files.move(temp.toPath(),file.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);}catch(IOException ignored){}
-   if(saved==revision){writing=false;return;}}
+   // Disk/flash can stall for seconds. Never hold the reader's monitor during I/O.
+   try{sink.write(file,json);}catch(IOException ignored){}
+   synchronized(this){if(saved==revision){writing=false;return;}}
   }
  });}
 }

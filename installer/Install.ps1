@@ -17,7 +17,7 @@ function Close-Translator {
 function Write-Shortcut([string]$exe) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Launch-Current.ps1') -Destination (Join-Path $root 'Launch-Current.ps1') -Force
     $shell = New-Object -ComObject WScript.Shell
-    $shortcut = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'ArabicGames.lnk'))
+    $shortcut = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Dex.lnk'))
     $shortcut.TargetPath = Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell/v1.0/powershell.exe'
     $shortcut.Arguments = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "'+(Join-Path $root 'Launch-Current.ps1')+'"'
     $shortcut.WorkingDirectory = Split-Path $exe
@@ -82,7 +82,7 @@ try {
     Write-Shortcut $exe
     if (Test-Path -LiteralPath $currentFile) { Copy-Item -LiteralPath $currentFile -Destination $previousFile -Force }
     Write-Current @{ version=[string]$manifest.version; path=$target; root=$InstallRoot }
-    [void][System.Windows.Forms.MessageBox]::Show('اكتمل التثبيت. افتح المترجم من اختصار ArabicGames على سطح المكتب. الإعدادات والمفاتيح والنماذج المحفوظة لم تُحذف.','مترجم الألعاب')
+    [void][System.Windows.Forms.MessageBox]::Show('اكتمل التثبيت. افتح المترجم من اختصار Dex على سطح المكتب. الإعدادات والمفاتيح والنماذج المحفوظة لم تُحذف.','مترجم الألعاب')
     Start-Process -FilePath $exe -WorkingDirectory $target
 } catch {
     [void][System.Windows.Forms.MessageBox]::Show($_.Exception.Message,'لم يكتمل التثبيت')

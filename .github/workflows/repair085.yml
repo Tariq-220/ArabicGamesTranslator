@@ -198,7 +198,7 @@ jobs:
           Compress-Archive -Path ui-preview/map-output-084.png,ui-preview/controls-084.png,ui-preview/repair-084.txt,ui-preview/map-085-0.png,ui-preview/map-085-1.png,ui-preview/map-085-2.png,ui-preview/repair-085.txt,ui-preview/notice-beige-082.png,ui-preview/notice-blue-082.png,ui-preview/ocr-probe.txt,ui-preview/replay-1080.mp4,ui-preview/replay-4k.mp4 -DestinationPath out/previews-085.zip
           @'
           import pathlib,json,zipfile,hashlib,os
-          root=pathlib.Path('out');report={'version':'0.5.31','source':'4e33e327011eceb05e25ce97dcc43f528e665c6a','packaging_source':os.environ['GITHUB_SHA'],'build_ci':os.environ['GITHUB_RUN_ID'],'physical_game_tested':False,'files':{}}
+          root=pathlib.Path('out');report={'version':'0.5.31','source':'a82ff4e2a35445df8753ceab0246e5110e10751e','packaging_source':os.environ['GITHUB_SHA'],'build_ci':os.environ['GITHUB_RUN_ID'],'physical_game_tested':False,'files':{}}
           for name in ['ArabicGames-Windows-0.5.31-Full-Install.zip','ArabicGames-Windows-0.5.31-Update.zip']:
            p=root/name
            with zipfile.ZipFile(p) as z:
@@ -221,10 +221,10 @@ jobs:
           $tag='test-windows-0.5.31'
           $draft=gh release view $tag --json isDraft --jq .isDraft
           if($LASTEXITCODE -eq 0){if($draft -ne 'true'){throw 'Refusing to overwrite a published version'}}
-          else{gh release create $tag --draft --latest=false --target 4e33e327011eceb05e25ce97dcc43f528e665c6a --title 'Windows 0.5.31 full install and update — testing' --notes-file release/WINDOWS-0.5.31-NOTES.md}
+          else{gh release create $tag --draft --latest=false --target a82ff4e2a35445df8753ceab0246e5110e10751e --title 'Windows 0.5.31 full install and update — testing' --notes-file release/WINDOWS-0.5.31-NOTES.md}
           gh release upload $tag out/ArabicGames-Windows-0.5.31-Full-Install.zip out/ArabicGames-Windows-0.5.31-Update.zip out/delivery-085.json out/previews-085.zip --clobber
           if($LASTEXITCODE -ne 0){throw 'Test archive upload failed'}
-          gh release edit $tag --draft --latest=false --target 4e33e327011eceb05e25ce97dcc43f528e665c6a --notes-file release/WINDOWS-0.5.31-NOTES.md
+          gh release edit $tag --draft --latest=false --target a82ff4e2a35445df8753ceab0246e5110e10751e --notes-file release/WINDOWS-0.5.31-NOTES.md
           if($LASTEXITCODE -ne 0){throw 'Test metadata save failed'}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

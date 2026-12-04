@@ -23,10 +23,12 @@ final class RelayServer extends NanoHTTPD {
   Response r=newFixedLengthResponse(Response.Status.OK,"application/json",approved?"{\"code\":\""+code+"\"}":"{\"pending\":true}");r.addHeader("Cache-Control","no-store");return r;
  }
  private final Map<String,JSONObject> areaState=new LinkedHashMap<>();private final Map<String,Long> areaUntil=new HashMap<>();
- private final Map<String,String> linkedScreens=new HashMap<>();
+ private final Map<String,String> linkedScreens=new HashMap<>(),stagedScreens=new HashMap<>();private final Map<String,Long> stagedUntil=new HashMap<>();
  synchronized void linkScreen(String ip,String tvCode){if((linkedScreens.size()<8||linkedScreens.containsKey(ip))&&dev.arabicgames.Pairing.privateIpv4(ip)&&tvCode.matches("[0-9]{8}"))linkedScreens.put(ip,tvCode);}
  synchronized void unlinkScreen(String ip){linkedScreens.remove(ip);}
- synchronized void confirmScreen(String ip){if(context!=null&&linkedScreens.containsKey(ip))context.getSharedPreferences("relay",0).edit().putString("linked-screens",new JSONObject(linkedScreens).toString()).apply();}
+ synchronized void stageScreen(String ip,String code){if(dev.arabicgames.Pairing.privateIpv4(ip)&&(stagedScreens.size()<8||stagedScreens.containsKey(ip))){stagedScreens.put(ip,code);stagedUntil.put(ip,System.nanoTime()/1_000_000+8000);}}
+ synchronized void unstageScreen(String ip){stagedScreens.remove(ip);stagedUntil.remove(ip);}
+ synchronized void confirmScreen(String ip,String code){linkScreen(ip,code);if(context!=null&&linkedScreens.containsKey(ip))context.getSharedPreferences("relay",0).edit().putString("linked-screens",new JSONObject(linkedScreens).toString()).apply();}
  private String lastText;private long lastUntil,revision;
  private final Map<String,Long> pollingSeen=new ConcurrentHashMap<>();
  private final Set<Stream> streams = ConcurrentHashMap.newKeySet();
@@ -44,7 +46,7 @@ final class RelayServer extends NanoHTTPD {
   long[] a=attempts.get(ip);
   if(a==null || now-a[0]>60000) { if(attempts.size()>256)attempts.clear(); a=new long[]{now,0};attempts.put(ip,a); }
   if(a[1]>=8)return false;
-  if(!code.equals(supplied)&&!(supplied!=null&&supplied.equals(linkedScreens.get(ip)))){a[1]++;return false;}return true;
+  if(!code.equals(supplied)&&!(supplied!=null&&(supplied.equals(linkedScreens.get(ip))||now<stagedUntil.getOrDefault(ip,0L)&&supplied.equals(stagedScreens.get(ip))))){a[1]++;return false;}return true;
  }
  @Override public synchronized Response serve(IHTTPSession session) {
   if(session.getMethod()!=Method.GET)return newFixedLengthResponse(Response.Status.METHOD_NOT_ALLOWED,"text/plain","GET only");
@@ -69,7 +71,7 @@ final class RelayServer extends NanoHTTPD {
  synchronized void subtitle(String arabic,int ms) {lastText=arabic;lastUntil=System.nanoTime()/1_000_000+ms;revision++;String style=styleJson();if(context!=null&&!style.equals(lastStyle)){lastStyle=style;broadcast("style",style);}localCaption(arabic,ms,false);broadcast("subtitle",captionJson(arabic,ms,revision));}
  private static final java.util.concurrent.atomic.AtomicLong LOCAL_CAPTION_SEQUENCE=new java.util.concurrent.atomic.AtomicLong();private String lastStyle="";
  private JSONObject card(){return context==null?new JSONObject():ReadingCards.dialogue(context);}
- private String styleJson(){JSONObject c=card();try{return new JSONObject().put("fontSize",c.optInt("fontSize",28)).put("background",c.optInt("background",72)).put("appearance",new JSONObject().put("font",c.optString("font","noto")).put("matchSize",c.optBoolean("matchSize",false)).put("speakerColors",c.optBoolean("speakerColors",true)).put("accent",c.optBoolean("accent",false)).put("accentOpacity",c.optInt("accentOpacity",100)).put("accentStrength",c.optInt("accentStrength",100)).put("backdrop",c.optString("backdrop","game")).put("align",c.optString("align","center")).put("position","custom")).toString();}catch(JSONException e){return "{}";}}
+ private String styleJson(){JSONObject c=card();try{return new JSONObject().put("fontSize",c.optInt("fontSize",28)).put("background",c.optInt("background",72)).put("appearance",new JSONObject().put("font",c.optString("font","noto")).put("matchSize",c.optBoolean("matchSize",false)).put("speakerColors",c.optBoolean("speakerColors",true)).put("accent",c.optBoolean("accent",false)).put("accentOpacity",c.optInt("accentOpacity",100)).put("accentStrength",c.optInt("accentStrength",100)).put("backdrop",c.optString("backdrop","game")).put("align",c.optString("align","center")).put("position",c.optString("position","custom")).put("vertical",c.optString("vertical","bottom")).put("outline",c.optBoolean("outline",true)).put("fadeMs",c.optInt("fadeMs",100)).put("speakerColor",c.optString("speakerColor","auto"))).toString();}catch(JSONException e){return "{}";}}
  private void localCaption(String text,int ms,boolean clear){if(context==null)return;try{JSONObject c=card(),style=new JSONObject(styleJson());Status.areaCaptions.put("dialogue",new JSONObject().put("id","dialogue").put("revision",LOCAL_CAPTION_SEQUENCE.incrementAndGet()).put("clear",clear).put("text",text).put("duration",ms).put("output",c.optJSONObject("output")).put("fontSize",c.optInt("fontSize",28)).put("background",c.optInt("background",72)).put("appearance",style.optJSONObject("appearance")));}catch(JSONException ignored){}}
  private String captionJson(String text,int ms,long revision){try{return new JSONObject().put("text",text).put("duration",ms).put("revision",revision).put("customPlacement",true).put("box",card().optJSONObject("output")).toString();}catch(Exception e){return "{}";}}
  private byte[] caption(String text,int ms,long revision){return ("event: subtitle\ndata: "+captionJson(text,ms,revision)+"\n\n").getBytes(StandardCharsets.UTF_8);}

@@ -13,6 +13,7 @@
     <EmbeddedResource Include="..\..\..\mac\GameTranslator\Resources\Localizable.xcstrings" LogicalName="Localizable.xcstrings" Condition="Exists('..\..\..\mac\GameTranslator\Resources\Localizable.xcstrings')" />
     <EmbeddedResource Include="Resources\obs-overlay.html" LogicalName="obs-overlay.html" Condition="Exists('Resources\obs-overlay.html')" />
     <EmbeddedResource Include="..\..\..\release\version.json" LogicalName="arabic-release.json" />
+    <EmbeddedResource Include="Resources\default-reading-layout.json" LogicalName="default-reading-layout.json" />
     <EmbeddedResource Include="Resources\ai-models.json" LogicalName="ai-models.json" Condition="Exists('Resources\ai-models.json')" />
     <EmbeddedResource Include="Resources\packs\*.json.gz" LogicalName="packs/%(Filename)%(Extension)" />
   </ItemGroup>

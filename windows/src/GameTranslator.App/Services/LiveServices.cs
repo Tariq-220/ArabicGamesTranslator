@@ -505,6 +505,7 @@ public sealed class DpapiAppStore : IAppStore
 public sealed class FileSettingsStore : ISettingsStore
 {
     private static readonly string FilePath = Path.Combine(AppPaths.Data, "settings-ar.json");
+    public bool IsNewInstallation {get;} = !File.Exists(FilePath);
 
     public UserSettings Load()
     {
