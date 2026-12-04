@@ -6,8 +6,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: mobile-preview-packages
-  cancel-in-progress: false
+  group: phone-089-tests
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
