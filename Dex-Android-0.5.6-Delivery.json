@@ -1,0 +1,17 @@
+{
+  "tests": 177,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "source": "5774b1f1ef906fdf36bc3037b243fe271fb00126",
+  "build_ci": 47390265004,
+  "name": "Dex-Android-0.5.6-arm64.apk",
+  "version": "0.5.6",
+  "versionCode": 33,
+  "bytes": 48093111,
+  "sha256": "47201420b016847007c8a4c49b963df988386d0abd1f79da26fe1e82418e61ac",
+  "certificate_sha256": "8bfb9b64929ed8a0565eaf89ab61469ef91370ce968e5a99873fa437d62e02ca",
+  "windows_or_tv_changed": false,
+  "physical_phone_tested": false,
+  "deepl_live_latency_measured": false
+}
