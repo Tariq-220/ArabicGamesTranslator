@@ -23,10 +23,12 @@ final class RelayServer extends NanoHTTPD {
   Response r=newFixedLengthResponse(Response.Status.OK,"application/json",approved?"{\"code\":\""+code+"\"}":"{\"pending\":true}");r.addHeader("Cache-Control","no-store");return r;
  }
  private final Map<String,JSONObject> areaState=new LinkedHashMap<>();private final Map<String,Long> areaUntil=new HashMap<>();
- private final Map<String,String> linkedScreens=new HashMap<>();
+ private final Map<String,String> linkedScreens=new HashMap<>(),stagedScreens=new HashMap<>();private final Map<String,Long> stagedUntil=new HashMap<>();
  synchronized void linkScreen(String ip,String tvCode){if((linkedScreens.size()<8||linkedScreens.containsKey(ip))&&dev.arabicgames.Pairing.privateIpv4(ip)&&tvCode.matches("[0-9]{8}"))linkedScreens.put(ip,tvCode);}
  synchronized void unlinkScreen(String ip){linkedScreens.remove(ip);}
- synchronized void confirmScreen(String ip){if(context!=null&&linkedScreens.containsKey(ip))context.getSharedPreferences("relay",0).edit().putString("linked-screens",new JSONObject(linkedScreens).toString()).apply();}
+ synchronized void stageScreen(String ip,String code){if(dev.arabicgames.Pairing.privateIpv4(ip)&&(stagedScreens.size()<8||stagedScreens.containsKey(ip))){stagedScreens.put(ip,code);stagedUntil.put(ip,System.nanoTime()/1_000_000+8000);}}
+ synchronized void unstageScreen(String ip){stagedScreens.remove(ip);stagedUntil.remove(ip);}
+ synchronized void confirmScreen(String ip,String code){linkScreen(ip,code);if(context!=null&&linkedScreens.containsKey(ip))context.getSharedPreferences("relay",0).edit().putString("linked-screens",new JSONObject(linkedScreens).toString()).apply();}
  private String lastText;private long lastUntil,revision;
  private final Map<String,Long> pollingSeen=new ConcurrentHashMap<>();
  private final Set<Stream> streams = ConcurrentHashMap.newKeySet();
@@ -44,7 +46,7 @@ final class RelayServer extends NanoHTTPD {
   long[] a=attempts.get(ip);
   if(a==null || now-a[0]>60000) { if(attempts.size()>256)attempts.clear(); a=new long[]{now,0};attempts.put(ip,a); }
   if(a[1]>=8)return false;
-  if(!code.equals(supplied)&&!(supplied!=null&&supplied.equals(linkedScreens.get(ip)))){a[1]++;return false;}return true;
+  if(!code.equals(supplied)&&!(supplied!=null&&(supplied.equals(linkedScreens.get(ip))||now<stagedUntil.getOrDefault(ip,0L)&&supplied.equals(stagedScreens.get(ip))))){a[1]++;return false;}return true;
  }
  @Override public synchronized Response serve(IHTTPSession session) {
   if(session.getMethod()!=Method.GET)return newFixedLengthResponse(Response.Status.METHOD_NOT_ALLOWED,"text/plain","GET only");
