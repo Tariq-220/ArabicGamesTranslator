@@ -1,0 +1,17 @@
+{
+  "version": "0.5.30",
+  "source": "9a33db5dbda07c5d422dabeadee663a08b26e409",
+  "packaging_source": "ab5fe63f30933e3558985a309072bade827f63e8",
+  "name": "ArabicGames-Windows-0.5.30-Update.zip",
+  "bytes": 33431277,
+  "sha256": "bff90ddee8fb753b18ffedcf3b2e9843373b25f5f7067eaf0095826d36625667",
+  "settings_preserved_by_installer": true,
+  "physical_game_tested": false,
+  "build_ci": 47292312637,
+  "tv_version": "0.4.13",
+  "tv_test_ci": 47285847989,
+  "patch_files_verified": 20,
+  "native_ocr_and_renderer_verified": true,
+  "audio_pcm_roundtrip_verified": true,
+  "phone_unchanged": true
+}

@@ -1,0 +1,19 @@
+Actual Windows OCR savings card:
+SAVE FOR THE FUTURE
+Family Savings will earn interest
+You are Buckin' Set. Keep adding to
+your Family Savings account to reach
+the next goal and earn higher interest payments.
+$776,300 /
+GOAL
+Rendered roles: ,,,field-label,field-native; native bounds: TextBox { Left = 0.44624447717231225, Top = 0.6454293628808865, Right = 0.7437407952871871, Bottom = 0.7063711911357341 }
+Native savings strip: both amounts retained as original pixels; no OCR numeric substitution.
+
+Controls displayed: إعادة التوسيط
+عرض ثنائي الأبعاد
+إضافة علامة
+تعيين الوجهة
+إغلاق القائمة
+رجوع
+
+Source-style fixtures; actual Windows OCR and application renderer used. Map output exact, no phone owner, source button glyphs preserved. No live DeepL request or physical sound device tested.
