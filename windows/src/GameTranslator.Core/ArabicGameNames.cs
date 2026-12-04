@@ -29,9 +29,9 @@ public static class ArabicGameNames
     // Screen terminology is not a list of people: it must not qualify a map
     // heading or vehicle model as a phone contact.
     private static readonly IReadOnlyDictionary<string,string> ScreenTerms=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){
-        ["KG"]="كي جي",["PG"]="بي جي",["Leaf Links"]="ليف لينكس",["Mamba GT"]="مامبا جي تي",["Auto World"]="أوتو وورلد",["Pay 'N' Sprays"]="باي إن سبرايز",["G T"]="جي تي",["DWNPLYs"]="داونبلاي"
+        ["Family Savings"]="مدخرات العائلة",["BUCKME"]="باك مي",["KG"]="كي جي",["PG"]="بي جي",["Leaf Links"]="ليف لينكس",["Mamba GT"]="مامبا جي تي",["Auto World"]="أوتو وورلد",["Pay 'N' Sprays"]="باي إن سبرايز",["G T"]="جي تي",["DWNPLYs"]="داونبلاي"
     };
-    private static readonly Regex[] PreservedTerms=new[]{"NINEININE","GT King","Buckin' Set"}.Select(t=>new Regex(@"(?<![A-Za-z0-9])"+Regex.Escape(t)+@"(?![A-Za-z0-9])",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant)).ToArray();
+    private static readonly Regex[] PreservedTerms=new[]{"NINEININE","GT King","Buckin' Set"}.Select(t=>new Regex(@"(?<![A-Za-z0-9])"+string.Join(@"\s+",t.Split(' ').Select(w=>Regex.Escape(w).Replace("'","['’]")))+@"(?![A-Za-z0-9])",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant)).ToArray();
     internal static string WithoutGroundedTerms(string source,string translated){foreach(var term in PreservedTerms)if(term.IsMatch(source))translated=term.Replace(translated,"");return translated;}
     private static readonly Dictionary<string,string> SpeakerKeys=Names.Select(p=>new KeyValuePair<string,string>(p.Key,p.Key)).Concat(Names.Select(p=>new KeyValuePair<string,string>(p.Value,p.Key))).Concat(LabelAliases).GroupBy(p=>p.Key,StringComparer.OrdinalIgnoreCase).ToDictionary(g=>g.Key,g=>g.First().Value,StringComparer.OrdinalIgnoreCase);
     private static readonly string[] OrderedNames=Names.Keys.OrderByDescending(k=>k.Length).ToArray();

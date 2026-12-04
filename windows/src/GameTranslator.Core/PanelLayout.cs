@@ -203,9 +203,9 @@ public static class SpatialText
     private static string Hex(byte[] c)=>$"#{c[0]:X2}{c[1]:X2}{c[2]:X2}";
     internal static void Fill(Frame f,TextBox b,byte[] c){for(int y=(int)(b.Top*f.Height);y<Math.Min(f.Height,(int)Math.Ceiling(b.Bottom*f.Height));y++)for(int x=(int)(b.Left*f.Width);x<Math.Min(f.Width,(int)Math.Ceiling(b.Right*f.Width));x++){int i=y*f.Stride+x*4;f.Pixels[i]=c[2];f.Pixels[i+1]=c[1];f.Pixels[i+2]=c[0];f.Pixels[i+3]=255;}}
     /// <summary>Bounded lossless local preview; no screenshot is uploaded to a translation provider.</summary>
-    internal static string Png(Frame frame,bool alpha=false)
+    internal static string Png(Frame frame,bool alpha=false,int maxWidth=360,int maxHeight=760)
     {
-        var ratio=Math.Min(1,Math.Min(360d/frame.Width,760d/frame.Height));int w=Math.Max(1,(int)(frame.Width*ratio)),h=Math.Max(1,(int)(frame.Height*ratio));
+        var ratio=Math.Min(1,Math.Min((double)maxWidth/frame.Width,(double)maxHeight/frame.Height));int w=Math.Max(1,(int)(frame.Width*ratio)),h=Math.Max(1,(int)(frame.Height*ratio));
         using var output=new MemoryStream();output.Write(new byte[]{137,80,78,71,13,10,26,10});
         void Chunk(string name,byte[] data){var type=System.Text.Encoding.ASCII.GetBytes(name);Span<byte> n=stackalloc byte[4];BinaryPrimitives.WriteInt32BigEndian(n,data.Length);output.Write(n);output.Write(type);output.Write(data);uint crc=0xffffffff;foreach(var v in type.Concat(data)){crc^=v;for(int k=0;k<8;k++)crc=(crc&1)!=0?0xedb88320^(crc>>1):crc>>1;}BinaryPrimitives.WriteUInt32BigEndian(n,crc^0xffffffff);output.Write(n);}
         var header=new byte[13];BinaryPrimitives.WriteInt32BigEndian(header,w);BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4),h);header[8]=8;header[9]=(byte)(alpha?6:2);Chunk("IHDR",header);

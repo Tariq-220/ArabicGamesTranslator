@@ -94,7 +94,7 @@ public sealed class Reading
     /// Ortalanmış blok yoksa en az üç sözcüklü, menü olmayan en alttaki blok alınır. Satırların yeri bilinmiyorsa
     /// okuma olduğu gibi kalır. <paramref name="area"/>, okunan alanın karedeki yeridir (Mac: Reading.subtitleBlock).
     /// </summary>
-    public Reading SubtitleBlock(TextBox area)
+    public Reading SubtitleBlock(TextBox area,bool preferNamed=false)
     {
         if (Lines.Count == 0 || Lines.Any(line => line.Box is null)) return this;
         var blocks = new List<List<TextLine>>();
@@ -106,6 +106,7 @@ public sealed class Reading
             else blocks.Add([line]);
         }
         var candidates = blocks.Select(block => new Reading(block)).Where(reading => !reading.IsMenu).ToList();
+        if(preferNamed){var named=candidates.Where(r=>r.Lines.Any(l=>PhoneReadingEvidence.IsDialogue(l.Text))).ToList();if(named.Count>0)candidates=named;}
         var centered = candidates.Where(reading =>
         {
             var box = reading.Box!.Value.PlacedIn(area);

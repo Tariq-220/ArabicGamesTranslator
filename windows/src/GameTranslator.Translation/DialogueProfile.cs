@@ -16,7 +16,7 @@ public static class DialogueProfile {
   if(Regex.IsMatch(game.Trim(),@"^(?:GTA\s*(?:6|VI)|Grand Theft Auto VI)$",RegexOptions.IgnoreCase)){
    // Classify the complete subtitle block, not each row: a short wrapped row or a
    // detached coloured speaker at the edge still belongs to its central dialogue.
-   var block=SpeakerMerge.AttachStandaloneLabels(reading).WithoutButtonPrompts().WithoutOcrNoise().SubtitleBlock(area);
+   var block=SpeakerMerge.AttachStandaloneLabels(reading).WithoutButtonPrompts().WithoutOcrNoise().SubtitleBlock(area,preferNamed:true);
    if(block.Box is {} local){var box=local.PlacedIn(area);if((box.Left+box.Right)/2 is <.24 or >.76)return Reading.Empty;}
    return block;
   }

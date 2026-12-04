@@ -19,6 +19,7 @@ public static class MapSceneEvidence
         return keys.Length>=3&&keys.Any(k=>k is "ADD MARKER" or "SET DESTINATION")
             &&(commands.All(l=>l.Box is null)||commands.Where(l=>l.Box is not null).Max(l=>l.Box!.Value.Right)-commands.Where(l=>l.Box is not null).Min(l=>l.Box!.Value.Right)<.25);
     }
+    public static bool CardPresent(Frame frame,Reading input){var reading=MapFieldText.Split(input);var labels=reading.Lines.Where(l=>MapFieldText.Labels.ContainsKey(l.Text.Trim())).Select(l=>l.Text.Trim().ToUpperInvariant()).Distinct().ToArray();bool prose=reading.Lines.Any(l=>l.Box is {} b&&l.Text.Split(' ',StringSplitOptions.RemoveEmptyEntries).Length>=4&&l.Text.Any(char.IsLower)&&SpatialText.Sample(frame,b).Max()<180);bool title=reading.Lines.Any(l=>l.Text.Count(char.IsLetter)>=5&&l.Text.Where(char.IsLetter).All(char.IsUpper));bool eligibility=reading.Lines.Any(l=>Regex.IsMatch(l.Text.Trim(),@"^[JL]?\s*(?:Jason|Lucia) only$",RegexOptions.IgnoreCase));return prose&&(labels.Length>=2||title&&eligibility||title&&labels.Contains("GOAL")&&reading.Lines.Any(l=>MapFieldText.Value(l.Text)&&l.Text.Contains('/')));}
     public static bool Present(Reading header)
     {
         var tabs=header.Lines.Where(l=>!Regex.IsMatch(Regex.Replace(l.Text,@"\b(?:Jason\s*&\s*Lucia|MAP|BRIEF|PROGRESS|LB|RB|L1|R1)\b","",RegexOptions.IgnoreCase),@"[A-Za-z]"));

@@ -50,22 +50,22 @@ public static class CaptionVisual
         {
             if(string.IsNullOrWhiteSpace(cell.Text))continue;var box=cell.Box;
             double w=Math.Max(8,(box.Right-box.Left)*panel.Width),h=Math.Max(8,(box.Bottom-box.Top)*panel.Height);
-            double max=area.Appearance?.MatchSize!=false?Math.Max(8,cell.LineHeight*panel.Height*(panel.Kind=="notification"?1.12:1.0)):area.FontSize;
+            double max=panel.Kind=="map"||area.Appearance?.MatchSize!=false?Math.Max(8,cell.LineHeight*panel.Height*(panel.Kind=="notification"?1.12:1.0)):area.FontSize;
             bool rtl=cell.Text.Any(c=>c>='\u0620'&&c<='\u06ff');
             var label=new TextBlock{Width=w,HorizontalAlignment=HorizontalAlignment.Stretch,Text=cell.Text,FontFamily=Font(area.Appearance?.Font),FlowDirection=cell.Text.Any(c=>c>='\u0620'&&c<='\u06ff')?FlowDirection.RightToLeft:FlowDirection.LeftToRight,TextWrapping=TextWrapping.Wrap,
-                FontWeight=cell.Heading?FontWeights.Bold:sourceNotice?FontWeights.Normal:phone?FontWeights.SemiBold:FontWeights.Medium,TextAlignment=cell.Heading&&phone&&box.Right-box.Left<.55?TextAlignment.Center:area.Appearance?.Align=="center"?TextAlignment.Center:area.Appearance?.Align=="left"?(rtl?TextAlignment.Right:TextAlignment.Left):(rtl?TextAlignment.Left:TextAlignment.Right),VerticalAlignment=phone||panel.Kind=="objective"||area.Appearance?.Vertical=="center"?VerticalAlignment.Center:area.Appearance?.Vertical=="bottom"?VerticalAlignment.Bottom:VerticalAlignment.Top,Foreground=phone||area.Appearance?.Backdrop=="source"?Brush(cell.Foreground):Brushes.White,FontSize=area.Appearance?.MatchSize!=false?max:area.FontSize*targetWidth/1920/scale,Padding=phone?new Thickness(6,3,6,3):new Thickness(3,0,3,0)};
+                FontWeight=cell.Heading?FontWeights.Bold:sourceNotice?FontWeights.Normal:phone?FontWeights.SemiBold:FontWeights.Medium,TextAlignment=cell.Heading&&phone&&box.Right-box.Left<.55?TextAlignment.Center:area.Appearance?.Align=="center"?TextAlignment.Center:area.Appearance?.Align=="left"?(rtl?TextAlignment.Right:TextAlignment.Left):(rtl?TextAlignment.Left:TextAlignment.Right),VerticalAlignment=phone||panel.Kind=="objective"||area.Appearance?.Vertical=="center"?VerticalAlignment.Center:area.Appearance?.Vertical=="bottom"?VerticalAlignment.Bottom:VerticalAlignment.Top,Foreground=phone||area.Appearance?.Backdrop=="source"?Brush(cell.Foreground):Brushes.White,FontSize=panel.Kind=="map"||area.Appearance?.MatchSize!=false?max:area.FontSize*targetWidth/1920/scale,Padding=phone?new Thickness(6,3,6,3):new Thickness(3,0,3,0)};
             if(panel.Kind is "notification" or "map" or "controls"){TextOptions.SetTextFormattingMode(label,TextFormattingMode.Display);TextOptions.SetTextRenderingMode(label,TextRenderingMode.ClearType);}
             if(panel.Kind=="objective"){label.TextWrapping=TextWrapping.NoWrap;label.TextTrimming=TextTrimming.CharacterEllipsis;}
             // WPF mirrors text alignment in RTL; the setting denotes the physical side on both platforms.
             // Fit within the source cell. A long translation must not escape over a neighbouring message.
             for(int i=0;i<16;i++){label.Measure(new Size(w,double.PositiveInfinity));if(label.DesiredSize.Height<=h||label.FontSize<=8)break;label.FontSize=Math.Max(8,label.FontSize-1);}
             var block=new Border{Width=w,Height=h,ClipToBounds=true,CornerRadius=new CornerRadius(cell.Bubble?Math.Min(10,h*.15):0),Background=phone||area.Appearance?.Backdrop=="source"?Brush(cell.Background):area.Appearance?.Backdrop=="none"?Brushes.Transparent:new SolidColorBrush(Color.FromArgb((byte)(area.Background*255/100),0,0,0)),Child=label};
-            if(sourceNotice){block.Background=Brushes.Transparent;block.CornerRadius=new CornerRadius(0);}
+            if(sourceNotice||panel.Kind=="map"&&panel.Image is {Length:>0}){block.Background=Brushes.Transparent;block.CornerRadius=new CornerRadius(0);}
             if(floating){var bg=(SolidColorBrush)block.Background;bg.Opacity=.88;if(cell.Heading){block.Background=new SolidColorBrush(Color.FromArgb(200,8,10,16));label.Foreground=Brushes.White;}}
             if(!phone&&area.Appearance?.Outline!=false)label.Effect=new DropShadowEffect{Color=Colors.Black,ShadowDepth=1,BlurRadius=3,Opacity=1};
             if(!phone)Decorate(block,area.Appearance??new(),area.Background,label.FontSize);
             Canvas.SetLeft(block,box.Left*panel.Width);Canvas.SetTop(block,box.Top*panel.Height);canvas.Children.Add(block);
         }
-        return new Viewbox{Child=canvas,Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Top};
+        return new Viewbox{Child=canvas,Stretch=panel.Kind=="map"?Stretch.Fill:Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Top};
     }
 }

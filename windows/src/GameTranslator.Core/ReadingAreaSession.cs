@@ -17,7 +17,7 @@ public sealed class ReadingAreaSession : IDisposable
         public Frame? CachedFrame;public Reading CachedReading=Reading.Empty;public long CachedAt;
         public long PhoneFallbackAt=long.MinValue/2,FullPhoneUntil=long.MinValue/2,NotificationFallbackAt=long.MinValue/2;
         public CancellationTokenSource? ActiveTranslation;
-        public int Misses;public long MissingSince;public bool Busy, Visible,ConfirmNotification,StrongPhone;public long RetryAt;public int Failures;
+        public long MapEvidenceAt=long.MinValue/2;public int Misses;public long MissingSince;public bool Busy, Visible,ConfirmNotification,StrongPhone;public long RetryAt;public int Failures;
         public CropRegion? Output;public PanelLayout? Panel,LastPanel,LastSourcePanel;public Frame? PanelFrame;public long LastEmit;public string LastRejected="";
         public readonly Dictionary<string,string> Cache=new(StringComparer.Ordinal);
         public readonly HashSet<string> RejectedPieces=new(StringComparer.Ordinal);
@@ -94,8 +94,8 @@ public sealed class ReadingAreaSession : IDisposable
                 }
             }
             if(state is null)return;
-            var s=state;s.FullWidth=frame.Width;s.FullHeight=frame.Height;
-            if(requireMapScene&&s.Area.Kind==ReadingAreaKind.Phone&&(!HasRecentPhoneProof()||onMap)&&HeaderHasInk(frame)&&MapVisible(frame,false)){
+            var s=state;bool mapSceneLost=false;s.FullWidth=frame.Width;s.FullHeight=frame.Height;
+            if(requireMapScene&&s.Area.Kind==ReadingAreaKind.Phone&&onMap&&MapVisible(frame,false)){
                 ClearPhoneOwners();Status?.Invoke(s.Area.Id,"صفحة الخريطة مفتوحة؛ أُوقفت قراءة الجوال حتى العودة للعب.");return;
             }
             if(s.Area.Kind==ReadingAreaKind.Phone&&!s.Area.Independent&&s.Area.AutoDetect&&OutsideVerifiedPhone(s)){
@@ -103,7 +103,7 @@ public sealed class ReadingAreaSession : IDisposable
             }
             if(requireMapScene&&s.Area.Kind==ReadingAreaKind.MapCard&&mapSceneVerified&&(s.Visible||s.Candidate.Length>0)){
                 var visible=MapVisible(frame,true);
-                if(mapSceneVerified&&!visible){ClearConflicting(s);Status?.Invoke(s.Area.Id,"أُغلقت صفحة الخريطة؛ أُخفي وصفها.");return;}
+                mapSceneLost=mapSceneVerified&&!visible;
                 if(visible)ClearPhoneOwners();
             }
             var source=s.Area.Source;var actualSource=new TextBox(source.Left,source.Top,source.Right,source.Bottom);
@@ -131,12 +131,15 @@ public sealed class ReadingAreaSession : IDisposable
             }
             lifetime.Token.ThrowIfCancellationRequested();
             var unchanged=ReuseIdenticalFrames&&s.CachedFrame is {} previous&&now()-s.CachedAt<1000&&previous.Width==crop.Width&&previous.Height==crop.Height&&previous.Stride==crop.Stride&&previous.Pixels.AsSpan().SequenceEqual(crop.Pixels);
-            var reading=unchanged?s.CachedReading:s.Area.Kind==ReadingAreaKind.Instructions?s.Reader.ReadLines(crop,true):s.Area.Kind==ReadingAreaKind.MapCard?s.Reader.ReadMap(crop):s.Reader.ReadSpatial(crop);
+            var reading=unchanged?s.CachedReading:s.Area.Kind==ReadingAreaKind.Instructions?s.Reader.ReadLines(crop,true):s.Area.Kind==ReadingAreaKind.MapCard?s.Reader.ReadMap(crop):s.Area.Kind==ReadingAreaKind.Controls?s.Reader.ReadSpatial(Math.Max(crop.Width,crop.Height)<=960?crop.Scaled(2):crop):s.Reader.ReadSpatial(crop);
             // An automatically detected inner light rectangle can omit the contact/header.
             // Recover only inside the original user box, at most one extra read per second.
-            if(fullPhone is not null&&crop!=fullPhone&&!PhoneReadingEvidence.Incompatible(reading,true)&&!PhoneReadingEvidence.Accepts(crop,reading,new(actualSource.Top,actualSource.Bottom,actualSource.Left,actualSource.Right),locatedPhone,false)&&now()-s.PhoneFallbackAt>=1000){
+            bool innerHeader=reading.Lines.Any(l=>l.Box is {} b&&b.Top<.22&&(ArabicGameNames.Speaker(l.Text.Trim()) is not null&&(b.Left+b.Right)/2 is >=.25 and <=.75||System.Text.RegularExpressions.Regex.IsMatch(l.Text.Trim(),@"^[0-9]{1,3} Members?$",System.Text.RegularExpressions.RegexOptions.IgnoreCase)));
+            if(fullPhone is not null&&crop!=fullPhone&&!PhoneReadingEvidence.Incompatible(reading,true)&&(!innerHeader||!PhoneReadingEvidence.Accepts(crop,reading,new(actualSource.Top,actualSource.Bottom,actualSource.Left,actualSource.Right),locatedPhone,false))&&now()-s.PhoneFallbackAt>=1500){
                 s.PhoneFallbackAt=now();var complete=s.Reader.ReadSpatial(fullPhone);
-                if(PhoneReadingEvidence.Accepts(fullPhone,complete,source,false,false)){reading=complete;crop=fullPhone;actualSource=selectedSource;s.FullPhoneUntil=now()+1500;}
+                if(requireMapScene&&MapSceneEvidence.CardPresent(fullPhone,complete)){ClearConflicting(s);Status?.Invoke(s.Area.Id,"المنطقة الكاملة وصف خريطة؛ مُنعت فقاعات الجوال.");return;}
+                bool fullEvidence=PhoneReadingEvidence.VerifiedConversation(fullPhone,complete,source)||PhoneReadingEvidence.Accepts(fullPhone,complete,source,false,false)&&fullPhone.Height>=fullPhone.Width*.95;
+                if(fullEvidence){reading=complete;crop=fullPhone;actualSource=selectedSource;s.FullPhoneUntil=now()+1500;}
             }
             if(fullPhone is not null&&crop==fullPhone&&PhoneReadingEvidence.Accepts(crop,reading,source,false,false))s.FullPhoneUntil=now()+1500;
             lock(gate){if(disposed||!states.Contains(s))return;}
@@ -147,11 +150,15 @@ public sealed class ReadingAreaSession : IDisposable
             }
             if(verifyNotification)locatedNotification=true;
             if(s.Area.Kind==ReadingAreaKind.Menu&&s.Area.AutoDetect)reading=MenuReading.Select(crop,reading,!states.Any(x=>x.Area.Kind==ReadingAreaKind.MapCard));
+            bool localMap=requireMapScene&&MapSceneEvidence.CardPresent(crop,reading);
+            if(localMap&&s.Area.Kind==ReadingAreaKind.Phone){ClearConflicting(s);Status?.Invoke(s.Area.Id,"هذا وصف خريطة؛ بقي لبطاقة الخريطة.");return;}
+            if(s.Area.Kind==ReadingAreaKind.MapCard&&localMap){lock(gate){s.MapEvidenceAt=now();s.SourceReading=reading;}ClearPhoneOwners();}
+            if(s.Area.Kind==ReadingAreaKind.MapCard&&mapSceneLost&&!localMap){ClearConflicting(s);return;}
             // Scene proof must precede the ownership filter: a stale handset
             // claim must never remove the very map text needed to reclaim it.
             if(requireMapScene&&s.Area.Kind==ReadingAreaKind.MapCard&&(mapSceneVerified||HeaderHasInk(frame))&&MapVisible(frame,true))ClearPhoneOwners();
             if(s.Area.Kind is not (ReadingAreaKind.Phone or ReadingAreaKind.Notification)){
-                var originalCount=reading.Lines.Count;reading=WithoutMessageText(reading,actualSource,false);
+                var originalCount=reading.Lines.Count;reading=WithoutMessageText(reading,actualSource,false,verifiedOnly:s.Area.Kind==ReadingAreaKind.MapCard);
                 if(originalCount>0&&reading.Lines.Count==0){ClearConflicting(s);return;}
             }
             if(s.Area.Kind==ReadingAreaKind.Instructions&&dialogue is not null){
@@ -160,12 +167,12 @@ public sealed class ReadingAreaSession : IDisposable
                 if(originalCount>0&&reading.Lines.Count==0){ClearConflicting(s);return;}
             }
             // Paragraph/line boundaries are retained for menus; messages are not mixed into dialogue.
-            if(s.Area.Kind==ReadingAreaKind.MapCard){var rawMap=reading;var dark=reading.Lines.Where(l=>l.Box is {} b&&SpatialText.HasDarkBackground(crop,b)).ToArray();var prose=dark.Where(l=>l.Text.Split(' ',StringSplitOptions.RemoveEmptyEntries).Length>=4&&l.Text.Any(char.IsLower)).ToArray();reading=new Reading(reading.Lines.Where(l=>dark.Contains(l)||prose.Length>0&&MapFieldText.Role(l.Text).Length>0&&l.Box is {} b&&prose.Any(p=>p.Box is {} pb&&b.Top>=pb.Top&&b.Right>=pb.Left&&b.Left<=pb.Right)));
+            if(s.Area.Kind==ReadingAreaKind.MapCard){var rawMap=reading;var dark=reading.Lines.Where(l=>l.Box is {} b&&SpatialText.HasDarkBackground(crop,b)).ToArray();var prose=dark.Where(l=>l.Text.Split(' ',StringSplitOptions.RemoveEmptyEntries).Length>=4&&l.Text.Any(char.IsLower)).ToArray();if(!localMap)reading=new Reading(reading.Lines.Where(l=>dark.Contains(l)||prose.Length>0&&MapFieldText.Role(l.Text).Length>0&&l.Box is {} b&&prose.Any(p=>p.Box is {} pb&&b.Top>=pb.Top&&b.Right>=pb.Left&&b.Left<=pb.Right)));
                 if(rawMap.Lines.Count>0&&reading.Lines.Count==0){var key=Key(rawMap.Text);if(s.LastRejected!=key){s.LastRejected=key;Trace?.Invoke(new(s.Area.Id,s.Area.Name,rawMap.Text,"","ignored_unverified_map"));}Observe(s,"",null,crop);Status?.Invoke(s.Area.Id,"قرأ OCR نصًا، لكن لم تتأكد خلفية وصف الخريطة داخل المربع؛ راجع منطقة القراءة.");return;}
             }
             reading=s.Area.Kind==ReadingAreaKind.Controls?ControlPrompts.Select(reading):AuxiliaryReadingEvidence.Select(reading,s.Area.Kind);
             if(requireMapScene&&s.Area.Kind==ReadingAreaKind.MapCard&&reading.Lines.Count>0&&(mapSceneVerified||HeaderHasInk(frame))){
-                var visible=MapVisible(frame,true);if(visible)ClearPhoneOwners();else if(mapSceneVerified){ClearConflicting(s);return;}
+                var visible=MapVisible(frame,true);if(visible)ClearPhoneOwners();else if(mapSceneVerified&&!localMap){ClearConflicting(s);return;}
             }
             if(requireMapScene&&s.Area.Kind==ReadingAreaKind.MapCard&&reading.Lines.Count>0
                 &&PhoneReadingEvidence.VerifiedConversation(crop,reading,source)&&!MapVisible(frame,true)){
@@ -174,11 +181,12 @@ public sealed class ReadingAreaSession : IDisposable
             if(requireMapScene&&s.Area.Kind==ReadingAreaKind.MapCard&&reading.Lines.Any(l=>l.Box is {} b&&b.Top<.35&&!l.Text.Contains(':')&&ArabicGameNames.Speaker(l.Text.Trim()) is not null)&&!MapVisible(frame,true)){
                 ClearConflicting(s);Status?.Invoke(s.Area.Id,"هذا اسم جهة اتصال في الجوال؛ مُنع عرضه كوصف خريطة.");return;
             }
+            if(requireMapScene&&s.Area.Kind==ReadingAreaKind.MapCard&&reading.Lines.Count>0){lock(gate){s.MapEvidenceAt=now();s.SourceReading=reading;}ClearWeakPhoneOwners(reading,actualSource);}
             if(reading.Lines.Count>0)lock(gate)s.SourceReading=reading;
             var messageArea=s.Area.Kind is ReadingAreaKind.Phone or ReadingAreaKind.Notification;
             var panel=s.Area.Structured||messageArea?SpatialText.Build(crop,reading,s.Area.Kind,includeImage:false):null;
             if(s.Area.Kind==ReadingAreaKind.Controls)panel=ControlPrompts.Build(crop,reading);
-            if(s.Area.Kind==ReadingAreaKind.MapCard&&s.Area.MapStyle=="formatted"&&translator.SupportsStyledAreas&&reading.Lines.Any(l=>l.Words is {Count:>0}))panel=unchanged&&s.Panel is {Kind:"map"} cachedPanel?cachedPanel:SourceCardLayout.BuildMap(crop,reading);
+            if(s.Area.Kind==ReadingAreaKind.MapCard&&s.Area.MapStyle=="formatted"&&translator.SupportsStyledAreas&&reading.Lines.Any(l=>l.Box is not null))panel=unchanged&&s.Panel is {Kind:"map"} cachedPanel?cachedPanel:SourceCardLayout.BuildMap(crop,reading);
             if(s.Area.Kind==ReadingAreaKind.MapCard&&s.Area.MapStyle=="classic")panel=null;
             var knownPhonePage=s.Area.Kind==ReadingAreaKind.Phone&&panel is not null&&s.Phone.MatchesCurrentPage(panel);
             var verifiedPhone=s.Area.Kind==ReadingAreaKind.Phone&&PhoneReadingEvidence.VerifiedConversation(crop,reading,new(actualSource.Top,actualSource.Bottom,actualSource.Left,actualSource.Right),knownPhonePage);
@@ -190,7 +198,7 @@ public sealed class ReadingAreaSession : IDisposable
             var originalMessage=reading;var wrongSource=messageArea&&PhoneReadingEvidence.Incompatible(reading,verifiedAuthors);
             if(s.Area.Kind==ReadingAreaKind.Phone)reading=PhoneReadingEvidence.WithoutGameplay(reading,verifiedPhone?crop:null);
             if(!reading.Lines.SequenceEqual(originalMessage.Lines))panel=SpatialText.Build(crop,reading,s.Area.Kind,includeImage:false);
-            if(s.Area.Kind==ReadingAreaKind.Phone&&!knownPhonePage&&IncomingNotification(s,crop,reading,actualSource)){
+            if(s.Area.Kind==ReadingAreaKind.Phone&&IncomingNotification(s,crop,reading,actualSource,frame,knownPhonePage)){
                 ClearConflicting(s);Status?.Invoke(s.Area.Id,"هذا تنبيه وارد؛ تُرك لبطاقة التنبيهات دون إظهاره كفقاعات جوال.");return;
             }
             var phoneAccepted=s.Area.Kind!=ReadingAreaKind.Phone||PhoneReadingEvidence.Accepts(crop,reading,new(actualSource.Top,actualSource.Bottom,actualSource.Left,actualSource.Right),locatedPhone,knownPhonePage);
@@ -200,6 +208,7 @@ public sealed class ReadingAreaSession : IDisposable
                 if(log)Trace?.Invoke(new(s.Area.Id,s.Area.Name,originalMessage.Text,"","ignored_wrong_content"));return;
             }
             if(!phoneAccepted){var key=Key(originalMessage.Text);if(key.Length>0&&s.LastRejected!=key){s.LastRejected=key;Trace?.Invoke(new(s.Area.Id,s.Area.Name,originalMessage.Text,"","ignored_unverified_phone",Error:PhoneReadingEvidence.Describe(crop,originalMessage,locatedPhone)));}Status?.Invoke(s.Area.Id,"لم تتأكد محادثة الجوال؛ اختر منطقة شاشة الجوال أو بطاقة جوال السيارة.");Observe(s,"",null,crop);return;}
+            if(requireMapScene&&s.Area.Kind==ReadingAreaKind.Phone&&!verifiedPhone&&MapOwnsReading(reading,actualSource)){ClearConflicting(s);Status?.Invoke(s.Area.Id,"هذا النص من وصف الخريطة؛ بقي في بطاقته.");return;}
             if(requireMapScene&&s.Area.Kind==ReadingAreaKind.Phone&&reading.Lines.Count>0){
                 bool mapPending;lock(gate)mapPending=states.Any(x=>x.Area.Kind==ReadingAreaKind.MapCard&&(x.Visible||x.Candidate.Length>0));
                 if((!verifiedPhone||!knownPhonePage&&!HasRecentPhoneProof()||mapPending||onMap)&&MapVisible(frame,!knownPhonePage||mapPending,allowControls:!verifiedPhone||mapPending)){
@@ -214,7 +223,7 @@ public sealed class ReadingAreaSession : IDisposable
                 // Claim the measured cells before page stabilization or translation. Different OCR
                 // spellings of this same physical message must never become another area's caption.
                 lock(gate){s.PhoneBounds=actualSource;s.OwnedMessages=panel;s.PhoneVerifiedAt=now();s.StrongPhone=verifiedPhone;s.LastRejected="";}
-                ReleaseConflictingOwners();
+                ReleaseConflictingOwners(s);
             }
             if(s.Area.Kind is ReadingAreaKind.Phone or ReadingAreaKind.Notification&&panel is not null){panel=s.Phone.Observe(panel,now());if(panel is null){Status?.Invoke(s.Area.Id,"بانتظار نص محادثة كامل؛ لن تُعرض لوحة باسم فقط.");Observe(s,"",null,crop);return;}}
             if(messageArea&&panel is not null&&SuppressDuplicate(s,panel,actualSource))return;
@@ -288,6 +297,8 @@ public sealed class ReadingAreaSession : IDisposable
         int min=255,max=0;for(int y=0;y<frame.Height*SceneHeaderHeight;y+=Math.Max(1,frame.Height/40))for(int x=0;x<frame.Width;x+=Math.Max(1,frame.Width/80)){int at=y*frame.Stride+x*4;int v=(frame.Pixels[at]+frame.Pixels[at+1]+frame.Pixels[at+2])/3;min=Math.Min(min,v);max=Math.Max(max,v);}return max-min>45;
     }
     private void ClearPhoneOwners(){State[] owners;lock(gate)owners=states.Where(s=>s.Area.Kind==ReadingAreaKind.Phone&&(s.Visible||s.OwnedMessages is not null||s.Candidate.Length>0)).ToArray();foreach(var owner in owners)ClearConflicting(owner);}
+    private void ClearWeakPhoneOwners(Reading reading,TextBox source){State[] weak;lock(gate)weak=states.Where(s=>s.Area.Kind==ReadingAreaKind.Phone&&!s.StrongPhone&&s.PhoneBounds is {} bounds&&s.OwnedMessages is {} panel&&reading.Lines.Any(line=>line.Box is {} b&&Key(line.Text).Length>=12&&panel.Cells.Any(c=>Intersection(b.PlacedIn(source),c.Box.PlacedIn(bounds))>=.5&&(Key(c.Source).Contains(Key(line.Text),StringComparison.Ordinal)||TextMatch.IsSimilar(Key(c.Source),Key(line.Text),.90))))).ToArray();foreach(var s in weak)ClearConflicting(s);}
+    private bool MapOwnsReading(Reading input,TextBox source){lock(gate)return states.Any(s=>s.Area.Kind==ReadingAreaKind.MapCard&&now()-s.MapEvidenceAt<1800&&s.SourceReading.Lines.Any(map=>map.Box is {} mb&&input.Lines.Any(line=>line.Box is {} b&&Key(line.Text).Length>=12&&Intersection(b.PlacedIn(source),mb.PlacedIn(new(s.Area.Source.Left,s.Area.Source.Top,s.Area.Source.Right,s.Area.Source.Bottom)))>=.5&&(Key(map.Text).Contains(Key(line.Text),StringComparison.Ordinal)||TextMatch.IsSimilar(Key(map.Text),Key(line.Text),.92)))));}
     private bool HasRecentPhoneProof(){lock(gate)return states.Any(s=>s.Area.Kind==ReadingAreaKind.Phone&&s.StrongPhone&&s.Misses==0&&s.OwnedMessages is not null&&now()-s.PhoneVerifiedAt<900);}
     private bool OutsideVerifiedPhone(State candidate)
     {
@@ -331,7 +342,7 @@ public sealed class ReadingAreaSession : IDisposable
     }
 
     private static double Intersection(TextBox a,TextBox b){var overlap=Math.Max(0,Math.Min(a.Right,b.Right)-Math.Max(a.Left,b.Left))*Math.Max(0,Math.Min(a.Bottom,b.Bottom)-Math.Max(a.Top,b.Top));var smaller=Math.Max(.000001,Math.Min((a.Right-a.Left)*(a.Bottom-a.Top),(b.Right-b.Left)*(b.Bottom-b.Top)));return overlap/smaller;}
-    private bool IncomingNotification(State state,Frame crop,Reading reading,TextBox source)
+    private bool IncomingNotification(State state,Frame crop,Reading reading,TextBox source,Frame fullFrame,bool knownPage)
     {
         if(reading.Box is not {} local)return false;var box=local.PlacedIn(source);
         // A compact incoming card low on screen is not a handset page. Check its
@@ -341,7 +352,9 @@ public sealed class ReadingAreaSession : IDisposable
         bool inNotice;lock(gate)inNotice=states.Any(other=>other.Area.Kind==ReadingAreaKind.Notification
             &&Math.Max(0,Math.Min(box.Right,other.Area.Source.Right)-Math.Max(box.Left,other.Area.Source.Left))*Math.Max(0,Math.Min(box.Bottom,other.Area.Source.Bottom)-Math.Max(box.Top,other.Area.Source.Top))
                 >=(box.Right-box.Left)*(box.Bottom-box.Top)*.9);
-        return inNotice&&NotificationReadingEvidence.Accepts(crop,reading,boundedCard:true);
+        if(!inNotice)return false;
+        if(knownPage){bool bounded;lock(gate)bounded=states.Where(s=>s.Area.Kind==ReadingAreaKind.Notification).Any(s=>SpatialText.FindMessage(RegionCropper.Crop(fullFrame,s.Area.Source)) is not null);if(!bounded)return false;}
+        return NotificationReadingEvidence.Accepts(crop,reading,boundedCard:true);
     }
     private bool ResolveNotificationOverlap(State state,PanelLayout panel,TextBox bounds)
     {
@@ -362,11 +375,12 @@ public sealed class ReadingAreaSession : IDisposable
         if(state.Area.Kind==ReadingAreaKind.Notification){foreach(var other in conflicts)ClearConflicting(other);return false;}
         ClearConflicting(state);return true;
     }
+    public Reading WithoutInstructionText(Reading input,TextBox source){lock(gate){var objectives=states.Where(s=>s.Area.Kind==ReadingAreaKind.Instructions&&s.Candidate.Length>0&&now()-s.Seen<900).ToArray();return new(input.Lines.Where(line=>PhoneReadingEvidence.IsDialogue(line.Text)||line.Box is not {} b||!objectives.Any(s=>s.SourceReading.SubtitleBlock(new(s.Area.Source.Left,s.Area.Source.Top,s.Area.Source.Right,s.Area.Source.Bottom)).Lines.Any(l=>l.Box is {} lb&&Key(l.Text).Length>=8&&Key(l.Text)==Key(line.Text)&&Intersection(b.PlacedIn(source),lb.PlacedIn(new(s.Area.Source.Left,s.Area.Source.Top,s.Area.Source.Right,s.Area.Source.Bottom)))>=.8))));}}
     public Reading WithoutPhoneText(Reading input,TextBox dialogueArea)=>WithoutMessageText(input,dialogueArea);
-    public Reading WithoutMessageText(Reading input,TextBox dialogueArea,bool preserveDialogue=true)
+    public Reading WithoutMessageText(Reading input,TextBox dialogueArea,bool preserveDialogue=true,bool verifiedOnly=false)
     {
         lock(gate){
-            var phones=states.Where(s=>s.Area.Kind is ReadingAreaKind.Phone or ReadingAreaKind.Notification&&s.PhoneBounds is not null&&now()-s.PhoneVerifiedAt<=1800&&s.OwnedMessages is not null).ToArray();
+            var phones=states.Where(s=>(!verifiedOnly||s.Area.Kind==ReadingAreaKind.Notification||s.StrongPhone)&&s.Area.Kind is ReadingAreaKind.Phone or ReadingAreaKind.Notification&&s.PhoneBounds is not null&&now()-s.PhoneVerifiedAt<=1800&&s.OwnedMessages is not null).ToArray();
             if(phones.Length==0)return input;
             return new Reading(input.Lines.Where(line=>{
                 var namedDialogue=preserveDialogue&&PhoneReadingEvidence.IsDialogue(line.Text);
@@ -376,11 +390,6 @@ public sealed class ReadingAreaSession : IDisposable
                     if(namedDialogue){
                         var body=TextMatch.Normalize(CaptionAppearance.SplitSpeaker(line.Text).Body);
                         if(body.Length<8||!phone.OwnedMessages!.Cells.Any(c=>Intersection(box,c.Box.PlacedIn(bounds))>=.65&&TextMatch.Normalize(CaptionAppearance.SplitSpeaker(c.Source).Body)==body))continue;
-                    }
-                    if(!preserveDialogue&&phone.Area.Kind==ReadingAreaKind.Phone){
-                        var occupied=phone.OwnedMessages!.Cells.Select(c=>c.Box).Aggregate((a,b)=>a.Union(b)).PlacedIn(bounds);
-                        double overlap=Math.Max(0,Math.Min(occupied.Right,box.Right)-Math.Max(occupied.Left,box.Left))*Math.Max(0,Math.Min(occupied.Bottom,box.Bottom)-Math.Max(occupied.Top,box.Top));
-                        if(overlap/Math.Max(.000001,(box.Right-box.Left)*(box.Bottom-box.Top))>=.5)return false;
                     }
 
                     if(text.Length>=5&&Intersection(box,bounds)>=.8&&phone.OwnedMessages!.Cells.Any(c=>{var key=TextMatch.Normalize(c.Source);return key.Contains(text,StringComparison.Ordinal)||TextMatch.IsSimilar(key,text,.94);}))return false;
@@ -393,16 +402,16 @@ public sealed class ReadingAreaSession : IDisposable
             }));
         }
     }
-    private void ReleaseConflictingOwners()
+    private void ReleaseConflictingOwners(State owner)
     {
-        State[] pending;lock(gate)pending=states.Where(s=>s.Area.Kind is ReadingAreaKind.Instructions or ReadingAreaKind.MapCard or ReadingAreaKind.Menu&&s.Candidate.Length>0).ToArray();
+        State[] pending;lock(gate)pending=states.Where(s=>(owner.StrongPhone||s.Area.Kind==ReadingAreaKind.Menu)&&s.Area.Kind is ReadingAreaKind.Instructions or ReadingAreaKind.MapCard or ReadingAreaKind.Menu&&s.Candidate.Length>0).ToArray();
         foreach(var other in pending){
             Reading input;lock(gate)input=other.SourceReading.Lines.Count>0?other.SourceReading:other.Panel is {} panel?new Reading(panel.Cells.Select(c=>new TextLine(c.Source,c.Box))):new Reading([new TextLine(other.Candidate,new(0,0,1,1))]);
             var source=other.Area.Source;
             if(WithoutMessageText(input,new(source.Left,source.Top,source.Right,source.Bottom),false).Lines.Count<input.Lines.Count)ClearConflicting(other);
         }
     }
-    private void ClearConflicting(State s){AreaCaption? clear=null;CancellationTokenSource? cancel;lock(gate){cancel=s.ActiveTranslation;var hadContent=s.Visible||s.Candidate.Length>0;s.Visible=false;s.Candidate=s.Sent=s.LastResult="";s.LastPanel=s.LastSourcePanel=s.Panel=s.OwnedMessages=null;s.PhoneBounds=null;s.StrongPhone=false;s.Phone.Reset();s.Generation++;if(hadContent){s.Revision++;clear=Make(s,"",true);}}try{cancel?.Cancel();}catch(ObjectDisposedException){}Status?.Invoke(s.Area.Id,"النص تابع لمنطقة أخرى؛ مُنع العرض المكرر.");if(clear is not null)Caption?.Invoke(clear);}
+    private void ClearConflicting(State s){AreaCaption? clear=null;CancellationTokenSource? cancel;lock(gate){cancel=s.ActiveTranslation;var hadContent=s.Visible||s.Candidate.Length>0;s.Visible=false;s.Candidate=s.Sent=s.LastResult="";s.LastPanel=s.LastSourcePanel=s.Panel=s.OwnedMessages=null;s.PhoneBounds=null;s.StrongPhone=false;s.MapEvidenceAt=long.MinValue/2;s.Phone.Reset();s.Generation++;if(hadContent){s.Revision++;clear=Make(s,"",true);}}try{cancel?.Cancel();}catch(ObjectDisposedException){}Status?.Invoke(s.Area.Id,"النص تابع لمنطقة أخرى؛ مُنع العرض المكرر.");if(clear is not null)Caption?.Invoke(clear);}
 
     private void Observe(State s,string text,PanelLayout? panel,Frame frame)
     {
@@ -415,7 +424,7 @@ public sealed class ReadingAreaSession : IDisposable
             {
                 if(s.Misses==0)s.MissingSince=at;
                 var gone=s.Area.Kind==ReadingAreaKind.Notification?Math.Max(timing.GoneMs,s.Area.Appearance?.NotificationHoldMs??1200):s.Area.Kind==ReadingAreaKind.Phone?Math.Max(900,timing.GoneMs):timing.GoneMs;
-                if((s.Visible||s.Candidate.Length>0)&&++s.Misses>=2&&at-s.MissingSince>=gone){s.Visible=false;s.Sent="";s.Candidate="";s.LastResult="";s.LastPanel=s.LastSourcePanel=null;s.PanelFrame=null;s.OwnedMessages=null;s.PhoneBounds=null;s.StrongPhone=false;s.Phone.Reset();s.Generation++;s.Revision++;clear=Make(s,"",true);}
+                if((s.Visible||s.Candidate.Length>0)&&++s.Misses>=2&&at-s.MissingSince>=gone){s.Visible=false;s.Sent="";s.Candidate="";s.LastResult="";s.LastPanel=s.LastSourcePanel=null;s.PanelFrame=null;s.OwnedMessages=null;s.PhoneBounds=null;s.StrongPhone=false;s.MapEvidenceAt=long.MinValue/2;s.Phone.Reset();s.Generation++;s.Revision++;clear=Make(s,"",true);}
             }
             else
             {
@@ -448,7 +457,7 @@ public sealed class ReadingAreaSession : IDisposable
             rawPanel=panel=s.Panel;frame=s.PanelFrame;reading=s.SourceReading;area=s.Area;output=s.Output;fullWidth=s.FullWidth;fullHeight=s.FullHeight;candidate=s.Candidate;oldDisplay=s.LastPanel;oldSource=s.LastSourcePanel;
             var plainMap=panel is null&&s.Area.Kind==ReadingAreaKind.MapCard;
             partial=panel is not null?panel.Cells.Any(c=>(!s.Cache.TryGetValue(Key(c.Source),out var value)||string.IsNullOrWhiteSpace(value))&&!(panel.Kind=="phone"&&PhoneHeadingText(c) is not null)):plainMap&&Pieces(s,s.Candidate,null).Any(c=>!s.Cache.TryGetValue(Key(c),out var value)||string.IsNullOrWhiteSpace(value));
-            if(panel is not null){panel=panel with{Cells=panel.Cells.Select(c=>{var value=VisibleCellTranslation(c,s.Cache,s.LastSourcePanel,s.LastPanel,panel.Kind=="phone");return panel.Kind=="map"?SourceCardLayout.Translated(c,value):c with{Text=value};}).ToArray()};}
+            if(panel is not null){panel=panel with{Cells=panel.Cells.Select(c=>{var value=VisibleCellTranslation(c,s.Cache,s.LastSourcePanel,s.LastPanel,panel.Kind=="phone");return panel.Kind=="map"?SourceCardLayout.Translated(c,value):c with{Text=panel.Kind=="controls"?ControlPrompts.Display(c.Source,value,c.Role=="control-image"):value};}).ToArray()};}
             result=panel is {Cells.Count:>0}?string.Join("\n",panel.Cells.Select(c=>c.Text)):plainMap?string.Join("\n",Pieces(s,s.Candidate,null).Select(p=>s.Cache.GetValueOrDefault(Key(p),"")).Where(t=>t.Length>0)):s.Cache.GetValueOrDefault(Key(s.Candidate),"");
             if(final){
                 if(s.Candidate!=originalSource){s.Sent="";s.RetryAt=0;}
@@ -478,11 +487,10 @@ public sealed class ReadingAreaSession : IDisposable
                 else panel=SpatialText.ReflowPhone(panel,area.Appearance?.MatchSize==false?area.FontSize*fullWidth/1920d/scale:null);
             }
             if(panel is {Kind:"map"}&&frame is not null){
-                panel=SourceCardLayout.ArrangeMap(frame,reading,panel);
-                // Removing empty source margins must not magnify OCR glyphs to
-                // fill the user's entire output rectangle.
-                var o=area.PresentationOutput();double fitted=Math.Min(1,Math.Min((o.Right-o.Left)*fullWidth/panel.Width,(o.Bottom-o.Top)*fullHeight/panel.Height));
-                output=new(o.Top,o.Top+panel.Height*fitted/fullHeight,o.Right-panel.Width*fitted/fullWidth,o.Right);
+                var o=area.PresentationOutput();int width=Math.Max(24,(int)Math.Round((o.Right-o.Left)*fullWidth)),height=Math.Max(16,(int)Math.Round((o.Bottom-o.Top)*fullHeight));
+                var bodyFonts=panel.Cells.Where(c=>!c.Heading&&c.Role.Length==0).Select(c=>c.LineHeight*panel.Height).Order().ToArray();
+                double font=area.Appearance?.MatchSize==false?area.FontSize*fullWidth/1920d:bodyFonts.Length>0?bodyFonts[bodyFonts.Length/2]:area.FontSize*fullWidth/1920d;
+                panel=SourceCardLayout.ArrangeMap(frame,reading,panel,width,height,Math.Max(6,font),area.Background);output=o;
             }
             lock(gate){
                 if(disposed||!states.Contains(s)||s.Generation!=generation||s.Candidate!=candidate||!(s.Panel?.Cells.Select(c=>Key(c.Source))??[]).SequenceEqual(rawPanel?.Cells.Select(c=>Key(c.Source))??[]))return;
@@ -495,7 +503,7 @@ public sealed class ReadingAreaSession : IDisposable
         if(trace is not null)Trace?.Invoke(trace);
         if(finalStatus is not null)Status?.Invoke(s.Area.Id,finalStatus);
     }
-    private static CaptionAppearance? Presentation(ReadingArea area,PanelLayout? panel)=>area.Kind==ReadingAreaKind.Notification?(area.Appearance??new()) with{Backdrop="source",Outline=false,Accent=false,SpeakerColors=false}:panel?.Kind=="map"?(area.Appearance??new()) with{Backdrop="source",Accent=false}:area.Appearance;
+    private static CaptionAppearance? Presentation(ReadingArea area,PanelLayout? panel)=>area.Kind==ReadingAreaKind.Notification?(area.Appearance??new()) with{Backdrop="source",Outline=false,Accent=false,SpeakerColors=false}:panel?.Kind=="map"?(area.Appearance??new()) with{Backdrop="source",Accent=false,Outline=false}:area.Appearance;
 
     private async Task Translate(State s)
     {
@@ -518,11 +526,10 @@ public sealed class ReadingAreaSession : IDisposable
             PublishCached(s,generation,false,source);
             int batchSize=s.Area.Kind==ReadingAreaKind.Phone&&translator.BatchesTransport?Math.Clamp(translator.PreferredBatchSize,1,4)
                 :s.Area.Kind is ReadingAreaKind.Phone or ReadingAreaKind.Notification?1:Math.Clamp(translator.PreferredBatchSize,1,4);
-            // A whole long message rejected by the spatial batch must not be
-            // resubmitted in that same mode forever. Its scheduled retry uses
-            // the normal single-item path (same provider/model/Arabic guard),
-            // without adding a second request to the first attempt.
-            lock(gate)if(s.Area.Kind==ReadingAreaKind.Phone&&missing.Any(t=>t.Length>=160&&s.RejectedPieces.Contains(Key(t))))batchSize=1;
+            // Long phone paragraphs use sentence transport immediately through
+            // the same provider/model and Arabic guard, rather than waiting for
+            // a rejected whole-paragraph batch and a delayed retry.
+            if(s.Area.Kind==ReadingAreaKind.Phone&&missing.Any(t=>t.Length>=160))batchSize=1;
             foreach(var pendingBatch in missing.Chunk(batchSize))
             {
                 lifetime.Token.ThrowIfCancellationRequested();
@@ -535,10 +542,10 @@ public sealed class ReadingAreaSession : IDisposable
                 }
                 if(batch.Length==0)continue;
                 IReadOnlyList<string> values;bool individual;
-                lock(gate)individual=s.Area.Kind==ReadingAreaKind.Phone&&batch.Length==1&&batch[0].Length>=160&&s.RejectedPieces.Contains(Key(batch[0]));
+                lock(gate)individual=s.Area.Kind==ReadingAreaKind.Phone&&batch.Length==1&&batch[0].Length>=160;
                 if(s.Area.Appearance?.ReviewedOnly==true)values=batch.Select(t=>reviewed?.Invoke(t)??"").ToArray();
                 else {
-                    try{if(individual){Trace?.Invoke(new(s.Area.Id,s.Area.Name,batch[0],"","retrying_item"));values=[await translator.TranslateAsync(batch[0],cancel.Token).ConfigureAwait(false)];}else values=await translator.TranslateManyAsync(batch,cancel.Token).ConfigureAwait(false);}
+                    try{if(individual){Trace?.Invoke(new(s.Area.Id,s.Area.Name,batch[0],"","sentence_item"));values=[await translator.TranslateAsync(batch[0],cancel.Token).ConfigureAwait(false)];}else values=await translator.TranslateManyAsync(batch,cancel.Token).ConfigureAwait(false);}
                     catch(TranslatorException error)when(error.Status==TranslatorStatus.OutputRejected){
                         if(batch.Length==1){lock(gate)RememberRejected(s,batch[0]);Trace?.Invoke(new(s.Area.Id,s.Area.Name,batch[0],RejectedOutput(batch[0]),"rejected_output",(int)Math.Clamp(now()-started,0,int.MaxValue),error.Status.ToString()));continue;}
                         // Some providers reject the whole batch for one damaged title. Recover the
