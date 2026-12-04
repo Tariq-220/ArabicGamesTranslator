@@ -44,7 +44,7 @@ public class TvLayoutTest {
    org.json.JSONObject caption=new org.json.JSONObject("{\"text\":\"حوار واضح\",\"lineHeight\":0.02,\"box\":{\"left\":0.1,\"top\":0.8,\"right\":0.9,\"bottom\":0.9}}");
    org.robolectric.util.ReflectionHelpers.callInstanceMethod(a,"applyCaption",org.robolectric.util.ReflectionHelpers.ClassParameter.from(org.json.JSONObject.class,caption),org.robolectric.util.ReflectionHelpers.ClassParameter.from(String.class,"test"));
    TextView label=(TextView)root.getChildAt(1);float matched=label.getTextSize();assertEquals(Math.max(4,Math.min(48*a.getResources().getDisplayMetrics().widthPixels/1920f,root.getHeight()*.02f*1.1f)),matched,.1f);
-   appearance.put("matchSize",false);org.robolectric.util.ReflectionHelpers.callInstanceMethod(a,"applySubtitleStyle");assertTrue(label.getTextSize()>matched);
+   appearance.put("matchSize",false);org.robolectric.util.ReflectionHelpers.callInstanceMethod(a,"applySubtitleStyle");assertTrue(label.getAutoSizeMaxTextSize()>matched);
   }
  }
  private static void layout(MainActivity a){View d=a.getWindow().getDecorView();int w=a.getResources().getDisplayMetrics().widthPixels,h=a.getResources().getDisplayMetrics().heightPixels;d.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));d.layout(0,0,w,h);}

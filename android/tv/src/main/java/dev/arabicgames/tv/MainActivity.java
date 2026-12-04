@@ -84,7 +84,7 @@ public final class MainActivity extends Activity {
   panelWindow=new PanelScroll(this);panelWindow.addView(panel);int w=Math.min(dp(370),(int)(getResources().getDisplayMetrics().widthPixels*.45));FrameLayout.LayoutParams pp=new FrameLayout.LayoutParams(w,-2,Gravity.TOP|Gravity.LEFT);pp.setMargins(dp(16),dp(16),dp(16),dp(16));root.addView(panelWindow,pp);
   // Primary TV actions remain visible above the optional setup panel.
   TextView title=(TextView)panel.getChildAt(0);panel.removeAllViews();panel.addView(title);panel.addView(status);panel.addView(hdmiStatus);panel.addView(received);
-  screenCode=label("رمز الشاشة: اضغط عرض الرمز للربط من الكمبيوتر",14);screenCode.setTag("screen-code");screenCode.setTextDirection(View.TEXT_DIRECTION_LTR);screenCode.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);panel.addView(screenCode);
+  screenCode=label("رمز الشاشة: اضغط عرض الرمز للربط من الجوال أو الكمبيوتر",14);screenCode.setTag("screen-code");screenCode.setTextDirection(View.TEXT_DIRECTION_LTR);screenCode.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);panel.addView(screenCode);
   LinearLayout pairingActions=actionRow();button(pairingActions,"عرض رمز الشاشة",this::showScreenCode).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));Button discover=button(pairingActions,"اكتشاف الجوال أو الكمبيوتر",this::discoverDesktop);discover.setTag("discover-primary");discover.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));panel.addView(pairingActions);
   LinearLayout repairs=actionRow();button(repairs,"إصلاح الاتصال",this::repairConnection).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));Button black=button(repairs,"إصلاح صورة HDMI السوداء",()->{videoRetries=0;repairVideo();});black.setTag("black-screen-primary");black.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));panel.addView(repairs);
   panel.addView(input);LinearLayout display=actionRow();button(display,"عرض اللعبة عبر HDMI",()->{if(tune())hidePanel();}).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));button(display,"إصلاح ظهور الترجمة",this::repairDisplay).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));panel.addView(display);
@@ -106,8 +106,8 @@ public final class MainActivity extends Activity {
  private LinearLayout actionRow(){LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);return row;}
  private void showScreenCode(){
   if(desktopPairing!=null)desktopPairing.close();if(pairingLock!=null&&pairingLock.isHeld())pairingLock.release();try{android.net.wifi.WifiManager wifi=(android.net.wifi.WifiManager)getApplicationContext().getSystemService(WIFI_SERVICE);if(wifi!=null){pairingLock=wifi.createMulticastLock("arabicgames-pairing");pairingLock.setReferenceCounted(false);pairingLock.acquire();}}catch(RuntimeException ignored){}String generated=Pairing.createCode();screenCode.setText("رمز الشاشة: "+generated+" · صالح 5 دقائق");
-  try{desktopPairing=new DesktopPairing(generated,8789,address->ui.post(()->{if(destroyed)return;screenCode.setText("✓ تم استخدام رمز الشاشة");if(pairingLock!=null&&pairingLock.isHeld())pairingLock.release();useDesktop(address);}));}
-  catch(Exception e){screenCode.setText("تعذر فتح اقتران الرمز؛ الاكتشاف والربط اليدوي متاحان.");}
+  try{desktopPairing=new DesktopPairing(generated,8789,(address,phone)->ui.post(()->{if(destroyed)return;screenCode.setText("✓ تم استخدام رمز الشاشة");if(pairingLock!=null&&pairingLock.isHeld())pairingLock.release();if(phone){host.setText(address);code.setText(generated);desktop.setChecked(false);connect();}else useDesktop(address);}));}
+  catch(Exception e){if(pairingLock!=null&&pairingLock.isHeld())pairingLock.release();screenCode.setText("تعذر فتح اقتران الرمز؛ الاكتشاف والربط اليدوي متاحان.");}
  }
  private void discoverDesktop(){
   if(discovering||destroyed)return;discovering=true;status.setText("جارٍ البحث عن الجوال والكمبيوتر على الشبكة المحلية…");
@@ -208,8 +208,8 @@ public final class MainActivity extends Activity {
  private void pollLatest(String address,String pair,int generation){
   if(destroyed||session!=generation)return;HttpURLConnection c=null;
   try{c=(HttpURLConnection)new URL(LanEndpoint.origin(address)+"/latest?code="+pair+"&receiver="+receiverId).openConnection();pollingConnection=c;c.setConnectTimeout(1800);c.setReadTimeout(1800);c.setUseCaches(false);if(c.getResponseCode()!=200)return;
-   StringBuilder body=new StringBuilder();try(BufferedReader r=new BufferedReader(new InputStreamReader(c.getInputStream(),StandardCharsets.UTF_8))){String line;while((line=r.readLine())!=null){body.append(line);if(body.length()>20000)return;}}
-   JSONObject json=new JSONObject(body.toString());post(generation,()->{if(json.optBoolean("active"))applyCaption(json,"استقبال احتياطي");else applyClear(json.optLong("revision",0));});
+   StringBuilder body=new StringBuilder();try(BufferedReader r=new BufferedReader(new InputStreamReader(c.getInputStream(),StandardCharsets.UTF_8))){String line;while((line=r.readLine())!=null){body.append(line);if(body.length()>2000000)return;}}
+   JSONObject json=new JSONObject(body.toString());post(generation,()->{JSONObject style=json.optJSONObject("style");if(style!=null){remoteStyle=style;appearance=style.optJSONObject("appearance");if(appearance==null)appearance=new JSONObject();applySubtitleStyle();}org.json.JSONArray areas=json.optJSONArray("areas");if(areas!=null)for(int i=0;i<areas.length();i++){JSONObject area=areas.optJSONObject(i);if(area!=null)areaLayer.apply(area);}if(json.optBoolean("active"))applyCaption(json,"استقبال احتياطي");else applyClear(json.optLong("revision",0));});
   }catch(Exception ignored){}finally{if(c!=null)c.disconnect();}
  }
  private void positionCustomCaption(JSONObject box){currentCaptionBox=box;customCaption=true;layoutCaption();}

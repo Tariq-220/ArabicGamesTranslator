@@ -165,6 +165,8 @@ public final class CaptureService extends Service {
    .addOnFailureListener(e->{if(closed||modelGeneration!=downloadingGeneration)return;modelDownloading=false;ready=false;Status.message="تعذر تجهيز النموذج للجلسة. افحص تنزيله من الصفحة الرئيسية ثم أعد فتح Xbox المباشر.";});
  }
  static void pauseDirect(){CaptureService s=current;if(s!=null&&s.directActive){s.epoch++;s.presentedSource=s.presentedArabic="";s.localQueue.reset();s.gate.absent();s.lease.clear();Status.arabic="";if(s.server!=null)s.server.clear();}}
+ static boolean needsAuxiliaryFrame(){CaptureService s=current;return s!=null&&s.areas!=null&&s.areas.needsFrame();}
+ static boolean engineReady(){CaptureService s=current;return s!=null&&!s.closed&&s.ready;}
  static boolean acceptsDirect(){CaptureService s=current;return !apiTestActive&&s!=null&&!s.closed&&s.directActive&&!"ps5".equals(s.directSource)&&s.ready&&s.localOcrAllowed()&&!s.busy.get();}
  static void ps5Failed(){CaptureService s=current;if(s!=null&&"ps5".equals(s.directSource))s.ui.post(s::stopSelf);}
  static void ps5Rgba(java.nio.ByteBuffer buffer,int w,int h,int stride){
@@ -197,7 +199,7 @@ public final class CaptureService extends Service {
    recognizer.process(InputImage.fromBitmap(bitmap,0))
     .addOnSuccessListener(result->{
      int bitmapWidth=bitmap.getWidth(),bitmapHeight=bitmap.getHeight();bitmap.recycle();if(closed||generation!=epoch){busy.set(false);return;}
-     String observed=ReadingRegion.sourceLimit(SubtitleGate.normalize(dialogueText(result,bitmapWidth,bitmapHeight)));Status.observedOcr=observed;String cleaned=getSharedPreferences("reading",0).getBoolean("dialogueOnly",true)?CaptionNoise.clean(this,observed,AiPreferences.game(this)):observed;long readDone=SystemClock.elapsedRealtime();String text=dialogueContinuity.filter(DialogueProfile.english(cleaned,AiPreferences.game(this)),readDone,generation);
+     CardDiagnostics.read("dialogue",result.getTextBlocks().stream().mapToInt(b->b.getLines().size()).sum());String observed=ReadingRegion.sourceLimit(SubtitleGate.normalize(dialogueText(result,bitmapWidth,bitmapHeight)));Status.observedOcr=observed;String cleaned=getSharedPreferences("reading",0).getBoolean("dialogueOnly",true)?CaptionNoise.clean(this,observed,AiPreferences.game(this)):observed;long readDone=SystemClock.elapsedRealtime();String text=dialogueContinuity.filter(DialogueProfile.english(cleaned,AiPreferences.game(this)),readDone,generation);
      if(text.isEmpty()){PipelineMetrics.empty.incrementAndGet();if(!observed.isEmpty()&&cleaned.isEmpty())PipelineMetrics.filtered.incrementAndGet();
       if(readDone-lastText>ReadingOptions.goneMs(this)&&readDone-lastPresentedAt>=700){gate.absent();lease.clear();if(!Status.arabic.isEmpty()){Status.arabic="";if(server!=null)server.clear();}}
       if(!observed.isEmpty()&&cleaned.isEmpty())Status.message="تم تجاهل قوائم Xbox أو أسماء الطاقم. خيار الحوار فقط من قائمة الجلسة.";else if(readDone-started>10000&&readDone-lastText>10000)Status.message="لم يظهر نص: فعّل ترجمة اللعبة الإنجليزية. قد يكون البث أسود أو محميًا من الالتقاط؛ لا يمكن قراءة محتوى محمي.";
@@ -211,8 +213,8 @@ public final class CaptureService extends Service {
      if(reviewed!=null){Status.source=text;publishReady(text,reviewed,now,readDone,generation,"تصحيحك المعتمد — بدون طلب محرك");return;}
      String packed=GameNames.same(pack.game,AiPreferences.game(this))?pack.find(text):null;
      if(packed!=null&&!FormalArabic.needsRephrase(text,packed)&&!gate.alreadyShown(text)){Status.source=text;publishReady(text,packed,now,readDone,generation,"حزمة عربية: "+pack.game);return;}
-     if(!gate.accept(text,now,isLocal()?LocalTiming.settle(this):ReadingOptions.settleMs(this))){busy.set(false);return;}
-     Status.source=text;String known=gate.cached(text);
+     if(!gate.accept(text,now,DialogueRegion.settle(text,isLocal()?LocalTiming.settle(this):ReadingOptions.settleMs(this)))){busy.set(false);return;}
+     CardDiagnostics.state("dialogue","جارٍ الترجمة");Status.source=text;String known=gate.cached(text);
      if(known!=null){publishReady(text,known,now,readDone,generation,"ذاكرة الترجمة — "+(engine!=null&&engine.cloud()?engine.label():"محلي"));return;}
      if(engine!=null&&(engine.cloud()||AiPreferences.NATIVE.equals(engine.provider)||AiPreferences.LOCAL.equals(engine.provider))){
       if(readDone>=cloudRetryAfter){if(localQueue.offer(text,generation,now,readDone))PipelineMetrics.queued.incrementAndGet();}busy.set(false);drainLocalQueue();return;
@@ -231,7 +233,7 @@ public final class CaptureService extends Service {
   }catch(Exception e){PipelineMetrics.failures.incrementAndGet();ui.post(()->{if(!closed&&job.generation==epoch&&localQueue.current(job)){gate.retry();long delay=1000;if(e instanceof AiClient.Failure){delay=AiClient.retryDelay((AiClient.Failure)e,cloudFailures++);Status.message=((AiClient.Failure)e).getMessage();}else Status.message="تعذرت ترجمة السطر محليًا؛ ستُعاد المحاولة دون تراكم طلبات.";cloudRetryAfter=SystemClock.elapsedRealtime()+delay;}});}finally{ui.post(()->{localQueue.finish(job);drainLocalQueue();});}});
  }
  private String dialogueText(com.google.mlkit.vision.text.Text result,int width,int height){
-  if(!DialogueProfile.rdr2(AiPreferences.game(this)))return areas==null?result.getText():areas.dialogueText(result,width,height,ReadingCards.primary(this));StringBuilder text=new StringBuilder();float[] region=ReadingRegion.bounds(getSharedPreferences("reading",0).getString("region","subtitles"));
+  if(!DialogueProfile.rdr2(AiPreferences.game(this)))return DialogueRegion.text(result,width,height,ReadingCards.primary(this));StringBuilder text=new StringBuilder();float[] region=ReadingRegion.bounds(getSharedPreferences("reading",0).getString("region","subtitles"));
   for(com.google.mlkit.vision.text.Text.TextBlock block:result.getTextBlocks())for(com.google.mlkit.vision.text.Text.Line line:block.getLines()){Rect box=line.getBoundingBox();String value=line.getText();float center=box==null?0:region[0]+region[2]*box.exactCenterX()/Math.max(1,width);if(DialogueProfile.interactionPrompt(value,center))continue;if(text.length()>0)text.append('\n');text.append(value);}return text.toString();
  }
  private java.util.concurrent.CompletableFuture<java.util.List<String>> translateAreaBatch(java.util.List<String> texts){
@@ -259,7 +261,7 @@ public final class CaptureService extends Service {
    if(closed||generation!=epoch)return;
    String previous=presentedArabic;long previousAt=lastPresentedAt;boolean stack=!previous.isEmpty()&&translated-previousAt<700&&!CaptionPolicy.key(presentedSource).equals(CaptionPolicy.key(text))&&!CaptionPolicy.sharesTurn(presentedSource,text);
    final String latest=arabic,display=stack?previous+"\n"+arabic:arabic;final long presentation=SystemClock.elapsedRealtime();lastPresentedAt=presentation;presentedSource=text;presentedArabic=arabic;
-   PipelineMetrics.published.incrementAndGet();gate.remember(text,arabic);gate.shown(text);lease.store(text,display,translated);Status.arabic=display;
+   CardDiagnostics.state("dialogue","تُعرض الترجمة");PipelineMetrics.published.incrementAndGet();gate.remember(text,arabic);gate.shown(text);lease.store(text,display,translated);Status.arabic=display;
    if(getSharedPreferences("reading",0).getBoolean("history",true))DialogueStore.get(this).add(engine==null?"":engine.game,getSharedPreferences("reading",0).getString("region","subtitles"),text,arabic,origin,readDone-captured,translated-readDone,translated-captured,inferenceMs,queueMs);
    String context=text+" → "+arabic;if(history.isEmpty()||!history.peekLast().equals(context)){history.addLast(context);while(history.size()>3)history.removeFirst();}
    Status.metrics="المصدر: "+origin+" | قراءة: "+(readDone-captured)+" ms | ترجمة: "+(translated-readDone)+" ms | تجهيز السطر: "+(translated-captured)+" ms (لا يشمل بث Xbox / PS5 أو عرض TV)";

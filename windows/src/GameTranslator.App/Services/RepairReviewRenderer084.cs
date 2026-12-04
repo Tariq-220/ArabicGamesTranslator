@@ -32,7 +32,7 @@ public static class RepairReviewRenderer084
    string expected=variant==0?"نولا":variant==1?"مختبر روكريدج":"منشأة سيبر";
    for(int n=0;n<45;n++){at+=100;session.ProcessAsync(frame).GetAwaiter().GetResult();Task.Delay(15).GetAwaiter().GetResult();}
    var shown=events.LastOrDefault(c=>c.Id==area.Id&&!c.Clear);if(shown is null||!shown.Text.Contains(expected)||shown.Panel is null||shown.Output!=area.Output)throw new InvalidOperationException("Map case "+variant+" lost title or authored output: "+shown?.Text);
-   if(variant==0&&(!shown.Text.Contains("الطراز")||!shown.Text.Contains("رسمي")||!shown.Text.Contains("المزايا")))throw new InvalidOperationException("Store fields incomplete: "+shown.Text);
+   if(variant==0&&(!shown.Text.Contains("الطراز")||!shown.Text.Contains("رسمي")||!shown.Text.Contains("المزايا")))throw new InvalidOperationException("Store fields incomplete: "+shown.Text+"\nOCR: "+raw.Text);
    if(variant==1&&!shown.Text.Contains("كيتي ليتر"))throw new InvalidOperationException("Mission heading lost");
    if(variant==2&&(!shown.Text.Contains("الحراسة")||!shown.Text.Contains("قيمة الغنيمة")))throw new InvalidOperationException("Facility fields lost");
    if(events.Any(c=>c.Id!=area.Id&&!c.Clear))throw new InvalidOperationException("Phone claimed map case "+variant);
