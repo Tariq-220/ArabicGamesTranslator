@@ -1,7 +1,8 @@
 {
   "displayName": "Dex",
   "downloadTitle": "Dex | ترجمة مباشرة للألعاب",
-  "icon": "original user-approved PNG, awaiting file attachment",
+  "icon": "branding/dex-original.png",
   "publicDefaults": "current Windows layout export, awaiting user file",
-  "preserveApplicationIds": true
+  "preserveApplicationIds": true,
+  "iconSha256": "fa2d536830d2cfe68260ec0540ebd0f08d80faf8ea9672d1028918b2cde7895c"
 }
