@@ -21,9 +21,19 @@ jobs:
           cache: gradle
       - name: Verify history latency and imported Windows cards
         working-directory: android
-        run: bash gradlew :phone:testDebugUnitTest --tests dev.arabicgames.phone.HistoryLatency086Test --tests dev.arabicgames.phone.PhoneRepair086Test --console=plain
+        run: bash gradlew :phone:testDebugUnitTest --tests dev.arabicgames.phone.ApprovedDefaults087Test --tests dev.arabicgames.phone.HistoryLatency086Test --tests dev.arabicgames.phone.PhoneRepair086Test --console=plain
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: dex-final-check-evidence
           path: android/phone/build/test-results
+  windows_defaults:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: '10.0.x'
+      - name: Verify approved defaults and preservation of existing installations
+        run: dotnet test windows/tests/GameTranslator.Shell.Tests/GameTranslator.Shell.Tests.csproj -c Release -r win-x64 --filter "FullyQualifiedName~DexDefaultsTests_087"
