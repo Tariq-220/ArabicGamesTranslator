@@ -1033,6 +1033,14 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     }
     public void PrepareRebuildAreas()
     {
+        if(settingsStore.IsNewInstallation&&!store.Load<bool>("dex-approved-defaults-v1")&&!store.Load<bool>("v024-rebuild-areas")&&store.Load<List<ReadingArea>>("reading-areas-v1") is null&&store.Load<ReadingLayout>("reading-user-baseline-v1") is null){
+            var layout=DexDefaults.Layout;var dialogue=layout.Areas.Single(a=>a.Kind==ReadingAreaKind.Dialogue);
+            Settings=settings with{Region=dialogue.Source,Style=settings.Style with{FontSize=dialogue.FontSize,Background=dialogue.Background,StackPrevious=false,Appearance=dialogue.Appearance}};
+            DialogueOutput=dialogue.Output;ReadingAreas=layout.Areas.Where(a=>a.Kind!=ReadingAreaKind.Dialogue).ToList();
+            store.Save("reading-user-baseline-v1",layout);store.Save("DialogueCaptureRegion",dialogue.Source);store.Save("ReadingContentMode","dialogue");
+            foreach(var key in new[]{"dex-approved-defaults-v1","v024-rebuild-areas","reading-baseline-before-065","dialogue-and-message-isolation-v1","readable-message-fonts-v1","phone-identity-fixed-size-v1","source-card-layout-v1","DialogueRepairV24"})store.Save(key,true);
+        }
+
         if(!store.Load<bool>("reading-baseline-before-065")){
             var snapshot=CaptureReadingLayout();store.Save("reading-layout-before-065",snapshot);SaveReadingBaseline(snapshot);store.Save("reading-baseline-before-065",true);
         }

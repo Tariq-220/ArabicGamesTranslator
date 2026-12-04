@@ -121,6 +121,7 @@ public interface IAppStore
 
 public interface ISettingsStore
 {
+    bool IsNewInstallation => false;
     UserSettings Load();
     void Save(UserSettings settings);
 }

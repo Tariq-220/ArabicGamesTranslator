@@ -18,6 +18,7 @@ internal sealed class MemoryStore : IAppStore
 
 internal sealed class MemorySettings : ISettingsStore
 {
+    public bool IsNewInstallation {get;set;}
     public UserSettings? Saved { get; private set; }
     public UserSettings Load() => Saved ?? new UserSettings();
     public void Save(UserSettings settings) => Saved = settings;

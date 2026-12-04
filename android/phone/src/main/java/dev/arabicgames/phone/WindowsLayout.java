@@ -15,9 +15,11 @@ final class WindowsLayout {
    for(String key:new String[]{"fontSize","background","durationMs","intervalMs"}){Object v=value(source,key);if(v instanceof Number)card.put(key,v);}
    if(card.optInt("fontSize")<4||card.optInt("fontSize")>144||card.optInt("background")<0||card.optInt("background")>100)throw new JSONException("Invalid appearance");
    JSONObject appearance=object(source,"appearance");for(String key:new String[]{"font","align","vertical","backdrop","accent","accentOpacity","accentStrength","fadeMs","matchSize","phoneStyle","position","speakerColors","speakerColor","outline","notificationHoldMs"}){Object v=value(appearance,key);if(v instanceof String||v instanceof Number||v instanceof Boolean)card.put(key,v);}
+   for(String key:new String[]{"structured","autoDetect","independent","mapStyle"}){Object v=value(source,key);if(v!=null)card.put(key,v);}
    Object variant=value(source,"variant");if("car".equals(variant)||"bike".equals(variant))card.put("variant",variant);output.put(card);
   }
   if(dialogues!=1)throw new JSONException("One dialogue card required");return output;
  }
+ static JSONArray approved(Context c)throws JSONException{try(java.io.InputStream in=c.getAssets().open("default-reading-layout.json")){java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();byte[] buffer=new byte[4096];int count;while((count=in.read(buffer))!=-1){if(bytes.size()+count>64000)throw new java.io.IOException("Layout too large");bytes.write(buffer,0,count);}return parse(bytes.toString("UTF-8"));}catch(java.io.IOException e){throw new JSONException("Approved profile unavailable");}}
  static int apply(Context c,String json)throws JSONException{JSONArray cards=parse(json);android.content.SharedPreferences prefs=c.getSharedPreferences("reading",0);String previous=ReadingCards.load(c).toString();prefs.edit().putString("cards-before-windows-import-076",previous).putString("cards-baseline-before-windows-import-076",prefs.getString(ReadingCards.BASE,previous)).putString(ReadingCards.BASE,cards.toString()).apply();ReadingCards.save(c,cards);return cards.length();}
 }
