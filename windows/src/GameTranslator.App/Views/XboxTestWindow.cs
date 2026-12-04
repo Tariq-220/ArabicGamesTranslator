@@ -73,7 +73,7 @@ public sealed class XboxTestWindow : Window
         start.MinHeight=56;start.MinWidth=190;start.Tag="translation-start";windows.MinHeight=48;engineChoice.MinHeight=48;key.MinHeight=48;recordComparison.MinHeight=44;
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/GameTranslator;component/Theme/ArabicTestStyles.xaml",UriKind.Relative) });
         Icon=System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/GameTranslator;component/Assets/GameTranslator.ico"));
-        Title = "مترجم الألعاب بالعربية — لابتوب Xbox / PS5 — \u200E"+ArabicRelease.Version+"\u200E";
+        Title = "Dex — Xbox / PS5 — \u200E"+ArabicRelease.Version+"\u200E";
         Width = 1120; Height = Math.Min(820,SystemParameters.WorkArea.Height); MinWidth = 700; MinHeight = 600;
         FlowDirection = FlowDirection.RightToLeft;
         FontFamily = new FontFamily("pack://application:,,,/GameTranslator;component/Assets/Fonts/#Noto Sans Arabic"); FontSize = 15;
@@ -210,7 +210,7 @@ public sealed class XboxTestWindow : Window
         shell.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
         shell.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
         var heading=new StackPanel{Margin=new Thickness(10)};
-        var releaseHeading=Label("ArabicGames · ترجمة الألعاب · الإصدار ",20);
+        var releaseHeading=Label("Dex · ترجمة الألعاب · الإصدار ",20);
         var releaseNumber=new System.Windows.Documents.Run(ArabicRelease.Version){FontFamily=new FontFamily("Segoe UI"),FlowDirection=FlowDirection.LeftToRight,Language=System.Windows.Markup.XmlLanguage.GetLanguage("en-US"),Tag="release-version"};
         NumberSubstitution.SetCultureSource(releaseNumber,NumberCultureSource.Override);
         NumberSubstitution.SetCultureOverride(releaseNumber,System.Globalization.CultureInfo.GetCultureInfo("en-US"));
