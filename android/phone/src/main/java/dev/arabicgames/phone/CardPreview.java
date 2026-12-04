@@ -5,7 +5,7 @@ import android.content.Context;import android.graphics.*;import android.view.*;i
 final class CardPreview extends View {
  private final AreaCaptionLayer captions;private long captionRevision=-1;private final JSONObject card;private final int color;private final Runnable changed;private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);private final RectF video=new RectF();private final float[] anchor=new float[2];private float[] original;private boolean dragging,resize;boolean output,overlay;
  CardPreview(Context context,JSONObject card,int color,Runnable changed){super(context);captions=new AreaCaptionLayer(context);this.card=card;this.color=color;this.changed=changed;paint.setTypeface(CaptionVisual.font(context,"noto"));setContentDescription("معاينة البطاقة المحددة: "+card.optString("name"));}
- @Override protected void onMeasure(int width,int height){int w=MeasureSpec.getSize(width);setMeasuredDimension(w,Math.max(Ui.dp(getContext(),120),w*9/16));}
+ @Override protected void onMeasure(int width,int height){int w=MeasureSpec.getSize(width);setMeasuredDimension(w,resolveSize(Math.max(Ui.dp(getContext(),120),w*9/16),height));}
  private final Runnable refresh=new Runnable(){public void run(){invalidate();postDelayed(this,200);}};
  @Override protected void onAttachedToWindow(){super.onAttachedToWindow();post(refresh);}
  @Override protected void onDetachedFromWindow(){removeCallbacks(refresh);captions.clearAll();captionRevision=-1;super.onDetachedFromWindow();}
