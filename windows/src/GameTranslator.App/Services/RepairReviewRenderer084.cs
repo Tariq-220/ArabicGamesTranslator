@@ -12,7 +12,11 @@ namespace GameTranslator.App.Services;
 /// <summary>Review fixtures use actual Windows OCR/rendering; no cloud requests, installer or user settings.</summary>
 public static class RepairReviewRenderer084
 {
- sealed class Arabic:ITextTranslator{public bool SupportsStyledAreas=>true;public Task<string> TranslateAsync(string source,CancellationToken token=default)=>Task.FromResult(StyledAreaText.IsStyled(source)?StyledAreaText.Encode([new(StyledAreaText.Plain(source).StartsWith("Family Savings",StringComparison.OrdinalIgnoreCase)?"مدخرات العائلة تحقق فوائد.":"أنت في فئة «باكن سيت». واصل زيادة مدخرات العائلة للوصول إلى الهدف التالي والحصول على فوائد أعلى.")]):"استمر في الإيداع في مدخرات العائلة.");}
+ sealed class Arabic:ITextTranslator{
+  public bool SupportsStyledAreas=>true;
+  public Task<string> TranslateAsync(string source,CancellationToken token=default){var text=StyledAreaText.Plain(source);string translated=text.StartsWith("Fashion retailer",StringComparison.OrdinalIgnoreCase)?"متجر أزياء يبيع ملابس ليلية وأحذية وإكسسوارات.":text.StartsWith("Find and destroy",StringComparison.OrdinalIgnoreCase)?"اعثر على مختبر كيتي ليتر في روكريدج ودمّره.":text.StartsWith("The Guardia",StringComparison.OrdinalIgnoreCase)?"يستخدم الإخوة غوارديا منشأة سيبر للشحن لتجارتهم.":text.StartsWith("Family Savings",StringComparison.OrdinalIgnoreCase)?"مدخرات العائلة تحقق فوائد.":"أنت في فئة «باكن سيت». واصل زيادة مدخرات العائلة للوصول إلى الهدف التالي والحصول على فوائد أعلى.";return Task.FromResult(StyledAreaText.IsStyled(source)?StyledAreaText.Encode([new(translated)]):translated);}
+ }
+
  static void Text(DrawingContext dc,string text,double x,double y,double size,bool bold=false,Brush? brush=null,bool right=false)=>dc.DrawText(new FormattedText(text,System.Globalization.CultureInfo.GetCultureInfo("en-US"),FlowDirection.LeftToRight,new Typeface(new FontFamily("Segoe UI"),FontStyles.Normal,bold?FontWeights.Bold:FontWeights.Normal,FontStretches.Normal),size,brush??Brushes.White,1){MaxTextWidth=1000,TextAlignment=right?TextAlignment.Right:TextAlignment.Left},new Point(x,y));
  static RenderTargetBitmap Bitmap(DrawingVisual drawing,int w=1280,int h=720){var b=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);b.Render(drawing);return b;}
  static Frame Pixels(BitmapSource b){var data=new byte[b.PixelWidth*b.PixelHeight*4];b.CopyPixels(data,b.PixelWidth*4,0);return new(data,b.PixelWidth,b.PixelHeight,b.PixelWidth*4);}

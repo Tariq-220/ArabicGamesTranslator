@@ -250,7 +250,11 @@ public final class CaptureService extends Service {
    translator.translate(text).addOnSuccessListener(result::complete).addOnFailureListener(result::completeExceptionally);return result;
   }
   java.util.concurrent.ExecutorService queue=selected.cloud()?areaWorker:aiWorker;
-  queue.execute(()->{if(closed){result.completeExceptionally(new IllegalStateException("Closed"));return;}try{LocalModels.Session local=localSession;String arabic=AiPreferences.NATIVE.equals(selected.provider)?(local==null?"":local.translate(text)):AiClient.translateIndependent(selected,text);if(arabic.trim().isEmpty())throw new java.io.IOException("Empty translation");result.complete(CaptionPolicy.repetition(text,CaptionPolicy.localize(text,FormalArabic.normalize(arabic))));}catch(Exception error){result.completeExceptionally(error);}});return result;
+  queue.execute(()->{if(closed){result.completeExceptionally(new IllegalStateException("Closed"));return;}try{LocalModels.Session local=localSession;String arabic=AiPreferences.NATIVE.equals(selected.provider)?(local==null?"":local.translate(text)):translateIndependentArea(selected,text);if(arabic.trim().isEmpty())throw new java.io.IOException("Empty translation");result.complete(CaptionPolicy.repetition(text,CaptionPolicy.localize(text,FormalArabic.normalize(arabic))));}catch(Exception error){result.completeExceptionally(error);}});return result;
+ }
+ private String translateIndependentArea(AiPreferences.Config config,String text)throws AiClient.Failure{
+  if(!AiPreferences.DEEPL.equals(config.provider)||text.length()<160)return AiClient.translateIndependent(config,text);
+  java.util.List<String> chunks=MessageChunks.split(text);java.util.List<String> result=new java.util.ArrayList<>();for(int i=0;i<chunks.size();i+=4){var group=chunks.subList(i,Math.min(chunks.size(),i+4));var values=AiClient.sendManyIndependent(config,group,AiClient.endpoint(config));if(values.size()!=group.size()||values.stream().anyMatch(String::isEmpty))throw new AiClient.Failure("لم تكتمل ترجمة الفقاعة الطويلة؛ ستُعاد المحاولة");result.addAll(values);}return String.join(" ",result);
  }
  private void publish(String text,String arabic,long captured,long readDone,long translated,int generation,String origin){publish(text,arabic,captured,readDone,translated,generation,origin,true);}
  private void publish(String text,String arabic,long captured,long readDone,long translated,int generation,String origin,boolean releaseFrame){publish(text,arabic,captured,readDone,translated,generation,origin,releaseFrame,-1,0);}

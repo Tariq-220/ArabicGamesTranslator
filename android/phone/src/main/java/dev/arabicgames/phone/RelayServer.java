@@ -26,6 +26,7 @@ final class RelayServer extends NanoHTTPD {
  private final Map<String,String> linkedScreens=new HashMap<>();
  synchronized void linkScreen(String ip,String tvCode){if((linkedScreens.size()<8||linkedScreens.containsKey(ip))&&dev.arabicgames.Pairing.privateIpv4(ip)&&tvCode.matches("[0-9]{8}"))linkedScreens.put(ip,tvCode);}
  synchronized void unlinkScreen(String ip){linkedScreens.remove(ip);}
+ synchronized void confirmScreen(String ip){if(context!=null&&linkedScreens.containsKey(ip))context.getSharedPreferences("relay",0).edit().putString("linked-screens",new JSONObject(linkedScreens).toString()).apply();}
  private String lastText;private long lastUntil,revision;
  private final Map<String,Long> pollingSeen=new ConcurrentHashMap<>();
  private final Set<Stream> streams = ConcurrentHashMap.newKeySet();
@@ -36,7 +37,7 @@ final class RelayServer extends NanoHTTPD {
  RelayServer(String code,int port) { this(code,port,2500); }
  RelayServer(String code,int port,long heartbeatMs){this(code,port,heartbeatMs,null);}
  RelayServer(String code,android.content.Context context){this(code,8787,2500,context);}
- private RelayServer(String code,int port,long heartbeatMs,android.content.Context context){super(port);this.code=code;this.heartbeatMs=heartbeatMs;this.context=context==null?null:context.getApplicationContext();active=this;}
+ private RelayServer(String code,int port,long heartbeatMs,android.content.Context context){super(port);this.code=code;this.heartbeatMs=heartbeatMs;this.context=context==null?null:context.getApplicationContext();if(this.context!=null)try{JSONObject saved=new JSONObject(this.context.getSharedPreferences("relay",0).getString("linked-screens","{}"));for(java.util.Iterator<String> keys=saved.keys();keys.hasNext();){String ip=keys.next();linkScreen(ip,saved.optString(ip));}}catch(JSONException ignored){}active=this;}
  int clients() { long now=System.nanoTime()/1_000_000;pollingSeen.entrySet().removeIf(e->now-e.getValue()>5000);Set<String> active=new HashSet<>(receivers.keySet());active.addAll(pollingSeen.keySet());return active.size(); }
  private synchronized boolean allowed(String ip, String supplied) {
   long now=System.nanoTime()/1_000_000;
