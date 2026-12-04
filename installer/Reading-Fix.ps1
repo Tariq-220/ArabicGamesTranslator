@@ -43,7 +43,7 @@ try {
             [void]$app.CloseMainWindow();if(-not $app.WaitForExit(8000)){throw 'Close the translator then run the repair again.'}
         }
         $shell=New-Object -ComObject WScript.Shell
-        $shortcut=$shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'ArabicGames.lnk'))
+        $shortcut=$shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Dex.lnk'))
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Launch-Current.ps1') -Destination (Join-Path $InstallRoot 'Launch-Current.ps1') -Force
         $shortcut.TargetPath=Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell/v1.0/powershell.exe';$shortcut.Arguments='-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "'+(Join-Path $InstallRoot 'Launch-Current.ps1')+'"';$shortcut.WorkingDirectory=$InstallRoot;$shortcut.IconLocation=Join-Path $target 'GameTranslator.exe';$shortcut.Save()
     }
