@@ -5,21 +5,31 @@ namespace GameTranslator.Core;
 /// Never infer a speaker for a new sentence or replace a different known speaker.</summary>
 public sealed class SpeakerReadingContinuity
 {
-    private string speaker="",body="";private long confirmedAt=long.MinValue/2;
+    private readonly Dictionary<string,(string Speaker,long At)> confirmed=new(StringComparer.Ordinal);
     public string Filter(string source,long now)
     {
         source=ArabicGameNames.NormalizeSpeakerLabels(source);
-        var (label,text)=CaptionAppearance.SplitSpeaker(source);
-        var name=label.Trim().TrimEnd(':','：').Trim();
-        var normalized=TextMatch.Normalize(text)+(text.Contains('?')?"?":"");
-        if(name.Length>0&&ArabicGameNames.Speaker(name) is not null){
-            speaker=name;body=normalized;confirmedAt=now;return source;
+        // Track every turn independently: a stable first speaker must not hide
+        // OCR damage in the second label. Continuations retain their own boxes.
+        var rows=source.Replace("\r\n","\n").Split('\n');
+        for(int i=0;i<rows.Length;i++){
+            var (label,text)=CaptionAppearance.SplitSpeaker(rows[i]);
+            var name=label.Trim().TrimEnd(':','：').Trim();
+            var body=new List<string>{text};
+            for(int j=i+1;j<rows.Length&&CaptionAppearance.SplitSpeaker(rows[j]).Name.Length==0;j++)body.Add(rows[j]);
+            var value=string.Join(' ',body);
+            var normalized=DialogueIdentity.Body(value)+(value.Contains('?')||value.Contains('؟')?"?":"");
+            if(normalized.Length<8)continue;
+            if(name.Length>0&&ArabicGameNames.Speaker(name) is not null){confirmed[normalized]=(name,now);continue;}
+            if(confirmed.TryGetValue(normalized,out var recent)&&now-recent.At<=1500
+                &&(name.Length==0||NearRecentLabel(name,recent.Speaker)||RecordedLostLocalsLabel(name,recent.Speaker))){
+                rows[i]=recent.Speaker+": "+text;confirmed[normalized]=(recent.Speaker,now);
+            }
         }
-        if(speaker.Length==0||now-confirmedAt>1500||normalized.Length<8||normalized!=body)return source;
-        if(name.Length==0||NearRecentLabel(name,speaker)||RecordedLostLocalsLabel(name,speaker)){confirmedAt=now;return speaker+": "+text;}
-        return source;
+        foreach(var key in confirmed.Where(p=>now-p.Value.At>1500).Select(p=>p.Key).ToArray())confirmed.Remove(key);
+        return string.Join('\n',rows);
     }
-    public void Reset(){speaker="";body="";confirmedAt=long.MinValue/2;}
+    public void Reset()=>confirmed.Clear();
     // Recorded "Locals" -> "Is" truncation. This is deliberately contextual:
     // never interpret an isolated "Is" label as Locals without the identical body.
     private static bool RecordedLostLocalsLabel(string damaged,string confirmed)=>ArabicGameNames.CanonicalSpeaker(confirmed.TrimEnd(':','：')).Equals("Locals",StringComparison.OrdinalIgnoreCase)&&damaged.TrimEnd(':','：').Trim() is "Is" or "ls";

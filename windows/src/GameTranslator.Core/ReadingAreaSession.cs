@@ -127,7 +127,12 @@ public sealed class ReadingAreaSession : IDisposable
                     if(!bounded||!SpatialText.PhoneSurfacePresent(crop,new(0,1,0,1))){Status?.Invoke(s.Area.Id,"لم تُكتشف بطاقة التنبيه داخل المنطقة.");Observe(s,"",null,crop);return;}
                     if(now()-s.NotificationFallbackAt<100)return;
                     s.NotificationFallbackAt=now();verifyNotification=true;
-                }else{locatedNotification=true;actualSource=new TextBox(message.Left,message.Top,message.Right,message.Bottom).PlacedIn(actualSource);crop=RegionCropper.Crop(crop,message);}
+                }else{
+                    // Detection samples a six-pixel grid. Keep one grid cell of
+                    // padding so rounded edges and the speech tail are not cut.
+                    message=new CropRegion(Math.Max(0,message.Top-6.0/crop.Height),Math.Min(1,message.Bottom+6.0/crop.Height),Math.Max(0,message.Left-6.0/crop.Width),Math.Min(1,message.Right+6.0/crop.Width));
+                    locatedNotification=true;actualSource=new TextBox(message.Left,message.Top,message.Right,message.Bottom).PlacedIn(actualSource);crop=RegionCropper.Crop(crop,message);
+                }
             }
             lifetime.Token.ThrowIfCancellationRequested();
             var unchanged=ReuseIdenticalFrames&&s.CachedFrame is {} previous&&now()-s.CachedAt<1000&&previous.Width==crop.Width&&previous.Height==crop.Height&&previous.Stride==crop.Stride&&previous.Pixels.AsSpan().SequenceEqual(crop.Pixels);
@@ -200,6 +205,7 @@ public sealed class ReadingAreaSession : IDisposable
             if(s.Area.Kind==ReadingAreaKind.Phone)reading=PhoneReadingEvidence.WithoutGameplay(reading,verifiedPhone?crop:null);
             if(!reading.Lines.SequenceEqual(originalMessage.Lines))panel=SpatialText.Build(crop,reading,s.Area.Kind,includeImage:false);
             if(s.Area.Kind==ReadingAreaKind.Phone&&IncomingNotification(s,crop,reading,actualSource,frame,knownPhonePage)){
+                if(s.LastRejected!="notice:"+Key(reading.Text)){s.LastRejected="notice:"+Key(reading.Text);Trace?.Invoke(new(s.Area.Id,s.Area.Name,reading.Text,"","ignored_phone_notification"));}
                 ClearConflicting(s);Status?.Invoke(s.Area.Id,"هذا تنبيه وارد؛ تُرك لبطاقة التنبيهات دون إظهاره كفقاعات جوال.");return;
             }
             var phoneAccepted=s.Area.Kind!=ReadingAreaKind.Phone||PhoneReadingEvidence.Accepts(crop,reading,new(actualSource.Top,actualSource.Bottom,actualSource.Left,actualSource.Right),locatedPhone,knownPhonePage);
@@ -346,17 +352,28 @@ public sealed class ReadingAreaSession : IDisposable
     private bool IncomingNotification(State state,Frame crop,Reading reading,TextBox source,Frame fullFrame,bool knownPage)
     {
         if(reading.Box is not {} local)return false;var box=local.PlacedIn(source);
-        // A compact incoming card low on screen is not a handset page. Check its
-        // actual text position against the configured notice ROI, even when the
-        // handset reader happened to run first. Established chats bypass this.
-        if(box.Top<.48||(box.Right-box.Left)*state.FullWidth<(box.Bottom-box.Top)*state.FullHeight*1.4)return false;
-        bool inNotice;lock(gate)inNotice=states.Any(other=>other.Area.Kind==ReadingAreaKind.Notification
-            &&Math.Max(0,Math.Min(box.Right,other.Area.Source.Right)-Math.Max(box.Left,other.Area.Source.Left))*Math.Max(0,Math.Min(box.Bottom,other.Area.Source.Bottom)-Math.Max(box.Top,other.Area.Source.Top))
-                >=(box.Right-box.Left)*(box.Bottom-box.Top)*.9);
-        if(!inNotice)return false;
-        if(knownPage){bool bounded;lock(gate)bounded=states.Where(s=>s.Area.Kind==ReadingAreaKind.Notification).Any(s=>SpatialText.FindMessage(RegionCropper.Crop(fullFrame,s.Area.Source)) is not null);if(!bounded)return false;}
-        return NotificationReadingEvidence.Accepts(crop,reading,boundedCard:true);
+        if(box.Top<.48)return false;
+        State[] notices;lock(gate)notices=states.Where(other=>other.Area.Kind==ReadingAreaKind.Notification).ToArray();
+        foreach(var notice in notices){
+            var region=notice.Area.Source;
+            var noticeFrame=RegionCropper.Crop(fullFrame,region);
+            var detected=SpatialText.FindMessage(noticeFrame)??SpatialText.FindExtendedMessage(noticeFrame);
+            // An established handset can share a broad notice ROI. Require a
+            // measured compact card before revoking that handset's ownership.
+            if(knownPage&&detected is null)continue;
+            var bounds=detected is {} card
+                ?new TextBox(card.Left,card.Top,card.Right,card.Bottom).PlacedIn(new(region.Left,region.Top,region.Right,region.Bottom))
+                :new TextBox(region.Left,region.Top,region.Right,region.Bottom);
+            if(detected is null&&((region.Right-region.Left)*(region.Bottom-region.Top)>.20||region.Bottom-region.Top>.45))continue;
+            double overlap=Math.Max(0,Math.Min(box.Right,bounds.Right)-Math.Max(box.Left,bounds.Left))*Math.Max(0,Math.Min(box.Bottom,bounds.Bottom)-Math.Max(box.Top,bounds.Top));
+            // Text can wrap or touch the card edge; its aspect ratio does not
+            // determine whether this is a notification.
+            if(overlap<(box.Right-box.Left)*(box.Bottom-box.Top)*.8)continue;
+            if(NotificationReadingEvidence.Accepts(crop,reading,boundedCard:true))return true;
+        }
+        return false;
     }
+
     private bool ResolveNotificationOverlap(State state,PanelLayout panel,TextBox bounds)
     {
         State[] conflicts;
@@ -366,8 +383,7 @@ public sealed class ReadingAreaSession : IDisposable
                 &&other.Area.Kind!=state.Area.Kind&&other.PhoneBounds is {} previous
                 &&other.OwnedMessages is {} existing&&now()-other.PhoneVerifiedAt<=1800
                 &&panel.Cells.Where(c=>!c.Heading).Any(cell=>existing.Cells.Where(c=>!c.Heading).Any(old=>
-                    Intersection(cell.Box.PlacedIn(bounds),old.Box.PlacedIn(previous))>=.65
-                    &&PhonePanelTracker.Same(cell,old)))).ToArray();
+                    Intersection(cell.Box.PlacedIn(bounds),old.Box.PlacedIn(previous))>=.8))).ToArray();
         }
         if(conflicts.Length==0)return false;
         // The small incoming card owns its message; a broad handset ROI must not

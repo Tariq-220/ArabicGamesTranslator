@@ -178,6 +178,12 @@ public static class ScreenRenderer
                 if(release.Text!=ArabicRelease.Version||release.FlowDirection!=FlowDirection.LeftToRight||!release.Language.IetfLanguageTag.Equals("en-US",StringComparison.OrdinalIgnoreCase)||release.Text.Any(c=>c is >= '\u0660' and <= '\u0669'))throw new InvalidOperationException($"Release version must use left-to-right ASCII digits: {release.Text}, {release.FlowDirection}, {release.Language.IetfLanguageTag}.");
                 if(!new Typeface(release.FontFamily,FontStyles.Normal,FontWeights.Normal,FontStretches.Normal).TryGetGlyphTypeface(out var versionFont)||release.Text.Any(c=>!versionFont.CharacterToGlyphMap.TryGetValue(c,out var glyph)||glyph==0))throw new InvalidOperationException("Release version contains a missing glyph.");
                 if(controller.Settings.Style.FontSize!=22||controller.Settings.Style.Background!=40||controller.Settings.Style.BottomPercent!=11)throw new InvalidOperationException("Saved subtitle style was overwritten on startup.");
+                if(selected is 0 or 1 or 3){
+                    var advanced=LogicalElements(grid).OfType<System.Windows.Controls.Expander>().Where(x=>Equals(x.Tag,"advanced-options")).ToArray();
+                    if(advanced.Length!=3||advanced.Any(x=>x.IsExpanded))throw new InvalidOperationException("Advanced setup options must start collapsed and remain reachable.");
+                    var before=controller.CaptureReadingLayout();foreach(var option in advanced){option.IsExpanded=true;window.UpdateLayout();option.IsExpanded=false;}
+                    if(!before.Areas.SequenceEqual(controller.CaptureReadingLayout().Areas))throw new InvalidOperationException("Opening advanced options changed the saved reading layout.");
+                }
                 if(selected==1){
                     var engines=LogicalElements(grid).OfType<System.Windows.Controls.ComboBox>().Single(x=>Equals(x.Tag,"engine-choice"));
                     var credentials=LogicalElements(grid).Single(x=>Equals(x.Tag,"engine-credentials"));

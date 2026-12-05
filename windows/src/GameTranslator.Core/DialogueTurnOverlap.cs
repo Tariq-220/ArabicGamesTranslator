@@ -8,7 +8,7 @@ internal static class DialogueTurnOverlap
     internal static List<(string Name,string Body,bool Question)> Turns(string text)
     {
         var result=new List<(string,string,bool)>();string name="";var body=new List<string>();
-        void Flush(){if(body.Count>0){var value=string.Join(' ',body);result.Add((name,TextMatch.Normalize(value),value.Contains('?')||value.Contains('؟')));}body.Clear();}
+        void Flush(){if(body.Count>0){var value=string.Join(' ',body);result.Add((name,DialogueIdentity.Body(value),value.Contains('?')||value.Contains('؟')));}body.Clear();}
         foreach(var row in text.Replace("\r\n","\n").Split('\n')){
             var(label,value)=CaptionAppearance.SplitSpeaker(row);
             if(label.Length>0){Flush();name=DialogueIdentity.Name(label.TrimEnd(':','：'));}

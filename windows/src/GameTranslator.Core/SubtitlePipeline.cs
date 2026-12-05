@@ -184,6 +184,8 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     public Func<string,string?>? ReviewedLookup {get;set;}
     private readonly RereadGuard rereadGuard=new();
     private readonly SpeakerReadingContinuity speakerContinuity=new();
+    private string lastContinuityDiagnostic="";private long lastContinuityAt=long.MinValue/2;
+    private void TraceContinuity(string source,string reason){var key=reason+"|"+source;if(key==lastContinuityDiagnostic&&now()-lastContinuityAt<5000)return;lastContinuityDiagnostic=key;lastContinuityAt=now();LineDiscarded?.Invoke(source,reason);}
     public Action<string>? Log { get; set; }
     /// <summary>Paket isabetinde satırın geldiği paket (günlük için; bilinmiyorsa null).</summary>
     public Func<string?>? PackName { get; set; }
@@ -260,7 +262,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         if(CenterOnly&&reading.Box is {} middle&&Math.Abs((middle.PlacedIn(area).Left+middle.PlacedIn(area).Right)/2-.5)>.18)reading=Reading.Empty;
         if(sender is ISubtitleCoverSender cover&&reading.Box is {} coverBox&&!string.IsNullOrWhiteSpace(reading.Text))cover.Cover(reading.Text,coverBox.PlacedIn(area));
         if(SourceFilter is { } filter)reading=new Reading(reading.Lines.Select(line=>line with {Text=filter(line.Text)}));
-        if(GuardDamagedRereads&&DialogueBlockOnly){lock(gate){var source=reading.Text;var repaired=speakerContinuity.Filter(source,now());if(repaired!=source){var label=CaptionAppearance.SplitSpeaker(repaired).Name;reading=new Reading(reading.Lines.Select((line,index)=>index==0?line with{Text=label+" "+CaptionAppearance.SplitSpeaker(line.Text).Body}:line));}}}
+        if(GuardDamagedRereads&&DialogueBlockOnly){lock(gate){var source=reading.Text;var repaired=speakerContinuity.Filter(source,now());if(repaired!=source){var rows=repaired.Split('\n');reading=new Reading(reading.Lines.Select((line,index)=>line with{Text=rows[index]}));TraceContinuity(source,"repaired_speaker_ocr");}}}
         lock(gate){observed=reading;observedArea=area;}
         RenewVisibleSource(reading.Text);
         Action? after = null;
@@ -555,9 +557,9 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         // failed/cleared requests remain retryable and later repetitions are new.
         if(GuardDamagedRereads&&DialogueBlockOnly){
             var same=Requests.FirstOrDefault(r=>!r.Superseded&&DialogueIdentity.SameUtterance(source,r.Source));
-            if(same is not null){same.LeftAt=null;lineOnScreen=same.Number;return null;}
+            if(same is not null){same.LeftAt=null;lineOnScreen=same.Number;TraceContinuity(source,"reused_identical_dialogue_request");return null;}
             if(DisplayText.Length>0&&LastPair is {} visible&&now()-Math.Max(lastPresentedAt,lastRenewedAt)<=1500&&DialogueIdentity.SameUtterance(source,visible.Source)){
-                lineOnScreen=lastShown;lastSent=(source,ReadingScore(source),now());return null;
+                lineOnScreen=lastShown;lastSent=(source,ReadingScore(source),now());TraceContinuity(source,"kept_identical_visible_dialogue");return null;
             }
         }
         var request = new Request(++lastRequested, source, box, session) { Read = read ?? currentRead ?? new ReadInfo(now(), null, null),QueuedAt=now() };
@@ -672,7 +674,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         // second translation of the exact turn that is already visible.
         if(GuardDamagedRereads&&DialogueBlockOnly&&DisplayText.Length>0&&LastPair is {} visible
             &&now()-Math.Max(lastPresentedAt,lastRenewedAt)<=1500&&DialogueIdentity.SameUtterance(source,visible.Source)){
-            lineOnScreen=lastShown;lastSent=(source,ReadingScore(source),now());return null;
+            lineOnScreen=lastShown;lastSent=(source,ReadingScore(source),now());TraceContinuity(source,"kept_identical_visible_dialogue");return null;
         }
         // Geri gelen satır hâlâ ekrandaki satırdır; yarım yeniden okumaları yeni satır sayılmasın.
         if (lastSent is { } last && (Related(source, last.Source) || AllLinesCovered(source, last.Source)))

@@ -130,7 +130,7 @@ public sealed class XboxTestWindow : Window
         var fullPreview=new CheckBox{Content="معاينة بدقة المصدر · حتى 4K إذا وفرها المصدر",IsChecked=controller.Timing.FullResolutionPreview,Foreground=Brushes.White,MinHeight=40};fullPreview.Checked+=(_,_)=>ApplyTiming(controller.Timing with{FullResolutionPreview=true});fullPreview.Unchecked+=(_,_)=>ApplyTiming(controller.Timing with{FullResolutionPreview=false});timingOptions.Children.Add(fullPreview);
         timingOptions.Children.Add(Label("المعاينة مستقلة عن OCR. رفع المعدل يزيد الحمل؛ الأرقام حد أقصى، ولا ترفع دقة بث Remote Play نفسه. فاصل المنطقة الخاص يعمل عند إلغاء الفاصل العام."));
         timingOptions.Children.Add(Button("استخدام فواصل البطاقات الخاصة",()=>ApplyTiming(controller.Timing with{AreaReadMs=null})));
-        var timingExpander=new Expander{Header="التوقيت والأداء · القراءة والمعاينة",IsExpanded=true,Content=timingOptions,Foreground=Brushes.White};
+        var timingExpander=new Expander{Header="التوقيت والأداء · القراءة والمعاينة",IsExpanded=false,Content=timingOptions,Foreground=Brushes.White};
         root.Children.Add(Button("إصلاح قراءة الإنجليزية — إعدادات لغة Windows",()=>System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:regionlanguage"){UseShellExecute=true})));
         root.Children.Add(Label("هذا يغيّر فاصل قراءة الإطارات فقط، ولا يسرّع Remote Play أو محرك الترجمة. اتركه مطفأً إذا ارتفع الحمل."));
         root.Children.Add(recordComparison);root.Children.Add(logState);
@@ -153,6 +153,12 @@ public sealed class XboxTestWindow : Window
         gameName.TextChanged+=(_,_)=>{if(controller.IsRunning)controller.Stop();LiveServices.DialogueGame=gameName.Text;controller.DialogueGame=gameName.Text;};root.Children.Add(gameName);
         var gamePresets=Row();gamePresets.Children.Add(Button("Grand Theft Auto VI — GTA 6",()=>{controller.Stop();gameName.Text="Grand Theft Auto VI";status.Text="تم اختيار GTA 6. ابدأ الترجمة بالسياق والحزمة الصحيحين.";}));gamePresets.Children.Add(Button("Red Dead Redemption 2",()=>{controller.Stop();gameName.Text="Red Dead Redemption 2";}));root.Children.Add(gamePresets);
         engineChoice.Items.Add("Gemini — اختر نموذج Flash من القائمة أدناه");engineChoice.Items.Add("DeepL — مفتاح الخدمة الخاص بك");engineChoice.Items.Add("QuickMT — محلي على اللابتوب");engineChoice.Items.Add("Jisr فصحى — محلي");engineChoice.Items.Add("Jisr سعودي — محلي");engineChoice.Items.Add("Gemini — اختيار Flash-Lite");engineChoice.Items.Add("HY-MT 1.8B — محلي Q4_K_M / تجريبي");engineChoice.Items.Add("Google — إنترنت بدون مفتاح / تجريبي");engineChoice.Items.Add("OpenAI — مفتاح مستقل / اختباري");engineChoice.Items.Add("Claude — مفتاح مستقل / اختباري");engineChoice.Items.Add("Microsoft Azure — ترجمة سحابية / للمقارنة");engineChoice.SelectedIndex=Math.Clamp(controller.ArabicEngineChoice,0,10);engineChoice.Tag="engine-choice";LiveServices.GeminiModel=engineChoice.SelectedIndex==5?"gemini-3.5-flash-lite":null;
+        // Keep stable engine indices/settings; only collapse experimental choices.
+        var engineLabels=engineChoice.Items.Cast<string>().ToArray();var selectedEngine=engineChoice.SelectedIndex;engineChoice.Items.Clear();
+        for(int i=0;i<engineLabels.Length;i++)engineChoice.Items.Add(new ComboBoxItem{Content=engineLabels[i],Visibility=i is 0 or 1 or 2||i==selectedEngine?Visibility.Visible:Visibility.Collapsed});
+        engineChoice.SelectedIndex=selectedEngine;
+        bool allEngines=false;
+        var extraEngines=Button("عرض المحركات الإضافية والتجريبية",()=>{allEngines=!allEngines;for(int i=0;i<engineChoice.Items.Count;i++)((ComboBoxItem)engineChoice.Items[i]).Visibility=allEngines||i is 0 or 1 or 2||i==engineChoice.SelectedIndex?Visibility.Visible:Visibility.Collapsed;});
         engineChoice.SelectionChanged+=(_,_)=>ChooseEngine();var engineRow=new WrapPanel();engineRow.Children.Add(engineChoice);engineRow.Children.Add(engineHelp);engineHelp.Click+=(_,_)=>OpenEnginePage();root.Children.Add(engineRow);root.Children.Add(cloudModel);
         foreach(var label in new[]{"DeepL: تلقائي — إعداد الخدمة الحالي","DeepL: أسرع — latency_optimized","DeepL: تفضيل الجودة — prefer_quality_optimized"})deepLMode.Items.Add(label);
         deepLMode.SelectedIndex=Math.Clamp(controller.DeepLModeChoice,0,2);
@@ -233,15 +239,29 @@ public sealed class XboxTestWindow : Window
         var tabs=new TabControl{FlowDirection=FlowDirection.LeftToRight,TabStripPlacement=Dock.Right,Background=Brushes.Transparent,BorderThickness=new Thickness(0),Padding=new Thickness(10)};
         void AddTab(string title,int from,int until){
             var content=new StackPanel{Margin=new Thickness(8),FlowDirection=FlowDirection.RightToLeft};
+            var advanced=new StackPanel();
+            bool sourceTab=title.StartsWith("①");
+            content.Children.Add(Label(sourceTab?"افتح البث، اختر مصدر الصورة، ثم اضبط البطاقات من مناطق القراءة.":title.StartsWith("②")?"اختر المحرك، أدخل مفتاحك عند الحاجة، ثم اختبره من الزر العلوي.":"اربط الشاشة بالرمز ثم اختبر وصول العربية من الزر العلوي.",15));
             for(int n=from;n<until;n++){
                 if(n==cropAt){n=controlsAt;continue;}
                 if(items[n] is FrameworkElement obsolete && Equals(obsolete.Tag,"reading-recovery"))continue;
                 if(items[n] is Border oldMode && ReferenceEquals(oldMode.Child,quickReading))continue;
-                if(items[n]!=controls&&items[n]!=testEngine)content.Children.Add(items[n]);
+                if(items[n]==controls||items[n]==testEngine)continue;
+                var element=items[n];
+                bool daily=sourceTab?ReferenceEquals(element,consoleActions)||ReferenceEquals(element,sourceInstruction)||ReferenceEquals(element,pick)||ReferenceEquals(element,show)
+                    :title.StartsWith("②")?ReferenceEquals(element,gameName)||ReferenceEquals(element,gamePresets)||ReferenceEquals(element,engineRow)||ReferenceEquals(element,cloudModel)||ReferenceEquals(element,deepLMode)||ReferenceEquals(element,engineHint)||ReferenceEquals(element,localLauncher)||ReferenceEquals(element,credentialPanel)
+                    :ReferenceEquals(element,connectionInfo)||element is Button button&&(button.Content?.ToString()?.Contains("برمز الشاشة")==true||button.Content?.ToString()?.Contains("اختبار وصول")==true);
+                if(sourceTab&&element is Button previewAction&&previewAction.Content?.ToString()?.StartsWith("معاينة المصدر")==true)daily=true;
+                (daily?content:advanced).Children.Add(element);
             }
-            if(title.StartsWith("①"))content.Children.Add(timingExpander);
-            if(title.StartsWith("②")){quickReading.Children.Remove(faster);content.Children.Add(faster);}
-            var scroll=new ScrollViewer{Tag="setup-scroll",Content=content,VerticalScrollBarVisibility=ScrollBarVisibility.Visible,PanningMode=PanningMode.VerticalOnly,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};var hint=Label("↓ مرّر لعرض بقية الخيارات",13);var next=Button("بقية الخيارات ↓",()=>scroll.ScrollToVerticalOffset(scroll.VerticalOffset+Math.Max(150,scroll.ViewportHeight*.75)));void UpdateHint(){bool more=scroll.ScrollableHeight>1&&scroll.VerticalOffset<scroll.ScrollableHeight-2;hint.Text=more?"↓ توجد خيارات إضافية بالأسفل — مرّر أو اضغط السهم":"✓ كل الخيارات ظاهرة أو وصلت إلى نهايتها";next.IsEnabled=more;}scroll.ScrollChanged+=(_,_)=>UpdateHint();scroll.Loaded+=(_,_)=>UpdateHint();var hintRow=new DockPanel();DockPanel.SetDock(next,Dock.Left);hintRow.Children.Add(next);hintRow.Children.Add(hint);var area=new DockPanel();DockPanel.SetDock(hintRow,Dock.Bottom);area.Children.Add(hintRow);area.Children.Add(scroll);tabs.Items.Add(new TabItem{Header=title,MinHeight=44,Padding=new Thickness(10,8,10,8),Content=area});
+            if(sourceTab){
+                foreach(var button in consoleActions.Children.OfType<Button>().Where(b=>b.Content?.ToString()?.Contains("تجربة")==true).ToArray()){consoleActions.Children.Remove(button);advanced.Children.Add(button);}
+                advanced.Children.Add(timingExpander);
+            }
+            if(title.StartsWith("②")){quickReading.Children.Remove(faster);advanced.Children.Add(extraEngines);advanced.Children.Add(faster);}
+            content.Children.Add(new Expander{Tag="advanced-options",Header="خيارات متقدمة وبدائل · اضغط لإظهارها",IsExpanded=false,Foreground=Brushes.White,Margin=new Thickness(0,16,0,0),Content=advanced});
+            var scroll=new ScrollViewer{Tag="setup-scroll",Content=content,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,PanningMode=PanningMode.VerticalOnly,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+            tabs.Items.Add(new TabItem{Header=title,MinHeight=44,Padding=new Thickness(10,8,10,8),Content=scroll});
         }
         AddTab("① مصدر اللعبة",sourceAt,engineAt);
         AddTab("② محرك الترجمة",engineAt,screenAt);
