@@ -47,7 +47,7 @@ public final class MainActivity extends Activity {
  private volatile HttpURLConnection connection;private volatile int session;private volatile boolean destroyed;
  private final Runnable hide=()->subtitle.setVisibility(View.INVISIBLE);
  @Override public void onCreate(Bundle saved){super.onCreate(saved);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-  if(!getPreferences(0).getBoolean("followSource085",false))getPreferences(0).edit().putBoolean("followSource085",true).putBoolean("localCaptionStyle",false).putBoolean("localCaptionPosition",false).apply();
+  if(!getPreferences(0).getBoolean("followSource091",false))getPreferences(0).edit().putBoolean("followSource091",true).putBoolean("localCaptionStyle",false).putBoolean("localCaptionPosition",false).apply();
   receiverId=getPreferences(0).getString("receiverId",null);if(receiverId==null){receiverId=UUID.randomUUID().toString();getPreferences(0).edit().putString("receiverId",receiverId).apply();}
   audioManager=getSystemService(AudioManager.class);audioFocus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build()).setOnAudioFocusChangeListener(change->{if(tv!=null)tv.setStreamVolume(resumed&&audio!=null&&audio.isChecked()?(change==AudioManager.AUDIOFOCUS_GAIN?1f:change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK?.25f:0f):0f);},ui).build();
   FrameLayout root=new FrameLayout(this);root.setBackgroundColor(Color.BLACK);tv=new TvView(this);tv.setTag("hdmi-view");tv.setFocusable(false);tv.setFocusableInTouchMode(false);tv.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);root.addView(tv,new FrameLayout.LayoutParams(-1,-1));
@@ -95,7 +95,7 @@ public final class MainActivity extends Activity {
   TextView keys=label("OK / رجوع: اللوحة · الأحمر: اختبار العربية · 1–4: HDMI",11);keys.setTextColor(0xffd6b55d);panel.addView(keys);
   menuHandle=new Button(this);menuHandle.setText("إعدادات الترجمة ⋮");menuHandle.setTextSize(12);menuHandle.setTag("menu-handle");menuHandle.setOnClickListener(v->showPanel());menuHandle.setVisibility(View.GONE);
   FrameLayout.LayoutParams handle=new FrameLayout.LayoutParams(dp(170),dp(44),Gravity.TOP|Gravity.RIGHT);handle.setMargins(dp(12),dp(12),dp(12),dp(12));root.addView(menuHandle,handle);
-  setContentView(root);root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol||b-t!=ob-ot)layoutCaption();});showPanel();dev.arabicgames.update.UpdateActivity.onLaunch(this,"TV");
+  setContentView(root);root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol||b-t!=ob-ot)applySubtitleStyle();});showPanel();dev.arabicgames.update.UpdateActivity.onLaunch(this,"TV");
   if(Build.VERSION.SDK_INT>=33){backCallback=()->{if(panelWindow.getVisibility()==View.VISIBLE)hidePanel();else showPanel();};getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,backCallback);}
   if(!host.getText().toString().isEmpty()&&(desktop.isChecked()||Pairing.validCode(code.getText().toString())))connect();
   if(host.getText().toString().isEmpty())discoverDesktop();
@@ -223,7 +223,7 @@ public final class MainActivity extends Activity {
   JSONObject box=currentCaptionBox;double l=box==null?.1:box.optDouble("left",.1),t=box==null?.78:box.optDouble("top",.78),r=box==null?.9:box.optDouble("right",.9),b=box==null?.92:box.optDouble("bottom",.92);
   if(!Double.isFinite(l)||!Double.isFinite(t)||!Double.isFinite(r)||!Double.isFinite(b)||l<0||t<0||r>1||b>1||r<=l||b<=t)return;
   int available=Math.max(dp(60),(int)((r-l)*w));String desiredPosition=appearance.optString("position","custom");boolean minimum="cover".equals(desiredPosition)&&appearance.optBoolean("coverMinimum",true);
-  int minWidth=minimum?available:0,minHeight=minimum?(int)((b-t)*h):0;if(subtitle.getMinWidth()!=minWidth)subtitle.setMinWidth(minWidth);if(subtitle.getMinHeight()!=minHeight)subtitle.setMinHeight(minHeight);subtitle.setMaxWidth(available);subtitle.setMaxHeight(Math.max(8,(int)(h*("custom".equals(desiredPosition)||"cover".equals(desiredPosition)?b-t:.4))));
+  int minWidth=minimum?available:0,minHeight=minimum?(int)((b-t)*h):0;if(subtitle.getMinWidth()!=minWidth)subtitle.setMinWidth(minWidth);if(subtitle.getMinHeight()!=minHeight)subtitle.setMinHeight(minHeight);subtitle.setMaxWidth(available);subtitle.setMaxHeight(Math.max((int)Math.ceil(subtitle.getTextSize()*1.4f)+subtitle.getPaddingTop()+subtitle.getPaddingBottom(),(int)(h*("custom".equals(desiredPosition)||"cover".equals(desiredPosition)?b-t:.4))));
   subtitle.measure(View.MeasureSpec.makeMeasureSpec(available,View.MeasureSpec.AT_MOST),View.MeasureSpec.makeMeasureSpec((int)(h*.4),View.MeasureSpec.AT_MOST));
   int sw=subtitle.getMeasuredWidth(),sh=subtitle.getMeasuredHeight();String horizontal=appearance.optString("align","center"),vertical=appearance.optString("vertical","bottom");
   float x=(float)(l*w)+("left".equals(horizontal)?0:"right".equals(horizontal)?available-sw:(available-sw)/2f);
@@ -239,24 +239,31 @@ public final class MainActivity extends Activity {
  private void testLocal(String text){manualTestUntil=SystemClock.uptimeMillis()+7000;show(text,7000);}
  private void post(int generation,Runnable action){ui.post(()->{if(!destroyed&&session==generation)action.run();});}
  private void show(String text,int ms){clearCover();if(!android.text.TextUtils.equals(subtitle.getText(),text)){subtitle.setText(CaptionVisual.speaker(text,appearance));int fade=Math.max(0,Math.min(300,appearance.optInt("fadeMs",100)));subtitle.animate().cancel();if(fade>0){subtitle.setAlpha(0);subtitle.animate().alpha(1).setDuration(fade).start();}else subtitle.setAlpha(1);}layoutCaption();if(subtitle.getVisibility()!=View.VISIBLE)subtitle.setVisibility(View.VISIBLE);ui.removeCallbacks(hide);ui.postDelayed(hide,ms);}
+ static float captionPixels(int configured,int width,int height,double lineHeight,boolean match){
+  float base=Math.max(4,Math.min(144,configured))*Math.max(1,width)/1920f,size=base;
+  if(match&&Double.isFinite(lineHeight)&&lineHeight>0&&lineHeight<.2)size=Math.max(Math.min(24,base*.75f),Math.min(base,(float)(lineHeight*height*1.1)));
+  return Math.max(4,Math.min(160,size));
+ }
  private void applySubtitleStyle(){
-  boolean local=getPreferences(0).getBoolean("localCaptionStyle",false);
-  int opacity=local?getPreferences(0).getInt("subtitleOpacity",70):remoteStyle.optInt("background",72);
-  float size=local?getPreferences(0).getInt("subtitleSize",20)*getResources().getDisplayMetrics().widthPixels/1920f:remoteStyle.optInt("fontSize",32)*getResources().getDisplayMetrics().widthPixels/1920f;
-  if(!local&&appearance.optBoolean("matchSize",true)&&Double.isFinite(currentLineHeight)&&currentLineHeight>0&&currentLineHeight<.2){View parent=(View)subtitle.getParent();int height=parent==null?getResources().getDisplayMetrics().heightPixels:parent.getHeight();size=Math.max(4,Math.min(size,(float)(currentLineHeight*height*1.1)));}
-  CaptionVisual.apply(subtitle,appearance,opacity,Math.max(4,Math.min(160,size)));subtitle.setAutoSizeTextTypeUniformWithConfiguration(4,Math.max(5,Math.round(size)),1,android.util.TypedValue.COMPLEX_UNIT_PX);layoutCaption();
+  boolean local=getPreferences(0).getBoolean("localCaptionStyle",false);View parent=(View)subtitle.getParent();int width=parent!=null&&parent.getWidth()>0?parent.getWidth():getResources().getDisplayMetrics().widthPixels,height=parent!=null&&parent.getHeight()>0?parent.getHeight():getResources().getDisplayMetrics().heightPixels;
+  int opacity=local?getPreferences(0).getInt("subtitleOpacity",70):remoteStyle.optInt("background",72),configured=local?getPreferences(0).getInt("subtitleSize",20):remoteStyle.optInt("fontSize",32);
+  float size=captionPixels(configured,width,height,currentLineHeight,!local&&appearance.optBoolean("matchSize",true));
+  // Auto-size and WRAP_CONTENT feed the previous small measured width back into the next size.
+  // Disable it before setTextSize, since Android ignores explicit sizes while auto-size is enabled.
+  subtitle.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);CaptionVisual.apply(subtitle,appearance,opacity,size);layoutCaption();
  }
  private void subtitleSettings(){
-  LinearLayout content=column();content.setPadding(dp(20),dp(10),dp(20),dp(10));
+  LinearLayout content=column();content.setPadding(dp(20),dp(10),dp(20),dp(10));boolean local=getPreferences(0).getBoolean("localCaptionStyle",false);
   TextView sizeLabel=label("",15),opacityLabel=label("",15);content.addView(sizeLabel);
-  SeekBar size=new SeekBar(this);size.setTag("subtitle-size");size.setMax(88);size.setProgress(Math.max(0,Math.min(88,getPreferences(0).getInt("subtitleSize",20)-8)));content.addView(size);
+  SeekBar size=new SeekBar(this);size.setTag("subtitle-size");size.setMax(88);size.setProgress(Math.max(0,Math.min(88,(local?getPreferences(0).getInt("subtitleSize",20):remoteStyle.optInt("fontSize",32))-8)));content.addView(size);
   Spinner placement=new Spinner(this);placement.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"تلقائي — القوائم قرب النص والحوار بالأسفل","الحوار دائمًا في الأسفل","الترجمة عند موضع النص المقروء"}));placement.setSelection(getPreferences(0).getInt("captionPlacement",0));placement.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> parent){}public void onItemSelected(android.widget.AdapterView<?> parent,View view,int selected,long id){getPreferences(0).edit().putInt("captionPlacement",selected).apply();}});content.addView(placement);
-  content.addView(opacityLabel);SeekBar opacity=new SeekBar(this);opacity.setMax(100);opacity.setProgress(Math.max(0,Math.min(100,getPreferences(0).getInt("subtitleOpacity",70))));content.addView(opacity);
+  content.addView(opacityLabel);SeekBar opacity=new SeekBar(this);opacity.setMax(100);opacity.setProgress(Math.max(0,Math.min(100,local?getPreferences(0).getInt("subtitleOpacity",70):remoteStyle.optInt("background",72))));content.addView(opacity);
   TextView positionLabel=label("",15);content.addView(positionLabel);SeekBar position=new SeekBar(this);position.setTag("subtitle-position");position.setMax(33);position.setProgress(Math.max(0,Math.min(33,getPreferences(0).getInt("subtitleBottom",7)-2)));content.addView(position);
-  Runnable update=()->{getPreferences(0).edit().putBoolean("localCaptionStyle",true).putBoolean("localCaptionPosition",true).apply();positionLabel.setText("ارتفاع الترجمة من الأسفل: "+(position.getProgress()+2)+"%");sizeLabel.setText("حجم الخط: "+(size.getProgress()+8));opacityLabel.setText("خلفية الترجمة: "+opacity.getProgress()+"%");getPreferences(0).edit().putInt("subtitleSize",size.getProgress()+8).putInt("subtitleOpacity",opacity.getProgress()).putInt("subtitleBottom",position.getProgress()+2).apply();applySubtitleStyle();};
-  SeekBar.OnSeekBarChangeListener listener=new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar bar){}public void onStopTrackingTouch(SeekBar bar){}public void onProgressChanged(SeekBar bar,int progress,boolean user){update.run();}};
-  size.setOnSeekBarChangeListener(listener);opacity.setOnSeekBarChangeListener(listener);position.setOnSeekBarChangeListener(listener);update.run();
-  new android.app.AlertDialog.Builder(this).setTitle("حجم وخلفية الترجمة").setView(content).setPositiveButton("تم",(d,w)->{}).setNeutralButton("اتباع تنسيق الجهاز المرسل",(d,w)->{getPreferences(0).edit().putBoolean("localCaptionStyle",false).putBoolean("localCaptionPosition",false).apply();applySubtitleStyle();}).show();
+  Runnable labels=()->{positionLabel.setText("ارتفاع الترجمة من الأسفل: "+(position.getProgress()+2)+"%");sizeLabel.setText("حجم الخط: "+(size.getProgress()+8));opacityLabel.setText("خلفية الترجمة: "+opacity.getProgress()+"%");};
+  SeekBar.OnSeekBarChangeListener styleListener=new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar bar){}public void onStopTrackingTouch(SeekBar bar){}public void onProgressChanged(SeekBar bar,int progress,boolean user){getPreferences(0).edit().putBoolean("localCaptionStyle",true).putInt("subtitleSize",size.getProgress()+8).putInt("subtitleOpacity",opacity.getProgress()).apply();labels.run();applySubtitleStyle();}};
+  size.setOnSeekBarChangeListener(styleListener);opacity.setOnSeekBarChangeListener(styleListener);
+  position.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar bar){}public void onStopTrackingTouch(SeekBar bar){}public void onProgressChanged(SeekBar bar,int progress,boolean user){getPreferences(0).edit().putBoolean("localCaptionPosition",true).putInt("subtitleBottom",position.getProgress()+2).apply();labels.run();layoutCaption();}});labels.run();
+  new android.app.AlertDialog.Builder(this).setTitle("حجم وخلفية الترجمة").setView(content).setPositiveButton("تم",(d,w)->{}).setNeutralButton("اتباع تنسيق الجهاز المرسل",(d,w)->{getPreferences(0).edit().putBoolean("localCaptionStyle",false).putBoolean("localCaptionPosition",false).remove("subtitleSize").apply();applySubtitleStyle();}).show();
   testLocal("آرثر: معاينة حجم الترجمة العربية.");
  }
  private void repairDisplay(){

@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package dev.arabicgames.tv;
+import android.app.*;import android.graphics.*;import android.view.*;import android.widget.*;import org.json.*;import org.junit.*;import org.junit.runner.RunWith;import org.robolectric.*;import org.robolectric.annotation.*;import org.robolectric.util.ReflectionHelpers;import static org.junit.Assert.*;
+@RunWith(RobolectricTestRunner.class) @Config(sdk=35,qualifiers="w1920dp-h1080dp-land-television") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+public class TvFont091Test{
+ static TextView caption(MainActivity a){return ReflectionHelpers.getField(a,"subtitle");}
+ static void layout(MainActivity a,int w,int h){View d=a.getWindow().getDecorView();d.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));d.layout(0,0,w,h);}
+ static void style(MainActivity a,int font,boolean match)throws Exception{ReflectionHelpers.setField(a,"remoteStyle",new JSONObject().put("fontSize",font).put("background",75));ReflectionHelpers.setField(a,"appearance",new JSONObject().put("matchSize",match).put("font","noto").put("fadeMs",0).put("position","custom").put("vertical","bottom"));ReflectionHelpers.callInstanceMethod(a,"applySubtitleStyle");}
+ static void line(MainActivity a,String text,int revision)throws Exception{JSONObject v=new JSONObject().put("text",text).put("revision",revision).put("duration",5000).put("lineHeight",.001).put("box",new JSONObject().put("left",.1).put("top",.61).put("right",.9).put("bottom",.82));ReflectionHelpers.callInstanceMethod(a,"applyCaption",ReflectionHelpers.ClassParameter.from(JSONObject.class,v),ReflectionHelpers.ClassParameter.from(String.class,"test"));}
+ static AlertDialog settings(MainActivity a){ReflectionHelpers.callInstanceMethod(a,"subtitleSettings");return org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();}
+ @Test public void senderFontIncreasesAfterShortAndLongCaptionsWithoutRecursiveShrink()throws Exception{try(var c=Robolectric.buildActivity(MainActivity.class).setup()){
+  MainActivity a=c.get();layout(a,1920,1080);style(a,22,false);line(a,"لا.",1);layout(a,1920,1080);assertEquals(22,caption(a).getTextSize(),.01);
+  for(int font:new int[]{32,48,20,36}){style(a,font,false);line(a,"لا، كال يتركنا ويرحل مجددًا؟ سننتظر حتى نعرف ما حدث.",font);for(int i=0;i<5;i++){layout(a,1920,1080);ReflectionHelpers.callInstanceMethod(a,"applySubtitleStyle");}assertEquals(font,caption(a).getTextSize(),.01);assertEquals(TextView.AUTO_SIZE_TEXT_TYPE_NONE,caption(a).getAutoSizeTextType());}
+  ReflectionHelpers.callInstanceMethod(a,"hidePanel");layout(a,1920,1080);Bitmap b=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888);a.getWindow().getDecorView().draw(new Canvas(b));new java.io.File("build/ui-previews").mkdirs();try(var out=new java.io.FileOutputStream("build/ui-previews/091-readable-caption-after-resize.png")){b.compress(Bitmap.CompressFormat.PNG,100,out);}b.recycle();
+ }}
+ @Test public void openingSettingsFollowsTheCurrentComputerSizeAndDoesNotEnableOverrides()throws Exception{try(var c=Robolectric.buildActivity(MainActivity.class).setup()){
+  MainActivity a=c.get();layout(a,1920,1080);style(a,44,false);a.getPreferences(0).edit().putInt("subtitleSize",8).apply();AlertDialog d=settings(a);SeekBar size=d.findViewById(android.R.id.content).findViewWithTag("subtitle-size");assertEquals(44,size.getProgress()+8);assertFalse(a.getPreferences(0).getBoolean("localCaptionStyle",false));assertFalse(a.getPreferences(0).getBoolean("localCaptionPosition",false));assertEquals(44,caption(a).getTextSize(),.01);d.dismiss();
+ }}
+ @Test public void sliderCanEnlargeAndReduceAndRestoreComputerThenFollowLaterChanges()throws Exception{try(var c=Robolectric.buildActivity(MainActivity.class).setup()){
+  MainActivity a=c.get();layout(a,1920,1080);style(a,28,false);AlertDialog d=settings(a);SeekBar size=d.getWindow().getDecorView().findViewWithTag("subtitle-size");
+  for(int desired:new int[]{48,64,16,40}){size.setProgress(desired-8);layout(a,1920,1080);assertEquals(desired,caption(a).getTextSize(),.01);assertFalse(a.getPreferences(0).getBoolean("localCaptionPosition",false));}
+  d.getButton(AlertDialog.BUTTON_NEUTRAL).performClick();layout(a,1920,1080);assertEquals(28,caption(a).getTextSize(),.01);assertFalse(a.getPreferences(0).getBoolean("localCaptionStyle",true));style(a,42,false);layout(a,1920,1080);assertEquals(42,caption(a).getTextSize(),.01);AlertDialog reopened=settings(a);SeekBar again=reopened.getWindow().getDecorView().findViewWithTag("subtitle-size");assertEquals(42,again.getProgress()+8);assertFalse(a.getPreferences(0).getBoolean("localCaptionStyle",true));reopened.dismiss();
+ }}
+ @Test public void tinyOcrLineHeightUsesTheSameReadabilityFloorAsWindows(){assertEquals(24,MainActivity.captionPixels(48,1920,1080,.001,true),.001);assertEquals(11,MainActivity.captionPixels(22,1280,720,.001,true),.001);assertEquals(22,MainActivity.captionPixels(22,1920,1080,.001,false),.001);}
+ @Test public void resizingTheViewportScalesTheSourceFontOnceAndCanGrowBack()throws Exception{try(var c=Robolectric.buildActivity(MainActivity.class).setup()){
+  MainActivity a=c.get();layout(a,1920,1080);style(a,36,false);line(a,"حوار واضح على الشاشة.",1);for(int width:new int[]{1280,1920,3840,1920}){layout(a,width,width*9/16);assertEquals(width*36/1920f,caption(a).getTextSize(),.1);}
+ }}
+ @Test public void upgradeRepairsOldSmallOverridesOnceAndKeepsPairingPreferences()throws Exception{try(var c=Robolectric.buildActivity(MainActivity.class).setup()){
+  MainActivity a=c.get();a.getPreferences(0).edit().putBoolean("followSource091",false).putBoolean("localCaptionStyle",true).putBoolean("localCaptionPosition",true).putInt("subtitleSize",8).putString("receiverId","existing-screen-id").apply();c.recreate();a=c.get();assertFalse(a.getPreferences(0).getBoolean("localCaptionStyle",true));assertFalse(a.getPreferences(0).getBoolean("localCaptionPosition",true));assertEquals("existing-screen-id",a.getPreferences(0).getString("receiverId",""));layout(a,1920,1080);style(a,32,false);assertEquals(32,caption(a).getTextSize(),.01);
+  AlertDialog d=settings(a);SeekBar size=d.getWindow().getDecorView().findViewWithTag("subtitle-size");size.setProgress(32);d.dismiss();c.recreate();a=c.get();layout(a,1920,1080);assertTrue(a.getPreferences(0).getBoolean("localCaptionStyle",false));assertEquals(40,caption(a).getTextSize(),.01);
+ }}
+}

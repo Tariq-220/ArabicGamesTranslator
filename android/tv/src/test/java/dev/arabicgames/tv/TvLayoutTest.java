@@ -17,10 +17,10 @@ public class TvLayoutTest {
    assertEquals(Math.max(4,32*a.getResources().getDisplayMetrics().widthPixels/1920f),caption.getTextSize(),.1f);assertEquals(-2,caption.getLayoutParams().width);
    find(root,"حجم وخلفية الترجمة").performClick();android.app.AlertDialog dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
    SeekBar size=dialog.getWindow().getDecorView().findViewWithTag("subtitle-size");assertNotNull(size);size.setProgress(3);
-   assertEquals(Math.max(5,Math.round(11f*a.getResources().getDisplayMetrics().widthPixels/1920f)),caption.getAutoSizeMaxTextSize(),.1f);
+   assertEquals(Math.max(4,11f*a.getResources().getDisplayMetrics().widthPixels/1920f),caption.getTextSize(),.1f);
    dialog.dismiss();c.recreate();
    root=(ViewGroup)((ViewGroup)c.get().findViewById(android.R.id.content)).getChildAt(0);caption=(TextView)root.getChildAt(1);
-   assertEquals(Math.max(5,Math.round(11f*c.get().getResources().getDisplayMetrics().widthPixels/1920f)),caption.getAutoSizeMaxTextSize(),.1f);
+   assertEquals(Math.max(4,11f*c.get().getResources().getDisplayMetrics().widthPixels/1920f),caption.getTextSize(),.1f);
   }
  }
  @Test public void subtitlePositionPersistsAndRepairRestoresVisibleDefaults(){
@@ -43,8 +43,8 @@ public class TvLayoutTest {
    org.json.JSONObject appearance=new org.json.JSONObject("{\"matchSize\":true}");org.robolectric.util.ReflectionHelpers.setField(a,"appearance",appearance);org.robolectric.util.ReflectionHelpers.setField(a,"remoteStyle",new org.json.JSONObject("{\"fontSize\":48}"));
    org.json.JSONObject caption=new org.json.JSONObject("{\"text\":\"حوار واضح\",\"lineHeight\":0.02,\"box\":{\"left\":0.1,\"top\":0.8,\"right\":0.9,\"bottom\":0.9}}");
    org.robolectric.util.ReflectionHelpers.callInstanceMethod(a,"applyCaption",org.robolectric.util.ReflectionHelpers.ClassParameter.from(org.json.JSONObject.class,caption),org.robolectric.util.ReflectionHelpers.ClassParameter.from(String.class,"test"));
-   TextView label=(TextView)root.getChildAt(1);float matched=label.getTextSize();assertEquals(Math.round(Math.max(4,Math.min(48*a.getResources().getDisplayMetrics().widthPixels/1920f,root.getHeight()*.02f*1.1f))),matched,.1f);
-   appearance.put("matchSize",false);org.robolectric.util.ReflectionHelpers.callInstanceMethod(a,"applySubtitleStyle");assertTrue(label.getAutoSizeMaxTextSize()>matched);
+   TextView label=(TextView)root.getChildAt(1);float matched=label.getTextSize();assertEquals(MainActivity.captionPixels(48,root.getWidth(),root.getHeight(),.02,true),matched,.1f);
+   appearance.put("matchSize",false);org.robolectric.util.ReflectionHelpers.callInstanceMethod(a,"applySubtitleStyle");assertTrue(label.getTextSize()>matched);
   }
  }
  private static void layout(MainActivity a){View d=a.getWindow().getDecorView();int w=a.getResources().getDisplayMetrics().widthPixels,h=a.getResources().getDisplayMetrics().heightPixels;d.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));d.layout(0,0,w,h);}
