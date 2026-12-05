@@ -24,7 +24,14 @@ final class PhoneAreas implements AutoCloseable {
   }catch(RuntimeException e){if(crop!=null&&crop!=full)crop.recycle();reading.set(false);}
  }
  static List<Row> extract(Text result,Bitmap image){List<Row> rows=new ArrayList<>();for(Text.TextBlock block:result.getTextBlocks())for(Text.Line line:block.getLines()){Rect r=line.getBoundingBox();String text=MessageText.clean(line.getText()).trim();if(r==null||text.length()<2||text.length()>1500)continue;RectF box=new RectF(r.left/(float)image.getWidth(),r.top/(float)image.getHeight(),r.right/(float)image.getWidth(),r.bottom/(float)image.getHeight());int color=sample(image,r);int red=Color.red(color),g=Color.green(color),blue=Color.blue(color);String bg=String.format(Locale.ROOT,"#%06X",color&0xffffff),fg=(red*.299+g*.587+blue*.114)>155?"#20232A":"#FFFFFF";rows.add(new Row(text,box,bg,fg,false));}rows.sort(Comparator.comparingDouble(r->r.box.top));return rows.size()>64?new ArrayList<>(rows.subList(0,64)):rows;}
- static int noticeColor(Bitmap image,RectF box){Map<Integer,Integer> colors=new HashMap<>();for(int y=0;y<9;y++)for(int x=0;x<15;x++){int c=image.getPixel(Math.min(image.getWidth()-1,Math.max(0,(int)((box.left+box.width()*(x+.5)/15)*image.getWidth()))),Math.min(image.getHeight()-1,Math.max(0,(int)((box.top+box.height()*(y+.5)/9)*image.getHeight()))));int k=((Color.red(c)/16)<<8)|((Color.green(c)/16)<<4)|(Color.blue(c)/16);colors.put(k,colors.getOrDefault(k,0)+1);}int mode=Collections.max(colors.entrySet(),Map.Entry.comparingByValue()).getKey();return Color.rgb(((mode>>8)&15)*16+8,((mode>>4)&15)*16+8,(mode&15)*16+8);}
+ static int noticeColor(Bitmap image,RectF box){
+  Map<Integer,Integer> colors=new HashMap<>();List<Integer> pixels=new ArrayList<>();
+  for(int y=0;y<9;y++)for(int x=0;x<15;x++){int c=image.getPixel(Math.min(image.getWidth()-1,Math.max(0,(int)((box.left+box.width()*(x+.5)/15)*image.getWidth()))),Math.min(image.getHeight()-1,Math.max(0,(int)((box.top+box.height()*(y+.5)/9)*image.getHeight()))));pixels.add(c);int k=((Color.red(c)/16)<<8)|((Color.green(c)/16)<<4)|(Color.blue(c)/16);colors.put(k,colors.getOrDefault(k,0)+1);}
+  int mode=Collections.max(colors.entrySet(),Map.Entry.comparingByValue()).getKey();Map<Integer,Integer> exact=new HashMap<>();
+  for(int c:pixels){int k=((Color.red(c)/16)<<8)|((Color.green(c)/16)<<4)|(Color.blue(c)/16);if(k==mode)exact.put(c,exact.getOrDefault(c,0)+1);}
+  return Collections.max(exact.entrySet(),Map.Entry.comparingByValue()).getKey();
+ }
+
  private static int sample(Bitmap image,Rect r){int[] colors=new int[5];int[][] points={{r.left-4,r.centerY()},{r.right+4,r.centerY()},{r.centerX(),r.top-4},{r.centerX(),r.bottom+4},{r.left-4,r.top-4}};for(int i=0;i<5;i++)colors[i]=image.getPixel(Math.max(0,Math.min(image.getWidth()-1,points[i][0])),Math.max(0,Math.min(image.getHeight()-1,points[i][1])));Arrays.sort(colors);return colors[2];}
  static boolean dialogue(String source){String text=CaptionPolicy.canonical(source.trim().replaceFirst("(?i)^[psefvic]\\s+",""));int colon=text.indexOf(':');return colon>0&&colon<45&&CaptionPolicy.name(text.substring(0,colon))!=null;}
 
