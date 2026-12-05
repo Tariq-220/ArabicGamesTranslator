@@ -1,0 +1,17 @@
+{
+  "tests": 42,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "source": "393878f3e950188b4cd951dcc092343b1d9e9bf0",
+  "build_ci": 47538896603,
+  "name": "Dex-TV-0.4.16.apk",
+  "version": "0.4.16",
+  "versionCode": 44,
+  "bytes": 1861162,
+  "sha256": "6fe1638eb9a606c36c9d29760c14a37fab60d3d93b39c593a336de2fd126d61c",
+  "certificate_sha256": "8bfb9b64929ed8a0565eaf89ab61469ef91370ce968e5a99873fa437d62e02ca",
+  "windows_or_phone_changed": false,
+  "physical_tv_tested": false,
+  "first_launch": "Follow sender font and placement once, preserving receiver identity and pairing."
+}
