@@ -6,7 +6,7 @@ public final class ReadingCardsActivity extends Activity {
  static volatile boolean previewActive;
  private CardPreview liveEditor;private FrameLayout livePlayer,previewHost;
  private final android.os.Handler edits=new android.os.Handler(android.os.Looper.getMainLooper());
- private final Runnable applyEdits=()->{if(cards!=null)ReadingCards.save(this,cards);};
+ private final Runnable applyEdits=()->{if(this.cards!=null)ReadingCards.save(this,this.cards);};
  private void edited(){if(loading)return;if(liveEditor!=null)liveEditor.invalidate();refreshGeometry();edits.removeCallbacks(applyEdits);edits.postDelayed(applyEdits,250);}
  private void flushEdits(){edits.removeCallbacks(applyEdits);if(cards!=null)ReadingCards.save(this,cards);}
  private TextView diagnostics;private final android.os.Handler statusHandler=new android.os.Handler(android.os.Looper.getMainLooper());private final Runnable statusRefresh=new Runnable(){public void run(){if(diagnostics!=null&&card()!=null)diagnostics.setText(CardDiagnostics.summary(card().optString("id")));statusHandler.postDelayed(this,700);}};

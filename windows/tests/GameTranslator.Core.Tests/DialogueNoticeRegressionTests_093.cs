@@ -63,6 +63,12 @@ public class DialogueNoticeRegressionTests_093
         await session.ProcessAsync(frame);for(int i=0;i<100&&!captions.Any(c=>c.Id==phone.Id&&!c.Clear);i++)await Task.Delay(10);
         Assert.Contains(captions,c=>c.Id==phone.Id&&!c.Clear&&c.Panel?.Kind=="phone");
     }
+    [Fact]public void WhiteNotificationSurfaceCannotKeepWhiteOcrForegroundFromSurroundingScenery(){
+        var frame=Frame.Blank(300,160);Array.Fill(frame.Pixels,(byte)235);
+        var reading=new Reading([new("Lucia",new(.2,.1,.6,.2)),new("We are ready to leave now.",new(.1,.4,.9,.6))]);
+        var source=new PanelLayout(300,160,"notification",null,[new("We are ready to leave now.","جاهزون للمغادرة الآن.",new(.1,.4,.9,.6),"#EEEEEE","#FFFFFF",.06)]);
+        Assert.Equal("#182030",SourceCardLayout.Notification(frame,reading,source).Cells[0].Foreground);
+    }
     sealed class Engine:ITextTranslator{public Task<string> TranslateAsync(string s,CancellationToken t=default)=>Task.FromResult("لم أحصل على كل التفاصيل، ننتظر الاتصال.");}
     sealed class SlowEngine:ITextTranslator{public int Calls;public TaskCompletionSource Started=new(TaskCreationOptions.RunContinuationsAsynchronously);public TaskCompletionSource<string> Done=new(TaskCreationOptions.RunContinuationsAsynchronously);public Task<string> TranslateAsync(string s,CancellationToken t=default){Calls++;Started.TrySetResult();return Done.Task;}}
 }

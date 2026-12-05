@@ -40,11 +40,11 @@ public class CaptionPresentationTests
  [Fact] public void NotificationFindsOnlyTheCompactBoundedCard(){var f=Frame.Blank(480,360);Fill(f,130,180,270,110,230,230,230);var box=SpatialText.FindMessage(f);Assert.NotNull(box);Assert.InRange(box!.Left,.26,.29);Assert.InRange(box.Right,.82,.85);Assert.InRange(box.Bottom-box.Top,.28,.34);}
  [Fact] public void PhonePresetIncludesBothSidesAndKeepsOutputIndependent(){var a=ReadingArea.Phone();Assert.True(a.Source.Left<.1&&a.Source.Right>.9);Assert.NotEqual(a.Source,a.Output);}
  [Fact] public void ViceCityOpacityAndStrengthAreIndependentAndBounded(){var a=new CaptionAppearance(Accent:true,AccentOpacity:45,AccentStrength:70).Validate();Assert.Equal(45,a.AccentOpacity);Assert.Equal(70,a.AccentStrength);Assert.Equal(0,(a with{AccentOpacity=-2}).Validate().AccentOpacity);}
- [Fact] public async Task NotificationOutputDoesNotEnlargeIntoAScenerySizedRectangle(){
+ [Fact] public async Task NotificationFitsUserOutputInsteadOfRemainingAtTinyCaptureResolution(){
   long now=0;var f=Frame.Blank(1280,720);Fill(f,900,510,300,115,232,232,232);
   using var session=new ReadingAreaSession([ReadingArea.Notification()],()=>new CountReader(),new CountEngine(),()=>now);
   var shown=new TaskCompletionSource<AreaCaption>(TaskCreationOptions.RunContinuationsAsynchronously);session.Caption+=c=>shown.TrySetResult(c);
-  await session.ProcessAsync(f);now=500;await session.ProcessAsync(f);var c=await shown.Task.WaitAsync(TimeSpan.FromSeconds(3));Assert.InRange(c.Output.Right-c.Output.Left,.22,.25);Assert.InRange(c.Output.Bottom-c.Output.Top,.03,.18);Assert.NotNull(c.Panel);Assert.Null(c.Panel.Image);
+  await session.ProcessAsync(f);now=500;await session.ProcessAsync(f);var c=await shown.Task.WaitAsync(TimeSpan.FromSeconds(3));Assert.InRange(c.Output.Right-c.Output.Left,.30,.32);Assert.InRange(c.Output.Bottom-c.Output.Top,.03,.33);Assert.NotNull(c.Panel);Assert.Null(c.Panel.Image);
  }
  [Fact] public void SmallOcrBoxCannotShrinkDialogueBelowReadableConfiguredFloor(){Assert.Equal(24,CaptionSizing.FontPixels(32,1920,1080,true,.006));}
  [Fact] public async Task PreviouslyTranslatedPhoneReturnsOnFirstReadWithoutAnExtraSettlingDelay(){
