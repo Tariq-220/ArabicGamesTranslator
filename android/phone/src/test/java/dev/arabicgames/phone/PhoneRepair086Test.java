@@ -8,7 +8,7 @@ public class PhoneRepair086Test {
  @Test public void rectangleEditorUsesTheExistingPlayerOnly()throws Exception{try(var xbox=Robolectric.buildActivity(XboxActivity.class).setup()){
   FrameLayout player=xbox.get().findViewById(android.R.id.content).findViewWithTag("live-player");layout(xbox.get().getWindow().getDecorView(),412,892);
   try(var cards=Robolectric.buildActivity(ReadingCardsActivity.class,new Intent().putExtra(LiveTools.PANEL,true)).setup()){
-   View overlay=player.findViewWithTag("selected-card-overlay");assertNotNull(overlay);assertTrue(((CardPreview)overlay).overlay);assertEquals(0,count(cards.get().findViewById(android.R.id.content),CardPreview.class));assertNotNull(cards.get().findViewById(android.R.id.content).findViewWithTag("card-diagnostics"));
+   View overlay=cards.get().findViewById(android.R.id.content).findViewWithTag("selected-card-overlay");assertNotNull(overlay);assertFalse(((CardPreview)overlay).overlay);assertNull(player.findViewWithTag("selected-card-overlay"));assertEquals(1,count(cards.get().findViewById(android.R.id.content),CardPreview.class));assertNotNull(cards.get().findViewById(android.R.id.content).findViewWithTag("card-diagnostics"));
    Bitmap image=Bitmap.createBitmap(412,892,Bitmap.Config.ARGB_8888);layout(cards.get().getWindow().getDecorView(),412,520);Canvas canvas=new Canvas(image);xbox.get().getWindow().getDecorView().draw(canvas);canvas.save();canvas.translate(0,372);cards.get().getWindow().getDecorView().draw(canvas);canvas.restore();new java.io.File("build/ui-previews").mkdirs();try(var out=new FileOutputStream("build/ui-previews/086-one-live-preview.png")){image.compress(Bitmap.CompressFormat.PNG,100,out);}image.recycle();
   }assertNull(player.findViewWithTag("selected-card-overlay"));
  }}

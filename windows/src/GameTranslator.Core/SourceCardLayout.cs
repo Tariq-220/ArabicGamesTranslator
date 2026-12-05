@@ -77,7 +77,7 @@ public static class SourceCardLayout
   return result;
  }
  public static PanelLayout Notification(Frame frame,Reading reading,PanelLayout panel){
-  var clean=Clean(frame,reading,true);var cells=panel.Cells.Select(c=>{var text=TextMatch.Normalize(c.Source);var lines=reading.Lines.Where(l=>l.Box is not null&&text.Contains(TextMatch.Normalize(l.Text),StringComparison.Ordinal)).ToArray();if(lines.Length==0)return c with{Foreground=c.Foreground=="#20232A"?"#182030":c.Foreground,Bubble=false};var raw=lines.Select(l=>l.Box!.Value).Aggregate((a,b)=>a.Union(b));return c with{Foreground=c.Foreground=="#20232A"?"#182030":c.Foreground,Bubble=false,Box=c.Box with{Left=Math.Max(c.Box.Left,raw.Left-.01),Top=Math.Max(c.Box.Top,raw.Top-.01),Bottom=c.Heading?Math.Min(c.Box.Bottom,raw.Bottom+.02):c.Box.Bottom}};}).ToArray();
+  var clean=Clean(frame,reading,true);var cells=panel.Cells.Select(c=>{var text=TextMatch.Normalize(c.Source);var lines=reading.Lines.Where(l=>l.Box is not null&&text.Contains(TextMatch.Normalize(l.Text),StringComparison.Ordinal)).ToArray();if(lines.Length==0)return c with{Foreground=c.Foreground=="#20232A"?"#182030":c.Foreground,Bubble=false};var raw=lines.Select(l=>l.Box!.Value).Aggregate((a,b)=>a.Union(b));var bg=NoticeBackground(frame,raw);var foreground=bg[0]*.299+bg[1]*.587+bg[2]*.114>155?"#182030":"#FFFFFF";return c with{Foreground=foreground,Bubble=false,Box=c.Box with{Left=Math.Max(c.Box.Left,raw.Left-.01),Top=Math.Max(c.Box.Top,raw.Top-.01),Bottom=c.Heading?Math.Min(c.Box.Bottom,raw.Bottom+.02):c.Box.Bottom}};}).ToArray();
   return panel with{Kind="notification",Image=SpatialText.Png(clean,true,2048,2048),Cells=cells};
  }
  // Money does not require translation. Retain the entire measured GOAL number strip,

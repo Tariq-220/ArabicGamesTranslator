@@ -4,6 +4,7 @@ import android.graphics.Rect;import android.graphics.RectF;import com.google.mlk
 /** Select subtitle lines in video coordinates, including split speaker/body OCR lines. */
 final class DialogueRegion{
  static final float[] RECOVERY={.10f,.58f,.80f,.41f};
+ static int selectedSettle(Selection selected,String text,int configured){return selected.labelled&&text.length()<=220&&selected.bounds!=null&&text.replaceAll("(?m)^[^:]{1,45}:\\s*", "").trim().split("\\s+").length>=2?0:settle(text,configured);}
  static int settle(String text,int configured){return configured>0&&text.length()<=220&&(PhoneAreas.dialogue(text.split("\n")[0])||!text.contains("\n")&&text.trim().split("\\s+").length>=2)&&text.matches("(?s).*[.!?…]$")?0:configured;}
  static boolean central(Rect b,int width,int height,float[] roi){float x=roi[0]+roi[2]*b.exactCenterX()/Math.max(1,width),y=roi[1]+roi[3]*b.exactCenterY()/Math.max(1,height);return x>=.18f&&x<=.82f&&y>=.48f;}
  static final class Line{final String text;final Rect box;Line(String text,Rect box){this.text=text;this.box=box;}}
@@ -15,9 +16,11 @@ final class DialogueRegion{
  static Selection select(List<Line> input,int width,int height,float[] roi,boolean strict,BiPredicate<String,RectF> excluded){
   List<Line> anchors=new ArrayList<>();for(Line line:input)if(anchor(line,width,height,roi))anchors.add(line);
   if(strict&&anchors.isEmpty())return new Selection("",input.isEmpty()?"empty_ocr":"recovery_requires_speaker",input.size(),0,null,false);
+  Set<Line> cluster=new HashSet<>(anchors);
+  for(int pass=0;pass<input.size();pass++){boolean grew=false;for(Line line:input)if(!cluster.contains(line)&&line.box!=null&&central(line.box,width,height,roi)&&cluster.stream().anyMatch(a->a.box!=null&&follows(a.box,line.box))){cluster.add(line);grew=true;}if(!grew)break;}
   List<Line> kept=new ArrayList<>();int outside=0,owned=0,unrelated=0;
   for(Line line:input){Rect box=line.box;boolean speaker=anchors.contains(line);if(box!=null){if(!speaker&&!central(box,width,height,roi)){outside++;continue;}if(!speaker&&excluded.test(line.text,new RectF(box.left/(float)width,box.top/(float)height,box.right/(float)width,box.bottom/(float)height))){owned++;continue;}}
-   if(!anchors.isEmpty()&&!speaker&&box!=null&&anchors.stream().noneMatch(a->a.box!=null&&follows(a.box,box))){unrelated++;continue;}kept.add(line);
+   if(!anchors.isEmpty()&&!speaker&&box!=null&&!cluster.contains(line)){unrelated++;continue;}kept.add(line);
   }
   kept.sort(Comparator.comparingInt(l->l.box==null?Integer.MAX_VALUE:l.box.top));List<Line> ordered=new ArrayList<>();for(int at=0;at<kept.size();){Line first=kept.get(at);List<Line> row=new ArrayList<>();row.add(first);int end=at+1;while(end<kept.size()&&first.box!=null&&kept.get(end).box!=null&&Math.abs(first.box.exactCenterY()-kept.get(end).box.exactCenterY())<=Math.max(first.box.height(),kept.get(end).box.height())*.6f)row.add(kept.get(end++));row.sort(Comparator.comparingInt(l->l.box==null?0:l.box.left));ordered.addAll(row);at=end;}
   StringBuilder text=new StringBuilder();Rect bounds=null;Line previous=null;

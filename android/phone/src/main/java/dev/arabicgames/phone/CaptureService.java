@@ -24,12 +24,12 @@ public final class CaptureService extends Service {
  interface DialogueTransport{String translate(AiPreferences.Config config,String source,java.util.List<String> context)throws Exception;}
  private DialogueTransport dialogueTransport=AiClient::translate;
  private final DialogueContinuity dialogueContinuity=new DialogueContinuity();
- private volatile boolean recoverDialogue;private volatile float[] recoveredRegion;
+ private int recoveryReads;private volatile boolean recoverDialogue;private volatile float[] recoveredRegion;
  @Override public void onCreate(){super.onCreate();PipelineLog.bind(this);}
- static float[] dialogueBounds(){CaptureService s=current;if(s==null)return null;float[] tracked=s.recoveredRegion;return tracked!=null?tracked.clone():s.recoverDialogue?DialogueRegion.RECOVERY.clone():ReadingCards.primary(s);}
+ static float[] dialogueBounds(){CaptureService s=current;if(s==null)return null;float[] tracked=s.recoveredRegion;return tracked!=null?tracked.clone():s.recoverDialogue&&s.recoveryReads%3==0?DialogueRegion.RECOVERY.clone():ReadingCards.primary(s);}
  private boolean recoveryRegion(float[] region){return DialogueRegion.recovery(region)&&!java.util.Arrays.equals(region,ReadingCards.primary(this));}
- private void resetDialogueRecovery(){recoverDialogue=false;recoveredRegion=null;}
- private void noteEmptyDialogue(long now){if(now-lastText>=1500&&!DialogueProfile.rdr2(AiPreferences.game(this))&&getSharedPreferences("reading",0).getBoolean("dialogueRecovery",true)){recoverDialogue=true;recoveredRegion=null;}}
+ private void resetDialogueRecovery(){recoverDialogue=false;recoveredRegion=null;recoveryReads=0;}
+ private void noteEmptyDialogue(long now){if(now-lastText>=1500&&!DialogueProfile.rdr2(AiPreferences.game(this))&&getSharedPreferences("reading",0).getBoolean("dialogueRecovery",true)){if(recoverDialogue)recoveryReads++;else recoveryReads=0;recoverDialogue=true;recoveredRegion=null;}}
 
  static volatile CaptureService current;private static volatile boolean apiTestActive;
  static void suspendForApiTest(boolean active){apiTestActive=active;CaptureService s=current;if(active&&s!=null){s.epoch++;s.resetDialogueRecovery();s.presentedSource=s.presentedArabic="";s.localQueue.reset();s.gate.absent();}}
@@ -232,7 +232,7 @@ public final class CaptureService extends Service {
      if(reviewed!=null){Status.source=text;publishReady(text,reviewed,now,readDone,generation,"تصحيحك المعتمد — بدون طلب محرك");return;}
      String packed=GameNames.same(pack.game,AiPreferences.game(this))?pack.find(text):null;
      if(packed!=null&&!FormalArabic.needsRephrase(text,packed)&&!gate.alreadyShown(text)){Status.source=text;publishReady(text,packed,now,readDone,generation,"حزمة عربية: "+pack.game);return;}
-     if(!gate.accept(text,now,DialogueRegion.settle(text,isLocal()?LocalTiming.settle(this):ReadingOptions.settleMs(this)))){CardDiagnostics.state("dialogue","بانتظار استقرار الحوار");PipelineLog.event("dialogue","settling","بانتظار ثبات النص قبل إرساله",text);busy.set(false);return;}
+     if(!gate.accept(text,now,DialogueRegion.selectedSettle(selection,text,isLocal()?LocalTiming.settle(this):ReadingOptions.settleMs(this)))){CardDiagnostics.state("dialogue","بانتظار استقرار الحوار");PipelineLog.event("dialogue","settling","بانتظار ثبات النص قبل إرساله",text);busy.set(false);return;}
      CardDiagnostics.state("dialogue","جارٍ الترجمة");Status.source=text;String known=gate.cached(text);
      if(known!=null){publishReady(text,known,now,readDone,generation,"ذاكرة الترجمة — "+(engine!=null&&engine.cloud()?engine.label():"محلي"));return;}
      if(engine!=null&&(engine.cloud()||AiPreferences.NATIVE.equals(engine.provider)||AiPreferences.LOCAL.equals(engine.provider))){

@@ -63,7 +63,7 @@ public static class CaptionVisual
             if(sourceNotice||panel.Kind=="map"&&panel.Image is {Length:>0}){block.Background=Brushes.Transparent;block.CornerRadius=new CornerRadius(0);}
             if(floating){var bg=(SolidColorBrush)block.Background;bg.Opacity=.88;if(cell.Heading){block.Background=new SolidColorBrush(Color.FromArgb(200,8,10,16));label.Foreground=Brushes.White;}}
             if(!phone&&area.Appearance?.Outline!=false)label.Effect=new DropShadowEffect{Color=Colors.Black,ShadowDepth=1,BlurRadius=3,Opacity=1};
-            if(!phone)Decorate(block,area.Appearance??new(),area.Background,label.FontSize);
+            if(!phone&&!(panel.Kind=="map"&&panel.Image is {Length:>0}))Decorate(block,area.Appearance??new(),area.Background,label.FontSize);
             Canvas.SetLeft(block,box.Left*panel.Width);Canvas.SetTop(block,box.Top*panel.Height);canvas.Children.Add(block);
         }
         return new Viewbox{Child=canvas,Stretch=panel.Kind=="map"?Stretch.Fill:Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Top};

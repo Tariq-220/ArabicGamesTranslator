@@ -236,7 +236,7 @@ public sealed class XboxTestWindow : Window
         actions.Children.Add(Button("خطوات التفعيل",ShowActivationSteps));actions.Children.Add(updateButton);
         Grid.SetRow(actions,1);shell.Children.Add(actions);
         // The old controls row owned start; it is detached before reparenting below.
-        var tabs=new TabControl{FlowDirection=FlowDirection.LeftToRight,TabStripPlacement=Dock.Right,Background=Brushes.Transparent,BorderThickness=new Thickness(0),Padding=new Thickness(10)};
+        var tabs=new TabControl{FlowDirection=FlowDirection.LeftToRight,TabStripPlacement=Dock.Top,Background=Brushes.Transparent,BorderThickness=new Thickness(0),Padding=new Thickness(10)};
         void AddTab(string title,int from,int until){
             var content=new StackPanel{Margin=new Thickness(8),FlowDirection=FlowDirection.RightToLeft};
             var advanced=new StackPanel();
@@ -261,11 +261,11 @@ public sealed class XboxTestWindow : Window
             if(title.StartsWith("②")){quickReading.Children.Remove(faster);advanced.Children.Add(extraEngines);advanced.Children.Add(faster);}
             content.Children.Add(new Expander{Tag="advanced-options",Header="خيارات متقدمة وبدائل · اضغط لإظهارها",IsExpanded=false,Foreground=Brushes.White,Margin=new Thickness(0,16,0,0),Content=advanced});
             var scroll=new ScrollViewer{Tag="setup-scroll",Content=content,VerticalScrollBarVisibility=ScrollBarVisibility.Visible,PanningMode=PanningMode.VerticalOnly,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
-            tabs.Items.Add(new TabItem{Header=title,MinHeight=44,Padding=new Thickness(10,8,10,8),Content=scroll});
+            tabs.Items.Add(new TabItem{Header=title.StartsWith("①")?"① المصدر":title.StartsWith("②")?"② المحرك":"④ الشاشة",MinHeight=44,Padding=new Thickness(10,8,10,8),Content=scroll});
         }
         AddTab("① مصدر اللعبة",sourceAt,engineAt);
         AddTab("② محرك الترجمة",engineAt,screenAt);
-        tabs.Items.Add(new TabItem{Header="③ مناطق القراءة",Padding=new Thickness(12),MinHeight=52,Content=new GameTranslator.App.Controls.ReadingAreaEditor(controller){FlowDirection=FlowDirection.RightToLeft}});
+        tabs.Items.Add(new TabItem{Header="③ البطاقات",Padding=new Thickness(12),MinHeight=52,Content=new GameTranslator.App.Controls.ReadingAreaEditor(controller){FlowDirection=FlowDirection.RightToLeft}});
         AddTab("④ الشاشة والربط",screenAt,styleAt);
         var appearance=new StackPanel{FlowDirection=FlowDirection.RightToLeft,Margin=new Thickness(12)};
         appearance.Children.Add(Label("الخط والخلفية والموقع تُعدّل لكل مربع من «مناطق القراءة». الحوار مستقل عن القوائم والرسائل.",18));
@@ -283,7 +283,7 @@ public sealed class XboxTestWindow : Window
         appearance.Children.Add(Button("سجل النصوص المباشر — بحث ونسخ",()=>new LiveTranslationLogWindow(comparison.FilePath){Owner=this}.Show()));
         appearance.Children.Add(Button("التصحيحات والسجل",()=>new TranslationHistoryWindow(comparison.FilePath){Owner=this}.ShowDialog()));
         appearance.Children.Add(updateLabel);appearance.Children.Add(automaticUpdates);
-        tabs.Items.Add(new TabItem{Header="⑤ السجل والتحديث",Padding=new Thickness(12),MinHeight=52,Content=new ScrollViewer{Tag="setup-scroll",Content=appearance,VerticalScrollBarVisibility=ScrollBarVisibility.Visible}});
+        tabs.Items.Add(new TabItem{Header="⑤ السجل",Padding=new Thickness(12),MinHeight=52,Content=new ScrollViewer{Tag="setup-scroll",Content=appearance,VerticalScrollBarVisibility=ScrollBarVisibility.Visible}});
         Grid.SetRow(tabs,2);shell.Children.Add(tabs);
         var live=new StackPanel{Margin=new Thickness(8)};
         live.Children.Add(new ScrollViewer{Content=status,MaxHeight=54,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,PanningMode=PanningMode.VerticalOnly});

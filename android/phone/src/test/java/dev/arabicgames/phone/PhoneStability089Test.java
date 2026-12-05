@@ -13,9 +13,9 @@ public class PhoneStability089Test {
   try(var xbox=Robolectric.buildActivity(XboxActivity.class).setup()){
    PhoneRepair086Test.layout(xbox.get().getWindow().getDecorView(),412,892);LiveTools.open(xbox.get(),ReadingCardsActivity.class);xbox.pause();
    try(var tools=Robolectric.buildActivity(ReadingCardsActivity.class,new Intent().putExtra(LiveTools.PANEL,true)).setup()){
-    LiveTools.size(tools.get());assertTrue((tools.get().getWindow().getAttributes().flags&WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)!=0);assertEquals(0,PhoneRepair086Test.count(tools.get().findViewById(android.R.id.content),CardPreview.class));
-    FrameLayout player=xbox.get().findViewById(android.R.id.content).findViewWithTag("live-player");CardPreview editor=player.findViewWithTag("selected-card-overlay");assertNotNull(editor);PhoneRepair086Test.layout(editor,720,405);Bitmap frame=Bitmap.createBitmap(720,405,Bitmap.Config.ARGB_8888);editor.draw(new Canvas(frame));float[] original=ReadingCards.primary(context);float x=(original[0]+original[2]/2)*720,y=(original[1]+original[3]/2)*405;
-    touch(editor,MotionEvent.ACTION_DOWN,x,y);touch(editor,MotionEvent.ACTION_MOVE,x+18,y-20);touch(editor,MotionEvent.ACTION_UP,x+18,y-20);float[] saved=ReadingCards.primary(context);assertEquals(original[0]+.025f,saved[0],.001f);assertEquals(original[1]-20f/405,saved[1],.001f);frame.recycle();
+    LiveTools.size(tools.get());assertEquals(1,PhoneRepair086Test.count(tools.get().findViewById(android.R.id.content),CardPreview.class));
+    FrameLayout player=xbox.get().findViewById(android.R.id.content).findViewWithTag("live-player");assertNull(player.findViewWithTag("selected-card-overlay"));CardPreview editor=tools.get().findViewById(android.R.id.content).findViewWithTag("selected-card-overlay");assertNotNull(editor);PhoneRepair086Test.layout(editor,720,405);Bitmap frame=Bitmap.createBitmap(720,405,Bitmap.Config.ARGB_8888);editor.draw(new Canvas(frame));float[] original=ReadingCards.primary(context);float x=(original[0]+original[2]/2)*720,y=(original[1]+original[3]/2)*405;
+    touch(editor,MotionEvent.ACTION_DOWN,x,y);touch(editor,MotionEvent.ACTION_MOVE,x+18,y-20);touch(editor,MotionEvent.ACTION_UP,x+18,y-20);org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300));float[] saved=ReadingCards.primary(context);assertEquals(original[0]+.025f,saved[0],.001f);assertEquals(original[1]-20f/405,saved[1],.001f);frame.recycle();
    }
   }
  }

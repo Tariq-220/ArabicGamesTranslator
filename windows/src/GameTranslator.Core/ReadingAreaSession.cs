@@ -495,7 +495,7 @@ public sealed class ReadingAreaSession : IDisposable
             if(panel is {Kind:"notification"}){
                 var body=panel.Cells.Where(c=>!c.Heading).ToArray();if(body.Length==0)body=panel.Cells.ToArray();if(!body.Any(c=>!string.IsNullOrWhiteSpace(c.Text)))return;
                 var o=area.PresentationOutput();panel=frame is not null&&reading.Lines.Any(l=>l.Words is {Count:>0})?notificationLayout(frame,reading,panel):SpatialText.TrimNotification(panel);
-                var fitted=Math.Min(1,Math.Min((o.Right-o.Left)*fullWidth/panel.Width,(o.Bottom-o.Top)*fullHeight/panel.Height));output=new(o.Top,o.Top+panel.Height*fitted/fullHeight,o.Right-panel.Width*fitted/fullWidth,o.Right);
+                var fitted=Math.Min((o.Right-o.Left)*fullWidth/panel.Width,(o.Bottom-o.Top)*fullHeight/panel.Height);output=new(o.Top,o.Top+panel.Height*fitted/fullHeight,o.Right-panel.Width*fitted/fullWidth,o.Right);
             }
             if(panel is {Kind:"phone"}){
                 if(!panel.Cells.Where(PhonePanelTracker.Body).Any(c=>!string.IsNullOrWhiteSpace(c.Text)))return;
