@@ -260,7 +260,7 @@ public sealed class XboxTestWindow : Window
             }
             if(title.StartsWith("②")){quickReading.Children.Remove(faster);advanced.Children.Add(extraEngines);advanced.Children.Add(faster);}
             content.Children.Add(new Expander{Tag="advanced-options",Header="خيارات متقدمة وبدائل · اضغط لإظهارها",IsExpanded=false,Foreground=Brushes.White,Margin=new Thickness(0,16,0,0),Content=advanced});
-            var scroll=new ScrollViewer{Tag="setup-scroll",Content=content,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,PanningMode=PanningMode.VerticalOnly,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+            var scroll=new ScrollViewer{Tag="setup-scroll",Content=content,VerticalScrollBarVisibility=ScrollBarVisibility.Visible,PanningMode=PanningMode.VerticalOnly,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
             tabs.Items.Add(new TabItem{Header=title,MinHeight=44,Padding=new Thickness(10,8,10,8),Content=scroll});
         }
         AddTab("① مصدر اللعبة",sourceAt,engineAt);

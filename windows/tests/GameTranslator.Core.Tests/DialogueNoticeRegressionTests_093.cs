@@ -43,6 +43,26 @@ public class DialogueNoticeRegressionTests_093
     [InlineData("Jason: We should leave.","Jason: We should not leave.",false)]
     [InlineData("Jason: We leave later.","Jason: We leave water.",false)]
     public void OnlyRecognizableGlyphVariantsShareIdentity(string first,string next,bool same)=>Assert.Equal(same,DialogueIdentity.SameUtterance(first,next));
+    [Fact]public async Task GlyphAndPunctuationRereadsCannotFlashOrStackAnAlreadyVisibleReply()
+    {
+        long at=0;const string first="Jason: Yeah, this really is our lucky day!";
+        var sender=new FakeSender();var engine=new Engine();
+        var pipeline=new SubtitlePipeline(new FakeReader(first,"Jason: Yeäh. this reaIly is our lucky day.",first),engine,sender,clock:()=>at){GuardDamagedRereads=true,KeepRapidReplies=true,DialogueBlockOnly=true};
+        await pipeline.ProcessAsync(Frame.Blank(64,64),new());await pipeline.WaitForTranslationsAsync();
+        at=200;await pipeline.ProcessAsync(Frame.Blank(64,64),new());await pipeline.WaitForTranslationsAsync();
+        at=400;await pipeline.ProcessAsync(Frame.Blank(64,64),new());await pipeline.WaitForTranslationsAsync();
+        Assert.Single(sender.Sent);Assert.DoesNotContain('\n',pipeline.DisplayText);Assert.Equal(0,sender.Clears);
+    }
+    [Fact]public async Task ARealHandsetOutsideTheIncomingCardStillTranslates()
+    {
+        long at=0;var frame=Frame.Blank(1280,720);Array.Fill(frame.Pixels,(byte)235);
+        var phone=ReadingArea.Phone() with{AutoDetect=false,Source=new(.1,.9,.15,.4),IntervalMs=16};
+        var notice=ReadingArea.Notification() with{Source=new(.65,.99,.65,.99),IntervalMs=16};
+        var read=new Reading([new("Lucia",new(.3,.03,.7,.1)),new("Come and meet me at home.",new(.1,.3,.8,.4)),new("Almost there!",new(.3,.6,.9,.7))]);
+        var captions=new ConcurrentQueue<AreaCaption>();using var session=new ReadingAreaSession([phone,notice],()=>new LinesReader(read),new Engine(),()=>at);session.Caption+=captions.Enqueue;session.SetTiming(new(SettleMs:0));
+        await session.ProcessAsync(frame);for(int i=0;i<100&&!captions.Any(c=>c.Id==phone.Id&&!c.Clear);i++)await Task.Delay(10);
+        Assert.Contains(captions,c=>c.Id==phone.Id&&!c.Clear&&c.Panel?.Kind=="phone");
+    }
     sealed class Engine:ITextTranslator{public Task<string> TranslateAsync(string s,CancellationToken t=default)=>Task.FromResult("لم أحصل على كل التفاصيل، ننتظر الاتصال.");}
     sealed class SlowEngine:ITextTranslator{public int Calls;public TaskCompletionSource Started=new(TaskCreationOptions.RunContinuationsAsynchronously);public TaskCompletionSource<string> Done=new(TaskCreationOptions.RunContinuationsAsynchronously);public Task<string> TranslateAsync(string s,CancellationToken t=default){Calls++;Started.TrySetResult();return Done.Task;}}
 }
