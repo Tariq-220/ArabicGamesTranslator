@@ -1,0 +1,18 @@
+{
+  "tests": 46,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "source": "cb927e772038a9241039ba3db8317a53cf10bbc6",
+  "build_ci": 47543164953,
+  "verification": "Native rendering verified each remote-key size step from 25 down to 18 and back, 4K manual size increments, and actual baseline gaps at different line spacings.",
+  "name": "Dex-TV-0.4.17.apk",
+  "version": "0.4.17",
+  "versionCode": 45,
+  "bytes": 1861162,
+  "sha256": "b211436ee656ee02f00c6fe75c1992cd1b27f26f9822522a328c22a31320befb",
+  "certificate_sha256": "8bfb9b64929ed8a0565eaf89ab61469ef91370ce968e5a99873fa437d62e02ca",
+  "windows_or_phone_changed": false,
+  "physical_tv_tested": false,
+  "first_launch": "Keep existing preferences and pairing; add independent line spacing and one-step controls."
+}
