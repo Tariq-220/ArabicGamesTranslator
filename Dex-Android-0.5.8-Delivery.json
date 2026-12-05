@@ -1,0 +1,16 @@
+{
+  "tests": 196,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "name": "Dex-Android-0.5.8-arm64.apk",
+  "version": "0.5.8",
+  "versionCode": 35,
+  "source": "17173eb1100cd356a615b947fdfbf91d8198656b",
+  "build_ci": 47584815718,
+  "sha256": "568b6a3974764a51ddb7df61d915ed32230bf8959dc198510461605f9727b4a3",
+  "bytes": 48109495,
+  "certificate_sha256": "8bfb9b64929ed8a0565eaf89ab61469ef91370ce968e5a99873fa437d62e02ca",
+  "physical_device_tested": false,
+  "real_deepl_account_tested": false
+}
