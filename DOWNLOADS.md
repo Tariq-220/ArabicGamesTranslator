@@ -10,6 +10,17 @@
 | Android، arm64 | 0.5.8 | [Dex-Android-0.5.8-arm64.apk](https://raw.githubusercontent.com/Tariq-220/ArabicGamesTranslator/94170b1a35d26c189b83e6c838e18e5dc9be2f38/Dex-Android-0.5.8-arm64.apk) | اجتاز اختبارات CI؛ لم يُختبر على جهاز فعلي. |
 | Android TV / Google TV | 0.4.17 | [Dex-TV-0.4.17.apk](https://raw.githubusercontent.com/Tariq-220/ArabicGamesTranslator/dex-tv-0.4.17-download/Dex-TV-0.4.17.apk) | اجتاز اختبارات CI؛ لم يُختبر على شاشة فعلية. |
 
+## إصدارات Windows التجريبية السابقة
+
+هذه ملفات تجريبية قديمة ولا تظهر كأحدث إصدار مستقر. الأحدث بينها هو 0.5.33 أعلاه.
+
+| الإصدار | الملفات |
+|---|---|
+| 0.5.32 | [تحديث Windows](https://github.com/Tariq-220/ArabicGamesTranslator/releases/download/dex-downloads-0.5.32/Dex-Windows-0.5.32-Update.zip) |
+| 0.5.31 | [تحديث Windows](https://github.com/Tariq-220/ArabicGamesTranslator/releases/download/dex-downloads-0.5.31/ArabicGames-Windows-0.5.31-Update.zip) · [تثبيت كامل](https://github.com/Tariq-220/ArabicGamesTranslator/releases/download/dex-downloads-0.5.31/Dex-Windows-0.5.31-Full-Install.zip) |
+
+إصدارات 0.5.31 و0.5.32 و0.5.33 منشورة بعلامة **Pre-release**، ولا تحدّث القناة المستقرة تلقائياً. قد تعرض صفحة GitHub إصداراً أقدم في خانة المستقر أو مسودة اختبار ظاهرة لمالك المستودع؛ هذا لا يعني أن فروع التطوير والحزم التجريبية غير موجودة.
+
 بصمات SHA-256:
 
 - Windows 0.5.33: `09b0d29f84d7f9fc642a450e29ca10a4538a8668368545196f3e038fa5987add`

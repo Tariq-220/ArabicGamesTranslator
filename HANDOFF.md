@@ -49,6 +49,8 @@ The general flow is source/capture → selected OCR reading regions → per-fram
 - **Android Phone 0.5.8**: [APK](https://raw.githubusercontent.com/Tariq-220/ArabicGamesTranslator/94170b1a35d26c189b83e6c838e18e5dc9be2f38/Dex-Android-0.5.8-arm64.apk). CI run `47584815718` passed 196 tests/build checks. Source `17173eb`. Not physically tested on the user's phone/TV or with a live DeepL account.
 - **Android TV 0.4.17**: [APK](https://raw.githubusercontent.com/Tariq-220/ArabicGamesTranslator/dex-tv-0.4.17-download/Dex-TV-0.4.17.apk). CI run `47543164953` passed 46 tests/build checks for one-step font sizing and line-spacing controls. Not tested on the physical TV.
 - `DOWNLOADS.md` records these links and SHA-256 digests. The phone/TV APKs are stored on download refs; they are separate from the Windows release asset.
+- Windows prereleases **0.5.31** and **0.5.32** also exist: 0.5.31 has update and full-install assets, 0.5.32 has an update asset, and 0.5.33 is the newer update-only candidate. All three use `dex-downloads-*` tags and are marked prerelease; the older direct links are in `DOWNLOADS.md`.
+- GitHub release-page display can differ by account: the authenticated owner view showed `test-windows-0.5.30` as a draft test release, while the public `/releases/latest` endpoint returned `v0.5.23` on 2026-12-06. That does not indicate that the newer prereleases do not exist. Phone 0.5.8 and TV 0.4.17 are direct downloads from refs rather than Releases entries.
 - No claim of end-to-end reliability, translation quality, real-device cursor behavior, actual latency, or successful cross-network pairing follows from unit tests or preview screenshots. CI previews are not hardware tests.
 
 ## Delivered work represented in the current source
