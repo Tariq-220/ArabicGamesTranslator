@@ -124,7 +124,7 @@ bash gradlew :tv:testDebugUnitTest :tv:assembleRelease --console=plain
 
 For release CI, inspect `.github/workflows/phone094.yml`: it restores previously verified native libraries from the pinned APK, checks their hashes, then runs phone tests/build. The TV and Windows 094 workflows similarly show their exact CI tests and packaging checks. For the full manual release flow, read `.github/workflows/arabic-release.yml`; it has explicit preview/publish controls and requires reviewing the generated draft. Packaging helpers live under `release/`, `installer/`, and `scripts/`. Read the corresponding workflow before invoking deployment or release commands.
 
-The documentation handoff task did not run application tests or rebuild packages; only repository state, source/docs, existing CI manifests, published metadata, and GitHub refs were inspected. For the current candidate, the CI run IDs above are the verification record.
+The documentation handoff task did not run application tests or rebuild packages; only repository state, source/docs, existing CI manifests, published metadata, and GitHub refs were inspected. Old download instructions and 0.5.23 release notes were preserved under `docs/archive/`. For the current candidate, the CI run IDs above are the verification record.
 
 ## Development agreements
 
