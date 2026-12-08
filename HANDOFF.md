@@ -12,9 +12,9 @@ The fork is based on `sefflex/GameTranslator` and carries its AGPL-3.0-only lice
 
 Repository: <https://github.com/Tariq-220/ArabicGamesTranslator>
 
-For the latest assembled development state, use branch **`handoff-2026-12-06`** (created from the verified phone 0.5.8 worktree at `17173eb1100cd356a615b947fdfbf91d8198656b`). The pre-existing source branch remains `phone-094-build` / local `fix/phone-layout-094`; this handoff does not merge or rewrite any feature branch. Windows changes are also on `windows-094-build` at `ff40dabb6035b03181119ec89649a360f1284eb3`; TV 0.4.17 is on `tv-092-build` at `cb927e772038a9241039ba3db8317a53cf10bbc6`.
+For the handoff documents and the attached 46-file archive, use branch **`handoff-2026-12-06`**. The user has now specified the desired code baseline for continuation: Windows **0.5.32** at commit `a2b29db7d2a819d44c6c22f150bd845253563e4e`, branch [`windows-093-build`](https://github.com/Tariq-220/ArabicGamesTranslator/tree/windows-093-build); that tree declares Phone 0.5.7 and TV 0.4.17. The newer Windows 0.5.33 / Phone 0.5.8 handoff tree is reference material only and is **not** the requested starting baseline. Do not start implementation work until the user has first received an inspection report and gives the next instruction.
 
-**Do not start from `main` expecting the latest work.** At handoff, `main` was clean at `ba77c985147318cf39a2555afe0584533be0aa75` and still says version 0.4.34. Current candidate source declares Windows 0.5.33, Phone 0.5.8, and TV 0.4.17 in `release/version.json`. Recent fixes intentionally remain on feature branches; they have not been merged to `main` or made the stable updater channel. The Windows 0.5.33 update is a prerelease, not a full installer.
+**Do not start from `main` expecting the latest work.** At handoff, `main` was clean at `ba77c985147318cf39a2555afe0584533be0aa75` and still says version 0.4.34. The selected 0.5.32 baseline is a feature branch, not main. The 0.5.33 handoff tree is newer but the user explicitly chose 0.5.32 as the starting point. Recent fixes remain on feature branches; they have not been merged to `main` or made the stable updater channel. Windows 0.5.32 and 0.5.33 packages are prereleases.
 
 Clone and select the handoff branch:
 
@@ -25,7 +25,15 @@ git switch handoff-2026-12-06
 git status --short --branch
 ```
 
-To continue on a new task, branch from `handoff-2026-12-06`; do not reset or force-push the delivery branches. Keep settings, keys, user data, and local model weights out of source control.
+The first action for the new account is inspection only: read this file, review the handoff branch and the 46-file ZIP, inspect the 0.5.32 branch/tree, then report findings and wait for the user's direction. Do not start implementation, build, or publish during that review. Once implementation is authorized, create the work branch from `origin/windows-093-build` (the 0.5.32 baseline), not from `handoff-2026-12-06` or 0.5.33:
+
+```sh
+git fetch origin windows-093-build
+# Only after the user authorizes a code change:
+git switch --create work/<task-name> origin/windows-093-build
+```
+
+Do not reset or force-push delivery branches. Keep settings, keys, user data, and local model weights out of source control.
 
 ## Architecture
 
@@ -135,9 +143,9 @@ The items below are reconstructed from the Codex conversation history visible in
 
 The visible conversation included `comparison-phone.jsonl`, `VID-20261204-WA0036.mp4`, `video_20261204_202351.mp4`, `ArabicGames-GTA6-Layout2.json`, and `logo.zip`, plus game/TV screenshots. These are not tracked in this repository. The approved logo and current reading-layout defaults have copies in source, but the original comparison/video/layout files may need to be reattached by the user if a later task depends on their exact contents. Never commit raw gameplay/session logs or videos by default.
 
-### Last actual pause and next task
+### Last actual pause and next step
 
-The code work had paused at Windows 0.5.33, Phone 0.5.8, and TV 0.4.17 candidate delivery; no latest physical-device confirmation was recorded. The user then asked to complete a Codex handoff. The first engineering task proposed before this conversation-history request was to reproduce missing/slow Android dialogue translation from a fresh session using a redacted trace, compare the same scene on Windows, and identify which stage is slow before changing code. This remains the next task. First preserve/reconcile the separate dirty GitLab worktree if it is intended to be part of Dex.
+The latest code deliveries were Windows 0.5.33, Phone 0.5.8, and TV 0.4.17, with no latest physical-device confirmation recorded. The user has since clarified the transition order: **first inspect the repository, branches, 0.5.32 baseline, and 46-file ZIP; make no code changes or builds and report findings; then wait for the user's direction.** When implementation is authorized, start from Windows 0.5.32 commit `a2b29db7d2a819d44c6c22f150bd845253563e4e` (`windows-093-build`), not 0.5.33. The Android dialogue latency investigation remains an important later item, but is not the first action before this review.
 
 ## Prior failures, attempted fixes, and technical decisions
 
