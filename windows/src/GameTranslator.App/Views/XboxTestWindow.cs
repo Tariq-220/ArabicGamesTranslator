@@ -22,6 +22,10 @@ public sealed class XboxTestWindow : Window
     private readonly System.Threading.CancellationTokenSource updateCancel=new();
     private readonly TextBlock updateLabel=Label("جارٍ فحص قناة التحديث…");
     private readonly Button updateButton=new(){Content="فحص التحديث",MinHeight=48,Margin=new Thickness(4)};
+    private static readonly ReleaseDownload Windows0532 = new(
+        new Version(0,5,32),
+        new Uri("https://github.com/Tariq-220/ArabicGamesTranslator/releases/download/dex-downloads-0.5.32/Dex-Windows-0.5.32-Update.zip"),
+        33328994, "2b03f3bf5ce5612b091c8a09daa557270a41e4763850ce0c4105bb452c746bb3");
     private string? readyInstaller;
     private bool checkingUpdate;
     private System.Threading.CancellationTokenSource? activeUpdateDownload;
@@ -51,7 +55,9 @@ public sealed class XboxTestWindow : Window
     private readonly ComboBox cloudModel=new(){MinWidth=350,MinHeight=48,FlowDirection=FlowDirection.LeftToRight};
     private AiProvider CloudProvider => engineChoice.SelectedIndex==8?AiProvider.OpenAi:engineChoice.SelectedIndex==9?AiProvider.Claude:AiProvider.Gemini;
     private string? SelectedCloudModel => cloudModel.SelectedItem as string;
-    private string ProviderKeyId => engineChoice.SelectedIndex==10?"arabic-cloud-key:azure":"arabic-cloud-key:"+CloudProvider.Id();
+    private const int FastestEngine=11;
+    private bool UsesAzure => engineChoice.SelectedIndex is 10 or FastestEngine;
+    private string ProviderKeyId => UsesAzure?"arabic-cloud-key:azure":"arabic-cloud-key:"+CloudProvider.Id();
     private readonly InputBox azureRegion=new(){MinHeight=48,FlowDirection=FlowDirection.LeftToRight,MaxLength=64,Tag="azure-region"};
     private readonly StackPanel credentialPanel=new(){Tag="engine-credentials"};
     private readonly TextBlock engineHint=Label("");
@@ -152,13 +158,13 @@ public sealed class XboxTestWindow : Window
         var gameName=new InputBox{Text=LiveServices.DialogueGame,MaxLength=100,Foreground=Brushes.White,Background=new SolidColorBrush(Color.FromRgb(34,50,71)),FlowDirection=FlowDirection.LeftToRight};
         gameName.TextChanged+=(_,_)=>{if(controller.IsRunning)controller.Stop();LiveServices.DialogueGame=gameName.Text;controller.DialogueGame=gameName.Text;};root.Children.Add(gameName);
         var gamePresets=Row();gamePresets.Children.Add(Button("Grand Theft Auto VI — GTA 6",()=>{controller.Stop();gameName.Text="Grand Theft Auto VI";status.Text="تم اختيار GTA 6. ابدأ الترجمة بالسياق والحزمة الصحيحين.";}));gamePresets.Children.Add(Button("Red Dead Redemption 2",()=>{controller.Stop();gameName.Text="Red Dead Redemption 2";}));root.Children.Add(gamePresets);
-        engineChoice.Items.Add("Gemini — اختر نموذج Flash من القائمة أدناه");engineChoice.Items.Add("DeepL — مفتاح الخدمة الخاص بك");engineChoice.Items.Add("QuickMT — محلي على اللابتوب");engineChoice.Items.Add("Jisr فصحى — محلي");engineChoice.Items.Add("Jisr سعودي — محلي");engineChoice.Items.Add("Gemini — اختيار Flash-Lite");engineChoice.Items.Add("HY-MT 1.8B — محلي Q4_K_M / تجريبي");engineChoice.Items.Add("Google — إنترنت بدون مفتاح / تجريبي");engineChoice.Items.Add("OpenAI — مفتاح مستقل / اختباري");engineChoice.Items.Add("Claude — مفتاح مستقل / اختباري");engineChoice.Items.Add("Microsoft Azure — ترجمة سحابية / للمقارنة");engineChoice.SelectedIndex=Math.Clamp(controller.ArabicEngineChoice,0,10);engineChoice.Tag="engine-choice";LiveServices.GeminiModel=engineChoice.SelectedIndex==5?"gemini-3.5-flash-lite":null;
+        engineChoice.Items.Add("Gemini — اختر نموذج Flash من القائمة أدناه");engineChoice.Items.Add("DeepL — مفتاح الخدمة الخاص بك");engineChoice.Items.Add("QuickMT — محلي على اللابتوب");engineChoice.Items.Add("Jisr فصحى — محلي");engineChoice.Items.Add("Jisr سعودي — محلي");engineChoice.Items.Add("Gemini — اختيار Flash-Lite");engineChoice.Items.Add("HY-MT 1.8B — محلي Q4_K_M / تجريبي");engineChoice.Items.Add("Google — إنترنت بدون مفتاح / تجريبي");engineChoice.Items.Add("OpenAI — مفتاح مستقل / اختباري");engineChoice.Items.Add("Claude — مفتاح مستقل / اختباري");engineChoice.Items.Add("Microsoft Azure — ترجمة سحابية / للمقارنة");engineChoice.Items.Add("الأسرع تجريبيًا — Microsoft Azure وGoogle");engineChoice.SelectedIndex=Math.Clamp(controller.ArabicEngineChoice,0,FastestEngine);engineChoice.Tag="engine-choice";LiveServices.GeminiModel=engineChoice.SelectedIndex==5?"gemini-3.5-flash-lite":null;
         // Keep stable engine indices/settings; only collapse experimental choices.
         var engineLabels=engineChoice.Items.Cast<string>().ToArray();var selectedEngine=engineChoice.SelectedIndex;engineChoice.Items.Clear();
-        for(int i=0;i<engineLabels.Length;i++)engineChoice.Items.Add(new ComboBoxItem{Content=engineLabels[i],Visibility=i is 0 or 1 or 2||i==selectedEngine?Visibility.Visible:Visibility.Collapsed});
+        for(int i=0;i<engineLabels.Length;i++)engineChoice.Items.Add(new ComboBoxItem{Content=engineLabels[i],Visibility=i is 0 or 1 or 2 or FastestEngine||i==selectedEngine?Visibility.Visible:Visibility.Collapsed});
         engineChoice.SelectedIndex=selectedEngine;
         bool allEngines=false;
-        var extraEngines=Button("عرض المحركات الإضافية والتجريبية",()=>{allEngines=!allEngines;for(int i=0;i<engineChoice.Items.Count;i++)((ComboBoxItem)engineChoice.Items[i]).Visibility=allEngines||i is 0 or 1 or 2||i==engineChoice.SelectedIndex?Visibility.Visible:Visibility.Collapsed;});
+        var extraEngines=Button("عرض المحركات الإضافية والتجريبية",()=>{allEngines=!allEngines;for(int i=0;i<engineChoice.Items.Count;i++)((ComboBoxItem)engineChoice.Items[i]).Visibility=allEngines||i is 0 or 1 or 2 or FastestEngine||i==engineChoice.SelectedIndex?Visibility.Visible:Visibility.Collapsed;});
         engineChoice.SelectionChanged+=(_,_)=>ChooseEngine();var engineRow=new WrapPanel();engineRow.Children.Add(engineChoice);engineRow.Children.Add(engineHelp);engineHelp.Click+=(_,_)=>OpenEnginePage();root.Children.Add(engineRow);root.Children.Add(cloudModel);
         foreach(var label in new[]{"DeepL: تلقائي — إعداد الخدمة الحالي","DeepL: أسرع — latency_optimized","DeepL: تفضيل الجودة — prefer_quality_optimized"})deepLMode.Items.Add(label);
         deepLMode.SelectedIndex=Math.Clamp(controller.DeepLModeChoice,0,2);
@@ -283,6 +289,11 @@ public sealed class XboxTestWindow : Window
         appearance.Children.Add(Button("سجل النصوص المباشر — بحث ونسخ",()=>new LiveTranslationLogWindow(comparison.FilePath){Owner=this}.Show()));
         appearance.Children.Add(Button("التصحيحات والسجل",()=>new TranslationHistoryWindow(comparison.FilePath){Owner=this}.ShowDialog()));
         appearance.Children.Add(updateLabel);appearance.Children.Add(automaticUpdates);
+        if(Version.Parse(ArabicRelease.Version)>Windows0532.Version){
+            var rollback=new Button{Content="الرجوع إلى Windows 0.5.32",MinHeight=46,Margin=new Thickness(4),Tag="rollback-0532"};
+            rollback.Click+=async(_,_)=>await RollbackAsync(rollback);
+            appearance.Children.Add(rollback);
+        }
         tabs.Items.Add(new TabItem{Header="⑤ السجل والتحديث",Padding=new Thickness(12),MinHeight=52,Content=new ScrollViewer{Tag="setup-scroll",Content=appearance,VerticalScrollBarVisibility=ScrollBarVisibility.Visible}});
         Grid.SetRow(tabs,2);shell.Children.Add(tabs);
         var live=new StackPanel{Margin=new Thickness(8)};
@@ -301,7 +312,7 @@ public sealed class XboxTestWindow : Window
         overlay = (text, ms, box) => {
             DesktopSubtitleOverlay.Display(text, ms, controller.Settings.Style with{StackPrevious=false}, box,controller.LastCaptionLineHeight);
             if(recordComparison.IsChecked==true && controller.IsRunning && !string.IsNullOrWhiteSpace(controller.LastTranslation) && !string.IsNullOrWhiteSpace(controller.LastSource)) {
-                var queued=comparison.Add(new ComparisonEntry(DateTimeOffset.UtcNow,comparisonSession,comparisonGame,comparisonEngine,controller.LastSource,controller.LastTranslation,controller.LastPresentationRestored?null:controller.LastLineMetrics,controller.Settings.Region,comparisonLatest,controller.LastPresentationRestored?"restored":controller.LastLineMetrics?.Origin==LineOrigin.Pack?"reviewed_dictionary":"engine_or_cache",ArabicRelease.Version,DesktopCaptureStreamSession.SamplingIntervalMs,controller.PreferPlayStation?"PS5":"Xbox",WindowsOcrReader.SelectedLanguage,RulesRevision:CommunityCorrections.CurrentRevision,PublicCorrections:CommunityCorrections.PublicEnabled));
+                var queued=comparison.Add(new ComparisonEntry(DateTimeOffset.UtcNow,comparisonSession,comparisonGame,comparisonEngine+(controller.DialogueCardsOnly?" / dialogue-only":" / enabled-cards"),controller.LastSource,controller.LastTranslation,controller.LastPresentationRestored?null:controller.LastLineMetrics,controller.Settings.Region,comparisonLatest,controller.LastPresentationRestored?"restored":controller.LastLineMetrics?.Origin==LineOrigin.Pack?"reviewed_dictionary":"engine_or_cache",ArabicRelease.Version,DesktopCaptureStreamSession.SamplingIntervalMs,controller.PreferPlayStation?"PS5":"Xbox",WindowsOcrReader.SelectedLanguage,RulesRevision:CommunityCorrections.CurrentRevision,PublicCorrections:CommunityCorrections.PublicEnabled));
                 logState.Text=comparison.Error ?? (queued?"السجل مفعّل — يحفظ السطور المعروضة وأوقاتها محليًا. لا يشمل زمن البث والتلفزيون.":"ازدحم السجل؛ لم يُحفظ هذا السطر.");
             }
         };
@@ -322,7 +333,7 @@ public sealed class XboxTestWindow : Window
             if((engineChoice.SelectedIndex==0||engineChoice.SelectedIndex==5)&&!controller.HasGeminiKey || engineChoice.SelectedIndex==1&&!controller.HasDeepLKey){status.Text="أدخل مفتاح المحرك المختار واحفظه أولًا؛ لن نستبدله بمترجم آخر تلقائيًا.";return;}
             if(engineChoice.SelectedIndex>=8 && string.IsNullOrWhiteSpace(SecureStore.Default.Load<string>(ProviderKeyId))){status.Text="أدخل مفتاح هذا المزوّد واحفظه أولًا.";return;}
             try {
-            if(IsLocalModel){try{controller.SessionTranslator=LocalTranslator();}catch{status.Text="شغّل النموذج المحلي أولًا وانتظر Ready، ثم ابدأ القراءة.";return;}}else controller.SessionTranslator=engineChoice.SelectedIndex==10?new AzureTranslator(SecureStore.Default.Load<string>(ProviderKeyId)!,azureRegion.Text):engineChoice.SelectedIndex>=8?new AiTranslator(CloudProvider,SecureStore.Default.Load<string>(ProviderKeyId)!,SelectedCloudModel,null,game:LiveServices.DialogueGame):engineChoice.SelectedIndex==7?new GoogleGtxTranslator():null;
+            if(IsLocalModel){try{controller.SessionTranslator=LocalTranslator();}catch{status.Text="شغّل النموذج المحلي أولًا وانتظر Ready، ثم ابدأ القراءة.";return;}}else controller.SessionTranslator=UsesAzure?MicrosoftTranslator(SecureStore.Default.Load<string>(ProviderKeyId)!):engineChoice.SelectedIndex>=8?new AiTranslator(CloudProvider,SecureStore.Default.Load<string>(ProviderKeyId)!,SelectedCloudModel,null,game:LiveServices.DialogueGame):engineChoice.SelectedIndex==7?new GoogleGtxTranslator():null;
             } catch(ArgumentException){status.Text="راجع إعداد المحرك ومنطقة Azure قبل بدء الترجمة.";return;}
             start.IsEnabled = false;
             try
@@ -363,12 +374,8 @@ public sealed class XboxTestWindow : Window
             var client=new GitHubUpdateClient(ArabicRelease.Repository);
             var release=await client.CheckAsync(Version.Parse(ArabicRelease.Version),operation.Token);
             if(release==null){updateLabel.Text="لا يوجد تحديث أحدث من نسختك — "+ArabicRelease.Version;return;}
-            var folder=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ArabicGamesLauncher","downloads",release.Version+"-"+Guid.NewGuid().ToString("N"));
-            var zip=System.IO.Path.Combine(folder,"update.zip");
             updateLabel.Text="يتوفر "+release.Version+"؛ جارٍ التنزيل التلقائي…";
-            await client.DownloadAsync(release,zip,new Progress<double>(value=>updateLabel.Text=$"تنزيل التحديث {release.Version}: {(int)(value*100)}%"),operation.Token);
-            var extracted=System.IO.Path.Combine(folder,"package");
-            await Task.Run(()=>GitHubUpdateClient.Extract(zip,extracted),operation.Token);
+            var extracted=await StageUpdateAsync(client,release,"تنزيل التحديث",operation.Token);
             readyInstaller=System.IO.File.Exists(System.IO.Path.Combine(extracted,"Reading-Fix.ps1"))?System.IO.Path.Combine(extracted,"Reading-Fix.ps1"):System.IO.Path.Combine(extracted,"Install.ps1");
             updateLabel.Text="التحديث "+release.Version+" جاهز ومتحقق منه. ثبته عندما تنتهي من اللعب.";
             updateButton.Content="تثبيت التحديث وإعادة التشغيل";
@@ -377,6 +384,65 @@ public sealed class XboxTestWindow : Window
         catch { updateLabel.Text="تعذر فحص أو تنزيل تحديث موثوق. ترجمة اللعبة مستمرة؛ حاول لاحقًا."; }
         finally{activeUpdateDownload=null;checkingUpdate=false;updateButton.IsEnabled=true;if(readyInstaller==null)updateButton.Content="فحص التحديث";}
     }
+    private async Task<string> StageUpdateAsync(GitHubUpdateClient client, ReleaseDownload release, string label, CancellationToken token)
+    {
+        var folder=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "ArabicGamesLauncher","downloads",release.Version+"-"+Guid.NewGuid().ToString("N"));
+        var zip=System.IO.Path.Combine(folder,"update.zip");
+        await client.DownloadAsync(release,zip,new Progress<double>(value=>updateLabel.Text=$"{label} {release.Version}: {(int)(value*100)}%"),token);
+        var extracted=System.IO.Path.Combine(folder,"package");
+        await Task.Run(()=>GitHubUpdateClient.Extract(zip,extracted),token);
+        token.ThrowIfCancellationRequested();
+        return extracted;
+    }
+
+    private async Task RollbackAsync(Button rollback)
+    {
+        if(checkingUpdate||controller.IsRunning||controller.IsStarting){
+            updateLabel.Text="أنه جلسة اللعب والتنزيل الجاري قبل الرجوع إلى 0.5.32.";
+            return;
+        }
+        var choice=MessageBox.Show(this,
+            "سينزّل Dex التحديث الرسمي 0.5.32 ثم يفتح هذه النسخة عند اكتماله. تبقى ملفات نسختك الحالية وإعداداتك ومفاتيحك محفوظة. هل تريد المتابعة؟",
+            "الرجوع إلى Windows 0.5.32",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No,
+            MessageBoxOptions.RightAlign|MessageBoxOptions.RtlReading);
+        if(choice!=MessageBoxResult.Yes)return;
+
+        checkingUpdate=true;
+        rollback.IsEnabled=false;
+        updateButton.IsEnabled=false;
+        using var operation=CancellationTokenSource.CreateLinkedTokenSource(updateCancel.Token);
+        activeUpdateDownload=operation;
+        try{
+            updateLabel.Text="جارٍ تنزيل حزمة الرجوع الرسمية 0.5.32…";
+            var extracted=await StageUpdateAsync(new GitHubUpdateClient(ArabicRelease.Repository),Windows0532,"تنزيل حزمة الرجوع",operation.Token);
+            var installer=System.IO.Path.Combine(extracted,"Reading-Fix.ps1");
+            // The verified 0.5.32 archive supplies the payload. Use our installer to authorize this one downgrade.
+            using(var script=typeof(XboxTestWindow).Assembly.GetManifestResourceStream("Dex.Reading-Fix.ps1")
+                ??throw new InvalidOperationException("Rollback installer resource missing."))
+            {
+                using var target=System.IO.File.Create(installer);
+                await script.CopyToAsync(target,operation.Token);
+            }
+            operation.Token.ThrowIfCancellationRequested();
+            if(controller.IsRunning||controller.IsStarting){
+                updateLabel.Text="أوقف الترجمة قبل تطبيق الرجوع إلى 0.5.32.";
+                return;
+            }
+            RunUpdateInstaller(installer,rollbackTo0532:true);
+        }
+        catch(OperationCanceledException){
+            if(!updateCancel.IsCancellationRequested)updateLabel.Text="أُلغي تنزيل حزمة الرجوع. يمكنك المحاولة مرة أخرى.";
+        }
+        catch{updateLabel.Text="تعذر التحقق من حزمة الرجوع أو تشغيل المثبت. النسخة الحالية ما زالت مسجلة.";}
+        finally{
+            activeUpdateDownload=null;
+            checkingUpdate=false;
+            rollback.IsEnabled=true;
+            updateButton.IsEnabled=true;
+        }
+    }
+
     private void OpenPlayStationPlayer()
     {
         if(!controller.HasAccount||controller.Console is null||!controller.NativePlayStationEnabled)ConfigurePlayStation();
@@ -408,13 +474,24 @@ public sealed class XboxTestWindow : Window
     private void InstallReadyUpdate()
     {
         if(readyInstaller==null)return;
-        try {
-            var process=new System.Diagnostics.ProcessStartInfo("powershell.exe"){UseShellExecute=false};
-            foreach(var argument in new[]{"-NoProfile","-ExecutionPolicy","Bypass","-File",readyInstaller})process.ArgumentList.Add(argument);
-            if(System.IO.Path.GetFileName(readyInstaller)=="Reading-Fix.ps1"){process.ArgumentList.Add("-BasePath");process.ArgumentList.Add(AppContext.BaseDirectory);}
-            System.Diagnostics.Process.Start(process);Close();
-        }catch{updateLabel.Text="تعذر تشغيل المثبت؛ أعد المحاولة. النسخة الحالية لم تتغير.";}
+        try{RunUpdateInstaller(readyInstaller);}
+        catch{updateLabel.Text="تعذر تشغيل المثبت؛ أعد المحاولة. النسخة الحالية لم تتغير.";}
     }
+
+    private void RunUpdateInstaller(string installer,bool rollbackTo0532=false)
+    {
+        var process=new System.Diagnostics.ProcessStartInfo("powershell.exe"){UseShellExecute=false};
+        foreach(var argument in new[]{"-NoProfile","-ExecutionPolicy","Bypass","-File",installer})
+            process.ArgumentList.Add(argument);
+        if(System.IO.Path.GetFileName(installer)=="Reading-Fix.ps1"){
+            process.ArgumentList.Add("-BasePath");
+            process.ArgumentList.Add(AppContext.BaseDirectory);
+        }
+        if(rollbackTo0532)process.ArgumentList.Add("-RollbackTo0532");
+        using var launched=System.Diagnostics.Process.Start(process)??throw new InvalidOperationException("Installer did not start.");
+        Close();
+    }
+
     private void ChooseEngine()
     { engineTestPassed=false;lastEngineCheck="لم يُختبر المحرك المختار بعد";key.Clear();controller.Stop();UpdateConnectionBar();controller.ArabicEngineChoice=engineChoice.SelectedIndex;LiveServices.GeminiModel=engineChoice.SelectedIndex==5?"gemini-3.5-flash-lite":null;controller.SessionTranslator=null;controller.Settings=controller.Settings with {Engine=engineChoice.SelectedIndex==1?TranslationEngine.DeepL:TranslationEngine.Gemini};RefreshCloudModels(); }
     private bool IsLocalModel => engineChoice.SelectedIndex is >=2 and <=4 or 6;
@@ -444,18 +521,31 @@ public sealed class XboxTestWindow : Window
         if(sample!=null&&!ArabicOutputQuality.Accepts("Open the door.",sample)){engineTestPassed=false;status.Text="وصل رد من المحرك لكنه ليس ترجمة عربية صالحة. أعد الاختبار أو اختر محركًا آخر.";return;}
         engineTestPassed=true;status.Text="✓ نجح اختبار محرك الترجمة — أصبح جاهزًا لترجمة نص اللعبة. هذا لا يختبر ظهور النص على الشاشة."+(sample is null?"":"\nالعينة: «"+sample.Trim()+"»");
     }
+    private ITextTranslator MicrosoftTranslator(string credential)
+    {
+        var microsoft=new AzureTranslator(credential,azureRegion.Text);
+        return engineChoice.SelectedIndex==FastestEngine?new FirstArabicTranslator(microsoft,new GoogleGtxTranslator()):microsoft;
+    }
+
     private async Task SaveKeyCore()
     {
-        if(engineChoice.SelectedIndex==10){
+        if(UsesAzure){
             try {
                 var value=string.IsNullOrWhiteSpace(key.Password)?SecureStore.Default.Load<string>(ProviderKeyId):key.Password.Trim();
                 if(string.IsNullOrWhiteSpace(value)){status.Text="أدخل مفتاح مورد Azure Translator مرة واحدة.";return;}
-                var translator=new AzureTranslator(value,azureRegion.Text);
+                var translator=MicrosoftTranslator(value);
                 SecureStore.Default.Save(ProviderKeyId,value);SecureStore.Default.Save("arabic-azure-region",azureRegion.Text.Trim());key.Clear();
                 status.Text="مفتاح Azure محفوظ؛ جارٍ اختبار الترجمة…";
-                var watch=System.Diagnostics.Stopwatch.StartNew();var sample=await translator.TranslateAsync("Open the door.");watch.Stop();
-                EngineSuccess(sample);
-            }catch(TranslatorException error){status.Text="المفتاح محفوظ. Azure: "+error.Status+". عند الرفض تأكد من مفتاح مورد Translator ومنطقته؛ عند الحصة أو تعذر الخدمة أعد المحاولة لاحقًا.";}
+                const string sampleSource="Open the door.";
+                var watch=System.Diagnostics.Stopwatch.StartNew();
+                if(translator is FirstArabicTranslator race){
+                    var result=await race.TranslateWithProviderAsync(sampleSource);
+                    EngineSuccess(result.Text);
+                    if(engineTestPassed)status.Text+=$" · أول رد صالح: {result.Provider} ({watch.ElapsedMilliseconds} ms)";
+                }else{
+                    EngineSuccess(await translator.TranslateAsync(sampleSource));
+                }
+            }catch(TranslatorException error){status.Text="المفتاح محفوظ. اختبار المحرك: "+error.Status+". عند الرفض تأكد من مفتاح مورد Translator ومنطقته؛ عند الحصة أو تعذر الخدمة أعد المحاولة لاحقًا.";}
              catch(ArgumentException){status.Text="تحقق من المفتاح ومنطقة Azure: حروف إنجليزية وأرقام وشرطة فقط، أو فارغة للمورد العالمي.";}
              catch{status.Text="تعذر حفظ أو اختبار Azure. لا تعاود إدخال المفتاح إن كان محفوظًا.";}return;
         }
@@ -588,7 +678,7 @@ public sealed class XboxTestWindow : Window
     {
         credentialPanel.Visibility=IsLocalModel||engineChoice.SelectedIndex==7?Visibility.Collapsed:Visibility.Visible;
         localLauncher.Visibility=IsLocalModel?Visibility.Visible:Visibility.Collapsed;
-        foreach(var element in credentialPanel.Children.OfType<FrameworkElement>())if(Equals(element.Tag,"azure-region-group"))element.Visibility=engineChoice.SelectedIndex==10?Visibility.Visible:Visibility.Collapsed;
+        foreach(var element in credentialPanel.Children.OfType<FrameworkElement>())if(Equals(element.Tag,"azure-region-group"))element.Visibility=UsesAzure?Visibility.Visible:Visibility.Collapsed;
         testEngine.Content=IsLocalModel?"اختبار النموذج المحلي":engineChoice.SelectedIndex==7?"اختبار Google بدون مفتاح":"حفظ واختبار المحرك";
         engineHint.Text=engineChoice.SelectedIndex switch{
             2=>"QuickMT: نقطة المقارنة المحلية الأسرع في سجلك السابق. اختبر نفس الحوارات؛ ليس مضمونًا أن يترجم كل تعبير بدقة.",
@@ -596,6 +686,7 @@ public sealed class XboxTestWindow : Window
             6=>"HY-MT: محلي وتجريبي، أثقل على المعالج. لا يُنصح به كخيار سرعة لهذا اللابتوب دون قياس.",
             1=>"DeepL: جرّب تلقائيًا أولًا؛ يمكنك مقارنة وضع السرعة ووضع الجودة. اسم اللعبة والحوار السابق يساعدان في السياق.",
             7=>"Google بدون مفتاح: خدمة إنترنت تجريبية، وليست Google Cloud API الرسمي. يرسل نص الحوار فقط وقد يحدد الطلبات.",
+            FastestEngine=>"يرسل النص إلى Google وMicrosoft Azure معًا ويأخذ أول ترجمة عربية صالحة. يحتاج مفتاح Azure، وقد يحتسب المزوّد الطلب حتى عند إلغائه.",
             10=>"Azure: خيار رسمي جديد للمقارنة؛ يحتاج مفتاح مورد Translator ومنطقته إن كان إقليميًا. لا يوجد إثبات أنه أدق من DeepL على لعبتك بعد.",
             _=>"AI: يرسل نص الحوار وسياقه للمزوّد. اختر النموذج ثم اختبر؛ حصة API مستقلة عن اشتراك تطبيق المحادثة. لا نبدّل المحرك تلقائيًا عند الخطأ."};
         engineHelp.Content=IsLocalModel?"تنزيل / تشغيل النموذج":engineChoice.SelectedIndex==7?"بدون مفتاح — التفاصيل ↗":"كيف تحصل على API؟ ↗";
@@ -614,7 +705,7 @@ public sealed class XboxTestWindow : Window
     {
         var url=engineChoice.SelectedIndex switch {
             1=>"https://www.deepl.com/your-account/keys",
-            10=>"https://learn.microsoft.com/azure/ai-services/translator/create-translator-resource",
+            10 or FastestEngine=>"https://learn.microsoft.com/azure/ai-services/translator/create-translator-resource",
             8=>"https://platform.openai.com/api-keys",
             9=>"https://platform.claude.com/settings/keys",
             2=>"https://huggingface.co/quickmt",

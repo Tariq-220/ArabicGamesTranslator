@@ -87,6 +87,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         this.sleep = sleep;
         this.text = text;
         this.post = post;
+        dialogueCardsOnly = store.Load<bool>("dialogue-cards-only");
         accountId = store.Load<byte[]>(StoreKeys.AccountId);
         console = store.Load<RegisteredConsole>(StoreKeys.Console);
         tv = store.Load<LgTv>(StoreKeys.Tv);
@@ -909,8 +910,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
 
     public void Stop()
     {
-        areaSession?.Dispose();areaSession=null;
-        translationQueue?.Dispose();translationQueue=null;ClearAreas();
+        StopAreaSession();
+        translationQueue?.Dispose();translationQueue=null;
         session?.Stop();
         session?.Dispose();
         session = null;
@@ -1020,9 +1021,18 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
 
     public event Action<string,string>? TranslationRejected;
     public event Action<string,string>? LineDiscarded;
-    private ReadingAreaSession? areaSession;
+    private volatile ReadingAreaSession? areaSession;
+    private readonly object areaPresentationGate=new();
+    private bool dialogueCardsOnly;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string,string> areaStatus=new();
-    public string ReadingAreaStatus(string id)=>id=="dialogue"?(isRunning?"الحوار · حالة المحرك: "+(TranslatorStatus==TranslatorStatus.OutputRejected?"الناتج فارغ أو غير مترجم":TranslatorStatus==TranslatorStatus.ServiceBusy?"المحرك مشغول":TranslatorStatus.ToString()):"ابدأ الترجمة لتفعيل قراءة الحوار"):ReadingAreas.FirstOrDefault(a=>a.Id==id)?.Enabled!=true?"المنطقة موقوفة · لا قراءة أو ترجمة":areaStatus.GetValueOrDefault(id,isRunning?"بانتظار قراءة المنطقة":"ابدأ الترجمة لتفعيل قراءة البطاقات");
+    public string ReadingAreaStatus(string id)
+    {
+        if(id=="dialogue")
+            return isRunning?"الحوار · حالة المحرك: "+(TranslatorStatus==TranslatorStatus.OutputRejected?"الناتج فارغ أو غير مترجم":TranslatorStatus==TranslatorStatus.ServiceBusy?"المحرك مشغول":TranslatorStatus.ToString()):"ابدأ الترجمة لتفعيل قراءة الحوار";
+        if(DialogueCardsOnly)return "موقوفة مؤقتًا · ترجمة الحوارات فقط";
+        if(ReadingAreas.FirstOrDefault(a=>a.Id==id)?.Enabled!=true)return "المنطقة موقوفة · لا قراءة أو ترجمة";
+        return areaStatus.GetValueOrDefault(id,isRunning?"بانتظار قراءة المنطقة":"ابدأ الترجمة لتفعيل قراءة البطاقات");
+    }
     private TranslationWorkQueue? translationQueue;
     public event Action? AreasCleared;
     private void ClearAreas(){server.ClearAreas();post(()=>AreasCleared?.Invoke());}
@@ -1074,7 +1084,19 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public IReadOnlyList<ReadingArea> ReadingAreas
     {
         get => ReadingArea.Unique(store.Load<List<ReadingArea>>("reading-areas-v1") ?? []).Select(a=>a.Kind==ReadingAreaKind.Phone&&a.Source==new CropRegion(.12,.95,.40,.97)?a with{Source=new(.08,.98,.03,.97)}:a.Kind==ReadingAreaKind.Menu&&a.Source==new CropRegion(.14,.86,.08,.47)&&a.Output==new CropRegion(.14,.86,.50,.90)?ReadingArea.Menu() with{Id=a.Id,Name=a.Name,Enabled=a.Enabled}:a).ToList();
-        set { var unique=ReadingArea.Unique(value).Take(24).ToList();var previous=ReadingAreas;if(previous.SequenceEqual(unique))return;store.Save("reading-areas-v1", unique); if(isRunning){if(areaSession is {} current)current.UpdateAreas(unique);else MakeAreaSession();}foreach(var area in unique){var old=previous.FirstOrDefault(a=>a.Id==area.Id);if(old is null||old.Enabled!=area.Enabled){var trace=new AreaTrace(area.Id,area.Name,"","",area.Enabled?"enabled":"disabled");post(()=>AreaTraceObserved?.Invoke(trace));}} Changed(nameof(ReadingAreas)); }
+        set { var unique=ReadingArea.Unique(value).Take(24).ToList();var previous=ReadingAreas;if(previous.SequenceEqual(unique))return;store.Save("reading-areas-v1", unique); if(isRunning&&!DialogueCardsOnly){if(areaSession is {} current)current.UpdateAreas(unique);else MakeAreaSession();}foreach(var area in unique){var old=previous.FirstOrDefault(a=>a.Id==area.Id);if(old is null||old.Enabled!=area.Enabled){var trace=new AreaTrace(area.Id,area.Name,"","",area.Enabled?"enabled":"disabled");post(()=>AreaTraceObserved?.Invoke(trace));}} Changed(nameof(ReadingAreas)); }
+    }
+    public bool DialogueCardsOnly
+    {
+        get => dialogueCardsOnly;
+        set
+        {
+            if(DialogueCardsOnly==value)return;
+            store.Save("dialogue-cards-only",value);
+            dialogueCardsOnly=value;
+            if(isRunning)MakeAreaSession();
+            Changed(nameof(DialogueCardsOnly));
+        }
     }
     public ReadingLayout CaptureReadingLayout()=>new(1,[new ReadingArea("dialogue","الحوار",ReadingAreaKind.Dialogue,settings.Region,DialogueOutput,FontSize:settings.Style.FontSize,Background:settings.Style.Background,Appearance:settings.Style.Appearance),..ReadingAreas]);
     public ReadingLayout ReadingBaseline {
@@ -1089,10 +1111,18 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         foreach(var candidate in Candidates()){if(candidate is null)continue;var value=ArabicRegister.Normalize(candidate);if(!ArabicRegister.NeedsRephrase(source,value)&&ArabicOutputQuality.Accepts(source,value))return value;}return null;
     }
 
+    private void StopAreaSession()
+    {
+        ReadingAreaSession? previous;
+        lock(areaPresentationGate){previous=areaSession;areaSession=null;}
+        previous?.Dispose();
+        ClearAreas();
+    }
+
     private void MakeAreaSession()
     {
-        areaSession?.Dispose();areaSession=null;
-        ClearAreas();
+        StopAreaSession();
+        if(DialogueCardsOnly)return;
         var enabled=ReadingAreas.Where(a=>a.Enabled).ToList();
         if(enabled.Count==0)return;
         areaStatus.Clear();
@@ -1100,7 +1130,13 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             new ProfileTranslator(translationQueue?.Areas??MakeTranslator(),DialogueGame,validateArabic:settings.TargetLanguage=="ar",joinLines:false),reviewedLookup:text=>ReadyArabic(DialogueGame,text),isDialogue:(text,box)=>pipeline?.IsDialogueFragment(text,box)??false,game:settings.SourceLanguage.StartsWith("en",StringComparison.OrdinalIgnoreCase)?DialogueGame:null);
         current.Trace+=entry=>{if(ReferenceEquals(areaSession,current))post(()=>AreaTraceObserved?.Invoke(entry));};
         current.Status+=(id,status)=>{if(ReferenceEquals(areaSession,current))areaStatus[id]=status;};
-        current.Caption+=caption=>{if(!ReferenceEquals(areaSession,current))return;server.SendArea(caption);post(()=>AreaCaptionShown?.Invoke(caption));};
+        current.Caption+=caption=>{
+            lock(areaPresentationGate){
+                if(!ReferenceEquals(areaSession,current))return;
+                server.SendArea(caption);
+            }
+            post(()=>{if(ReferenceEquals(areaSession,current))AreaCaptionShown?.Invoke(caption);});
+        };
         current.ReuseIdenticalFrames=true;areaSession=current;current.SetTiming(Timing);
     }
 

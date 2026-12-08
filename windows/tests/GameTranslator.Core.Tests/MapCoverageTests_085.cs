@@ -10,5 +10,50 @@ public class MapCoverageTests_085{
  sealed class Reader(Reading r):ITextReader{public string Read(Frame f)=>r.Text;public Reading ReadSpatial(Frame f)=>r;}
  sealed class Engine:ITextTranslator{public bool SupportsStyledAreas=>true;public Task<string> TranslateAsync(string s,CancellationToken t=default)=>Task.FromResult(StyledAreaText.Encode([new("وصف متجر الملابس والأحذية والإكسسوارات.")]));}
  [Fact]public async Task ReadyHeadingsAndFieldsSurviveTheLiveMapPath(){var r=new Reading([new("NOLA - OCEAN BEACH",new(.05,.05,.9,.13)),new("Fashion retailer selling vibrant clubwear, footwear, and accessories.",new(.05,.23,.9,.46)),new("STYLE FORMAL",new(.05,.60,.9,.68)),new("FEATURES",new(.05,.80,.4,.88))]);long at=100;var events=new ConcurrentQueue<AreaCaption>();using var s=new ReadingAreaSession([ReadingArea.MapCard() with{Source=new(0,1,0,1),IntervalMs=16}],()=>new Reader(r),new Engine(),()=>at,game:"GTA6");s.SetTiming(new(SettleMs:0));s.Caption+=events.Enqueue;await s.ProcessAsync(Flat());for(int n=0;n<200&&!events.Any(c=>c.Text.Contains("نولا")&&c.Text.Contains("الطراز")&&c.Text.Contains("رسمي")&&c.Text.Contains("وصف"));n++)await Task.Delay(5);Assert.Contains(events,c=>c.Text.Contains("نولا")&&c.Text.Contains("الطراز")&&c.Text.Contains("رسمي")&&c.Text.Contains("وصف"));}
+ [Fact]
+ public async Task MapOverlayUsesSourceGeometryWithoutIconsImagesOrMapRecoveryReads()
+ {
+  var area=ReadingArea.MapCard() with{MapStyle="overlay",Source=new(.1,.9,.1,.9),Structured=false,IntervalMs=16};
+  var reading=new Reading([
+   new("NOLA - OCEAN BEACH",new(.05,.05,.65,.13)),
+   new("Fashion retailer selling vibrant clubwear, footwear, and accessories.",new(.05,.23,.9,.46)),
+   new("GOAL",new(.05,.60,.32,.68)),
+   new("$14,600",new(.7,.60,.94,.68))]);
+  var reader=new OverlayReader(reading);
+  var captions=new ConcurrentQueue<AreaCaption>();
+  using var session=new ReadingAreaSession([area],()=>reader,new OverlayEngine(),()=>100,game:"GTA6");
+  session.SetTiming(new(SettleMs:0));
+  session.Caption+=captions.Enqueue;
+  await session.ProcessAsync(Flat());
+  for(int n=0;n<200&&!captions.Any(c=>c.Text.Contains("وصف"));n++)await Task.Delay(5);
+  var caption=Assert.Single(captions,c=>c.Text.Contains("وصف"));
+  Assert.Equal(area.Source,caption.Output);
+  Assert.Equal("map",caption.Panel!.Kind);
+  Assert.Null(caption.Panel.Image);
+  Assert.DoesNotContain(caption.Panel.Cells,c=>c.Source=="$14,600");
+  Assert.InRange(Assert.Single(caption.Panel.Cells,c=>c.Text.Contains("وصف")).Box.Top,.20,.23);
+  Assert.Equal(1,reader.SpatialReads);
+  Assert.Equal(0,reader.MapReads);
+  var dialogue=new ReadingArea("dialogue","الحوار",ReadingAreaKind.Dialogue,new(),new());
+  var imported=ReadingLayout.Import(new ReadingLayout(1,[dialogue,area]).Export()).Areas[1];
+  Assert.Equal("overlay",imported.MapStyle);
+  Assert.Equal(area.Output,imported.Output);
+  Assert.Equal(area.Output,(imported with{MapStyle="classic"}).PresentationOutput());
+ }
+
+ private sealed class OverlayReader(Reading reading):ITextReader
+ {
+  public int SpatialReads {get;private set;}
+  public int MapReads {get;private set;}
+  public string Read(Frame frame)=>reading.Text;
+  public Reading ReadSpatial(Frame frame){SpatialReads++;return reading;}
+  public Reading ReadMap(Frame frame){MapReads++;return reading;}
+ }
+
+ private sealed class OverlayEngine:ITextTranslator
+ {
+  public Task<string> TranslateAsync(string text,CancellationToken token=default)=>Task.FromResult("وصف متجر الملابس والأحذية.");
+ }
+
  [Fact] public void MapStyleFieldSurvivesThePhotoStudioControlFilter(){var input=new Reading(new[]{new TextLine("Fashion retailer selling clothes and accessories."),new TextLine("STYLE"),new TextLine("FORMAL"),new TextLine("FEATURES")});var selected=AuxiliaryReadingEvidence.Select(input,ReadingAreaKind.MapCard);Assert.Contains("STYLE",selected.Text);Assert.True(AuxiliaryReadingEvidence.IsControl("STYLE"));}
 }

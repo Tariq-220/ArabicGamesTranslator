@@ -32,6 +32,46 @@ public class RebuildPreviewTests
         Assert.NotEqual(saved,controller.ReadingBaseline);
     }
 
+    [Fact]
+    public async Task DialogueOnlySkipsAuxiliaryOcrAndRestoresEnabledCardsWithOriginalTiming()
+    {
+        int dialogueReads=0, areaReads=0, readers=0;
+        var services=new FakeServices{ReaderFactory=()=>new CountingReader(
+            ++readers==1?()=>Interlocked.Increment(ref dialogueReads):()=>Interlocked.Increment(ref areaReads))};
+        var store=new MemoryStore();
+        using var controller=AppControllerTests.Make(services,store);
+        controller.Settings=controller.Settings with{VideoSource=VideoSourceType.DesktopScreen,SourceLanguage="en",TargetLanguage="ar"};
+        var map=ReadingArea.MapCard();
+        var disabled=ReadingArea.BikePhone();
+        controller.ReadingAreas=[map,disabled];
+        var original=controller.ReadingAreas.ToArray();
+        var timing=controller.Timing;
+        controller.DialogueCardsOnly=true;
+        await controller.StartAsync();
+        var frame=Frame.Blank(300,200);
+        controller.FeedFrame(frame);
+        for(int attempt=0;attempt<100&&Volatile.Read(ref dialogueReads)==0;attempt++)await Task.Delay(10);
+        Assert.True(Volatile.Read(ref dialogueReads)>0);
+        Assert.Equal(1,readers);
+        Assert.Equal(0,Volatile.Read(ref areaReads));
+
+        controller.DialogueCardsOnly=false;
+        for(int attempt=0;attempt<100&&Volatile.Read(ref areaReads)==0;attempt++){
+            controller.FeedFrame(frame);
+            await Task.Delay(10);
+        }
+        Assert.True(Volatile.Read(ref areaReads)>0);
+        Assert.Equal(original,controller.ReadingAreas.ToArray());
+        Assert.Equal(timing,controller.Timing);
+        controller.DialogueCardsOnly=true;
+        Assert.True(store.Load<bool>("dialogue-cards-only"));
+    }
+
+    private sealed class CountingReader(Action read):ITextReader
+    {
+        public string Read(Frame frame){read();return "";}
+    }
+
     [Theory][InlineData(false)][InlineData(true)]
     public async Task SpatialOcrReachesVisiblePhoneAndMissionThroughTheActualLocalOrDeepLQueue(bool deepL)
     {

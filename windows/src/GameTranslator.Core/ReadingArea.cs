@@ -13,14 +13,18 @@ public sealed record ReadingArea(string Id, string Name, ReadingAreaKind Kind, C
         Id = string.IsNullOrWhiteSpace(Id) ? Guid.NewGuid().ToString("N") : Id,
         Name = string.IsNullOrWhiteSpace(Name) ? "منطقة قراءة" : Name[..Math.Min(60,Name.Length)],
         Source = Bound(Source??new()), Output = Bound(Output??new()), FontSize = Math.Clamp(FontSize,14,48),
-        MapStyle=MapStyle=="classic"?"classic":"formatted",
+        MapStyle=MapStyle is "classic" or "overlay"?MapStyle:"formatted",
         Variant=Kind==ReadingAreaKind.Phone&&Variant is "car" or "bike"?Variant:"",
         Background = Math.Clamp(Background,0,100), DurationMs = Math.Clamp(DurationMs,1200,30000),
         IntervalMs = Math.Clamp(IntervalMs,16,2000), Appearance=(Appearance??DefaultAppearance(Kind)).Validate()
     };
     public static CaptionAppearance DefaultAppearance(ReadingAreaKind kind)=>new(Align:kind==ReadingAreaKind.Dialogue?"center":"right",Vertical:kind==ReadingAreaKind.Dialogue?"bottom":"top");
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool UsesMapOverlay => Kind==ReadingAreaKind.MapCard&&MapStyle=="overlay";
+
     public CropRegion PresentationOutput()
     {
+        if(UsesMapOverlay)return Source;
         var position=Appearance?.Position??"custom";if(position=="custom")return Output;if(position=="cover")return Source;
         var width=Output.Right-Output.Left;var height=Output.Bottom-Output.Top;
         var left=Math.Clamp((Source.Left+Source.Right-width)/2,0,1-width);

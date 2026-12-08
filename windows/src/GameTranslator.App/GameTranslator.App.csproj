@@ -26,6 +26,7 @@
 
   <ItemGroup>
     <Resource Include="Assets\logo.png" />
+    <EmbeddedResource Include="..\..\..\installer\Reading-Fix.ps1" LogicalName="Dex.Reading-Fix.ps1" />
     <Resource Include="Assets\Fonts\*.ttf" />
     <Content Include="Assets\Fonts\*-OFL.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- ShellWindow.xaml pencere simgesi olarak bunu okur; ApplicationIcon yalnız exe simgesidir. -->

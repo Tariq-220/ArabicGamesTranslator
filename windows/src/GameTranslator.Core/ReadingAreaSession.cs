@@ -136,7 +136,7 @@ public sealed class ReadingAreaSession : IDisposable
             }
             lifetime.Token.ThrowIfCancellationRequested();
             var unchanged=ReuseIdenticalFrames&&s.CachedFrame is {} previous&&now()-s.CachedAt<1000&&previous.Width==crop.Width&&previous.Height==crop.Height&&previous.Stride==crop.Stride&&previous.Pixels.AsSpan().SequenceEqual(crop.Pixels);
-            var reading=unchanged?s.CachedReading:s.Area.Kind==ReadingAreaKind.Instructions?s.Reader.ReadLines(crop,true):s.Area.Kind==ReadingAreaKind.MapCard?s.Reader.ReadMap(crop):s.Area.Kind==ReadingAreaKind.Controls?s.Reader.ReadSpatial(Math.Max(crop.Width,crop.Height)<=960?crop.Scaled(2):crop):s.Reader.ReadSpatial(crop);
+            var reading=unchanged?s.CachedReading:s.Area.Kind==ReadingAreaKind.Instructions?s.Reader.ReadLines(crop,true):s.Area.Kind==ReadingAreaKind.MapCard?(s.Area.UsesMapOverlay?MapFieldText.Split(s.Reader.ReadSpatial(crop)):s.Reader.ReadMap(crop)):s.Area.Kind==ReadingAreaKind.Controls?s.Reader.ReadSpatial(Math.Max(crop.Width,crop.Height)<=960?crop.Scaled(2):crop):s.Reader.ReadSpatial(crop);
             // An automatically detected inner light rectangle can omit the contact/header.
             // Recover only inside the original user box, at most one extra read per second.
             bool innerHeader=reading.Lines.Any(l=>l.Box is {} b&&b.Top<.22&&(ArabicGameNames.Speaker(l.Text.Trim()) is not null&&(b.Left+b.Right)/2 is >=.25 and <=.75||System.Text.RegularExpressions.Regex.IsMatch(l.Text.Trim(),@"^[0-9]{1,3} Members?$",System.Text.RegularExpressions.RegexOptions.IgnoreCase)));
@@ -190,7 +190,9 @@ public sealed class ReadingAreaSession : IDisposable
             if(requireMapScene&&s.Area.Kind==ReadingAreaKind.MapCard&&reading.Lines.Count>0){lock(gate){s.MapEvidenceAt=now();s.SourceReading=reading;}ClearWeakPhoneOwners(reading,actualSource);}
             if(reading.Lines.Count>0)lock(gate)s.SourceReading=reading;
             var messageArea=s.Area.Kind is ReadingAreaKind.Phone or ReadingAreaKind.Notification;
-            var panel=s.Area.Structured||messageArea?SpatialText.Build(crop,reading,s.Area.Kind,includeImage:false):null;
+            var panel=s.Area.UsesMapOverlay
+                ?unchanged&&s.Panel is {Kind:"map"} cachedOverlay?cachedOverlay:SourceCardLayout.BuildMapOverlay(crop,reading,s.Area.Appearance?.MatchSize==false?s.Area.FontSize*frame.Width/1920d:null)
+                :s.Area.Structured||messageArea?SpatialText.Build(crop,reading,s.Area.Kind,includeImage:false):null;
             if(s.Area.Kind==ReadingAreaKind.Controls)panel=ControlPrompts.Build(crop,reading);
             if(s.Area.Kind==ReadingAreaKind.MapCard&&s.Area.MapStyle=="formatted"&&translator.SupportsStyledAreas&&reading.Lines.Any(l=>l.Box is not null))panel=unchanged&&s.Panel is {Kind:"map"} cachedPanel?cachedPanel:SourceCardLayout.BuildMap(crop,reading);
             if(s.Area.Kind==ReadingAreaKind.MapCard&&s.Area.MapStyle=="classic")panel=null;
@@ -234,6 +236,12 @@ public sealed class ReadingAreaSession : IDisposable
             }
             if(s.Area.Kind is ReadingAreaKind.Phone or ReadingAreaKind.Notification&&panel is not null){panel=s.Phone.Observe(panel,now());if(panel is null){Status?.Invoke(s.Area.Id,"بانتظار نص محادثة كامل؛ لن تُعرض لوحة باسم فقط.");Observe(s,"",null,crop);return;}}
             if(messageArea&&panel is not null&&SuppressDuplicate(s,panel,actualSource))return;
+            if(s.Area.UsesMapOverlay&&panel is not {Cells.Count:>0})
+            {
+                Observe(s,"",null,crop);
+                ReportReadState(s,0);
+                return;
+            }
             Observe(s,panel is {Cells.Count:>0}?string.Join("\n",panel.Cells.Select(c=>c.Source)):reading.Text.Trim(),!s.Area.Structured&&panel?.Kind!="map"&&s.Area.Kind!=ReadingAreaKind.Controls||panel is {Cells.Count:0}?null:panel,crop);
             ReportReadState(s,reading.Lines.Count);
         }
@@ -448,7 +456,7 @@ public sealed class ReadingAreaSession : IDisposable
                 s.Misses=0;s.Seen=at;s.Panel=panel;s.PanelFrame=frame;
                 if(!TextMatch.IsSimilar(TextMatch.Normalize(text),TextMatch.Normalize(s.Candidate),.94)||s.Failures>0&&Key(text)!=Key(s.Candidate))
                 {s.Candidate=text;s.Since=at;s.RetryAt=0;s.Failures=0;s.TranslationError="";s.ConfirmNotification=s.Area.Kind==ReadingAreaKind.Notification;}
-                var cellsChanged=panel is not null&&s.LastSourcePanel is not null&&!panel.Cells.Select(c=>c.Source).SequenceEqual(s.LastSourcePanel.Cells.Select(c=>c.Source));
+                var cellsChanged=panel is not null&&s.LastSourcePanel is not null&&(!panel.Cells.Select(c=>c.Source).SequenceEqual(s.LastSourcePanel.Cells.Select(c=>c.Source))||MapOverlayMoved(s.Area,panel,s.LastSourcePanel));
                 if((at-s.Since>=timing.SettleMs||(panel is {Cells.Count:>0}?panel.Cells.All(c=>s.Cache.ContainsKey(Key(c.Source))):s.Cache.ContainsKey(Key(text))))&&(s.Candidate!=s.Sent||cellsChanged)&&!s.Busy&&at>=s.RetryAt){s.Busy=true;start=true;}
                 if(s.Visible&&s.LastResult.Length>0&&SharesVisibleContent(s.LastPanel,s.Panel,s.Sent==s.Candidate)&&at-s.LastEmit>=s.Area.DurationMs/2){s.LastEmit=at;s.Revision++;renewed=Make(s,s.LastResult) with{Panel=s.LastPanel,Appearance=Presentation(s.Area,s.LastPanel)};}
             }
@@ -456,6 +464,10 @@ public sealed class ReadingAreaSession : IDisposable
         if(clear is not null){Trace?.Invoke(new(s.Area.Id,s.Area.Name,"[source gone]","","cleared"));Caption?.Invoke(clear);}if(renewed is not null)Caption?.Invoke(renewed);
         if(start)_=Task.Run(()=>Translate(s));
     }
+
+    private static bool MapOverlayMoved(ReadingArea area,PanelLayout panel,PanelLayout previous)=>
+        area.UsesMapOverlay&&(panel.Width!=previous.Width||panel.Height!=previous.Height||
+            !panel.Cells.Select(c=>c.Box).SequenceEqual(previous.Cells.Select(c=>c.Box)));
 
     private static bool SharesVisibleContent(PanelLayout? previous,PanelLayout? next,bool sameText)
     {
@@ -486,7 +498,7 @@ public sealed class ReadingAreaSession : IDisposable
                 }
             }
             var colorsChanged=panel is not null&&s.LastSourcePanel is not null&&!panel.Cells.Select(c=>(c.Background,c.Foreground)).SequenceEqual(s.LastSourcePanel.Cells.Select(c=>(c.Background,c.Foreground)));
-            emit=!string.IsNullOrWhiteSpace(result)&&(colorsChanged||result!=s.LastResult||panel is not null&&s.LastSourcePanel is not null&&!panel.Cells.Select(c=>Key(c.Source)).SequenceEqual(s.LastSourcePanel.Cells.Select(c=>Key(c.Source))));
+            emit=!string.IsNullOrWhiteSpace(result)&&(colorsChanged||(rawPanel is not null&&oldSource is not null&&MapOverlayMoved(area,rawPanel,oldSource))||result!=s.LastResult||panel is not null&&s.LastSourcePanel is not null&&!panel.Cells.Select(c=>Key(c.Source)).SequenceEqual(s.LastSourcePanel.Cells.Select(c=>Key(c.Source))));
         }
         // Bitmap cleanup, PNG compression and text reflow must never hold the
         // lock used by WithoutMessageText on the main dialogue reading path.
@@ -503,7 +515,8 @@ public sealed class ReadingAreaSession : IDisposable
                 if(oldDisplay is {Kind:"phone"} previous&&oldSource is {} raw&&panel.Cells.Count==raw.Cells.Count&&panel.Cells.Select((c,i)=>Key(raw.Cells[i].Source)==Key(c.Source)).All(same=>same)&&!panel.Cells.Where((c,i)=>previous.Cells[i].Text.Length>0&&c.Text.Length>previous.Cells[i].Text.Length+2).Any())panel=panel with{Width=previous.Width,Height=previous.Height,Cells=panel.Cells.Select((c,i)=>c with{Box=previous.Cells[i].Box,LineHeight=previous.Cells[i].LineHeight}).ToArray()};
                 else panel=SpatialText.ReflowPhone(panel,area.Appearance?.MatchSize==false?area.FontSize*fullWidth/1920d/scale:null);
             }
-            if(panel is {Kind:"map"}&&frame is not null){
+            if(area.UsesMapOverlay)output=area.Source;
+            else if(panel is {Kind:"map"}&&frame is not null){
                 var o=area.PresentationOutput();int width=Math.Max(24,(int)Math.Round((o.Right-o.Left)*fullWidth)),height=Math.Max(16,(int)Math.Round((o.Bottom-o.Top)*fullHeight));
                 var bodyFonts=panel.Cells.Where(c=>!c.Heading&&c.Role.Length==0).Select(c=>c.LineHeight*panel.Height).Order().ToArray();
                 double font=area.Appearance?.MatchSize==false?area.FontSize*fullWidth/1920d:bodyFonts.Length>0?bodyFonts[bodyFonts.Length/2]:area.FontSize*fullWidth/1920d;

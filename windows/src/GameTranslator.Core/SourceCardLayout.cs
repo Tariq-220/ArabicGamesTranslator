@@ -34,6 +34,24 @@ public static class SourceCardLayout
   }
  }
  static bool KnownMissionIcon(TextWord word,TextLine line,Reading reading)=>ControlPrompts.Ready(line.Text) is not null&&(word==line.Words?.FirstOrDefault()||word==line.Words?.LastOrDefault())&&Regex.IsMatch(word.Text,@"^[ABXYLR○◯△□✕×]$",RegexOptions.IgnoreCase)||word==line.Words?.FirstOrDefault()&&Regex.IsMatch(string.Join(" ",(line.Words??[]).Select(w=>w.Text)),@"^[JL]\s+(?:Jason|Lucia) only$",RegexOptions.IgnoreCase)||word.Text=="J"&&word==line.Words?.LastOrDefault()&&Regex.IsMatch(reading.Text,@"\btracked vehicles\s*&\s*J\s*$",RegexOptions.IgnoreCase)||word.Text=="n"&&word==line.Words?.FirstOrDefault()&&Regex.IsMatch(line.Text,@"^n MEET DRE'QU[ÅA]N$",RegexOptions.IgnoreCase);
+ // Use measured text boxes, leaving the game's icons and numeric values visible.
+ internal static PanelLayout BuildMapOverlay(Frame frame,Reading reading,double? fontPixels)
+ {
+  var cells=new List<PanelCell>();
+  foreach(var line in reading.Lines.Where(l=>l.Box is not null&&!MapFieldText.NumericToken(l.Text)).Take(24)){
+   var box=line.Box!.Value;
+   if(box.Right<=box.Left||box.Bottom<=box.Top)continue;
+   double height=box.Bottom-box.Top;
+   var cover=new TextBox(Math.Max(0,box.Left-2d/frame.Width),Math.Max(0,box.Top-height*.10),
+       Math.Min(1,box.Right+2d/frame.Width),Math.Min(1,box.Bottom+height*.20));
+   var color=SpatialText.Sample(frame,box);
+   bool heading=line.Text.Any(char.IsLetter)&&line.Text.Where(char.IsLetter).All(char.IsUpper);
+   cells.Add(new(line.Text,"",cover,$"#{color[0]:X2}{color[1]:X2}{color[2]:X2}","#FFFFFF",
+       fontPixels/frame.Height??line.LineHeight??height,Heading:heading));
+  }
+  return new(frame.Width,frame.Height,"map",null,cells);
+ }
+
  public static PanelLayout BuildMap(Frame frame,Reading reading)
  {
   reading=MapFieldText.Split(reading);
