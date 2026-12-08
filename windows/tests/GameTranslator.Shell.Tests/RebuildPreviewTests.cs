@@ -113,6 +113,29 @@ public class RebuildPreviewTests
         controller.PrepareRebuildAreas();Assert.Equal(new CropRegion(.4,.6,.2,.8),controller.Settings.Region);Assert.Equal("retained",store.Load<string>("sentinel-api-key"));
     }
 
+    [Fact]
+    public void QuickDialogueRaisesCaptureOnlyWithDialogueOnlyAndKeepsSavedTiming()
+    {
+        var store=new MemoryStore();
+        var services=new FakeServices();
+        var timing=new ReadingTiming(CaptureFps:12,PreviewFps:10,AreaReadMs:400,SettleMs:155);
+        using(var controller=AppControllerTests.Make(services,store))
+        {
+            controller.Timing=timing;
+            Assert.False(controller.QuickDialogue);
+            controller.QuickDialogue=true;
+            Assert.Equal(12,services.CaptureFrameRate);
+            controller.DialogueCardsOnly=true;
+            Assert.Equal(20,services.CaptureFrameRate);
+            Assert.Equal(timing,controller.Timing);
+        }
+        using var restored=AppControllerTests.Make(services,store);
+        Assert.True(restored.QuickDialogue);
+        Assert.True(restored.DialogueCardsOnly);
+        restored.QuickDialogue=false;
+        Assert.Equal(12,services.CaptureFrameRate);
+        Assert.Equal(timing,restored.Timing);
+    }
     [Fact]public void IndependentTimingSurvivesRestartWithoutChangingApiOrLayout(){var store=new MemoryStore();store.Save("sentinel-api-key","kept");var expected=new ReadingTiming(60,30,16,100,100,true,250);using(var controller=AppControllerTests.Make(store:store)){var before=controller.Settings.Region;controller.Timing=expected;Assert.Equal(before,controller.Settings.Region);}using(var restored=AppControllerTests.Make(store:store)){Assert.Equal(expected,restored.Timing);Assert.Equal("kept",store.Load<string>("sentinel-api-key"));}}
     [Fact]public void ExistingFasterPresetKeepsItsOriginalDisplayDelayOnTimingMigration(){var store=new MemoryStore();store.Save("FasterPresentation",true);store.Save("FastCaptureEnabled",true);using var controller=AppControllerTests.Make(store:store);Assert.Equal(80,controller.Timing.SettleMs);Assert.Equal(450,controller.Timing.MinimumDisplayMs);Assert.Equal(25,controller.Timing.CaptureFps);}
     [Fact]public void SpeedExperimentRestoresTheUsersExactTimingAfterRestart(){var store=new MemoryStore();store.Save("sentinel-api-key","kept");var original=new ReadingTiming(12,30,250,180,500,true,400);using(var controller=AppControllerTests.Make(store:store)){controller.Timing=original;var area=controller.Settings.Region;controller.SpeedBoostEnabled=true;Assert.Equal(40,controller.Timing.SettleMs);Assert.Equal(20,controller.Timing.CaptureFps);Assert.Equal(150,controller.Timing.AreaReadMs);Assert.Equal(original.GoneMs,controller.Timing.GoneMs);Assert.Equal(area,controller.Settings.Region);}using(var restored=AppControllerTests.Make(store:store)){Assert.True(restored.SpeedBoostEnabled);restored.SpeedBoostEnabled=false;Assert.Equal(original,restored.Timing);Assert.Equal("kept",store.Load<string>("sentinel-api-key"));}}

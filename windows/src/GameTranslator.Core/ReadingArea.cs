@@ -31,6 +31,16 @@ public sealed record ReadingArea(string Id, string Name, ReadingAreaKind Kind, C
         var top=position=="above"?Source.Top-height-.006:Source.Bottom+.006;top=Math.Clamp(top,0,1-height);
         return Bound(new(top,top+height,left,left+width));
     }
+    public ReadingArea WithSimpleDialogueStyle() => Kind!=ReadingAreaKind.Dialogue ? this : this with
+    {
+        FontSize=28, Background=0,
+        Appearance=(Appearance??DefaultAppearance(Kind)) with
+        {
+            Font="tajawal", Backdrop="none", Align="center", Vertical="bottom", Position="above",
+            MatchSize=false, Outline=true, Accent=false, SpeakerColors=false, FadeMs=0,
+            CoverEarly=false, Ride=true
+        }
+    };
     public ReadingArea ResizeOutput(double factor)
     {
         if(!double.IsFinite(factor)||factor<=0)return this;

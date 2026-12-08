@@ -88,6 +88,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         this.text = text;
         this.post = post;
         dialogueCardsOnly = store.Load<bool>("dialogue-cards-only");
+        quickDialogue = store.Load<bool>("quick-dialogue");
         accountId = store.Load<byte[]>(StoreKeys.AccountId);
         console = store.Load<RegisteredConsole>(StoreKeys.Console);
         tv = store.Load<LgTv>(StoreKeys.Tv);
@@ -856,7 +857,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     {
         if(isRunning)return;
         StopSourcePreview();
-        services.SetCaptureFrameRate(Math.Max(Timing.CaptureFps,Timing.PreviewFps));
+        UpdateCaptureRate();
         var preview=services.MakeStream(console,accountId,settings);
         preview.FrameReceived+=PublishPreview;
         previewSession=preview;preview.Start();
@@ -1002,7 +1003,31 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public bool PreferLatestDialogue {get=>store.Load<bool?>("PreferLatestDialogue")??true;set=>store.Save("PreferLatestDialogue",value);}
     private ReadingTiming? readingTiming;
     public ReadingTiming Timing {get=>readingTiming??= (store.Load<ReadingTiming>("reading-timing-v1")??new(CaptureFps:FastCaptureEnabled?25:12,SettleMs:FasterPresentation?80:120,MinimumDisplayMs:FasterPresentation?450:700)).Validate();set{readingTiming=value.Validate();store.Save("reading-timing-v1",readingTiming);ApplyTiming();Changed(nameof(Timing));}}
-    private void ApplyTiming(){services.SetCaptureFrameRate(Math.Max(Timing.CaptureFps,Timing.PreviewFps));if(pipeline is not null){pipeline.MinimumStableMs=Timing.SettleMs;pipeline.MissingTextMs=Timing.GoneMs;pipeline.MinimumDisplayMs=Timing.MinimumDisplayMs;}areaSession?.SetTiming(Timing);}
+    private volatile bool quickDialogue;
+    public bool QuickDialogue
+    {
+        get=>quickDialogue;
+        set
+        {
+            if(quickDialogue==value)return;
+            store.Save("quick-dialogue",value);
+            quickDialogue=value;
+            ApplyTiming();
+            Changed(nameof(QuickDialogue));
+        }
+    }
+    private int DialogueCaptureFps => Timing.DialogueCaptureFps(QuickDialogue,DialogueCardsOnly);
+    private void UpdateCaptureRate()=>services.SetCaptureFrameRate(Math.Max(DialogueCaptureFps,Timing.PreviewFps));
+    private void ApplyTiming()
+    {
+        UpdateCaptureRate();
+        if(pipeline is {} current){
+            current.MinimumStableMs=Timing.DialogueSettleMs(QuickDialogue);
+            current.MissingTextMs=Timing.GoneMs;
+            current.MinimumDisplayMs=Timing.MinimumDisplayMs;
+        }
+        areaSession?.SetTiming(Timing);
+    }
     public bool SpeedBoostEnabled{get=>store.Load<bool>("speed-boost-v1");set{if(value==SpeedBoostEnabled)return;if(value){store.Save("speed-before-v1",Timing);store.Save("speed-boost-v1",true);Timing=Timing with{CaptureFps=Math.Max(20,Timing.CaptureFps),PreviewFps=Math.Min(12,Timing.PreviewFps),SettleMs=Math.Min(40,Timing.SettleMs),AreaReadMs=Math.Min(150,Timing.AreaReadMs??150)};}else{store.Save("speed-boost-v1",false);Timing=store.Load<ReadingTiming>("speed-before-v1")??new();store.Remove("speed-before-v1");}Changed(nameof(SpeedBoostEnabled));}}
     public bool FasterPresentation {get=>store.Load<bool>("FasterPresentation");set{store.Save("FasterPresentation",value);if(pipeline is not null)DialogueReadingPolicy.Configure(pipeline,PreferLatestDialogue,ReadingContentMode,value);Timing=Timing with{SettleMs=value?80:120,MinimumDisplayMs=value?450:700};}}
 
@@ -1023,7 +1048,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public event Action<string,string>? LineDiscarded;
     private volatile ReadingAreaSession? areaSession;
     private readonly object areaPresentationGate=new();
-    private bool dialogueCardsOnly;
+    private volatile bool dialogueCardsOnly;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string,string> areaStatus=new();
     public string ReadingAreaStatus(string id)
     {
@@ -1094,6 +1119,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             if(DialogueCardsOnly==value)return;
             store.Save("dialogue-cards-only",value);
             dialogueCardsOnly=value;
+            if(QuickDialogue)UpdateCaptureRate();
             if(isRunning)MakeAreaSession();
             Changed(nameof(DialogueCardsOnly));
         }
@@ -1360,7 +1386,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private async void HandleFrame(Frame frame)
     {
         PublishPreview(frame);
-        if(!frameSampling.Due(Environment.TickCount64,Timing.CaptureFps))return;
+        if(!frameSampling.Due(Environment.TickCount64,DialogueCaptureFps))return;
         var areas=areaSession;
 
         // Duraklatıldıysa kare yalnız ek bölgeler ve serbest alan için saklanır; altyazı okunmaz.

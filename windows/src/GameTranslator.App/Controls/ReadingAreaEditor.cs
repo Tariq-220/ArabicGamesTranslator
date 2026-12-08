@@ -28,7 +28,8 @@ public sealed class ReadingAreaEditor : UserControl
     private readonly ComboBox phoneStyle=Choice(["لوحة محادثة بخلفية · مثل VI","فقاعات عائمة فقط · بلا لوحة"]);
     private readonly ComboBox font=Choice(["Noto Sans Arabic · متوسط مثل اللعبة","Tajawal · واضح","Cairo","Changa","Lalezar"]),back=Choice(["بدون خلفية","مربع اللعبة · مستطيل","مربع مستدير","مربع مستطيل","ألوان القائمة الأصلية"]),align=Choice(["وسط","يمين","يسار"]),vertical=Choice(["أسفل","وسط","أعلى"]),placement=Choice(["موضع مخصص · مربع الإخراج","فوق نص اللعبة","يغطي نص اللعبة","تحت نص اللعبة"]),palette=Choice(["تلقائي · حسب الشخصية","تركوازي","وردي","أصفر","أبيض"]);
     private readonly StackPanel phoneOptions=new(){Tag="phone-style-options"},mapOptions=new(),outputOptions=new(),timingOptions=new(),notificationOptions=new();
-    private readonly Button editOutput;
+    private readonly Button editOutput, simpleDialogueStyle;
+    private readonly CheckBox quickDialogue=Check("استجابة أسرع للحوار · تجريبي");
     private readonly Slider accentOpacity=Slide(0,100),accentStrength=Slide(0,100);
     private readonly Slider size=Slide(14,48),opacity=Slide(0,100),duration=Slide(1200,30000),fade=Slide(0,300),interval=Slide(16,2000),notificationHold=Slide(0,5000);
     private readonly TextBlock areaState=new(){TextWrapping=TextWrapping.Wrap,Foreground=Brushes.LightCyan,FontSize=12,MaxHeight=40,Margin=new Thickness(3)};
@@ -108,6 +109,11 @@ public sealed class ReadingAreaEditor : UserControl
         selection.Children.Add(areaState);
         selectionCard.Child=selection;
         settings.Children.Add(selectionCard);
+        quickDialogue.IsChecked=controller.QuickDialogue;
+        quickDialogue.ToolTip="يقصّر انتظار ثبات نص الحوار. مع تشغيل الحوارات فقط يرفع معدل القراءة إلى 20 إطارًا في الثانية على الأقل.";
+        quickDialogue.Checked+=(_,_)=>controller.QuickDialogue=true;
+        quickDialogue.Unchecked+=(_,_)=>controller.QuickDialogue=false;
+        settings.Children.Add(quickDialogue);
 
         var actionsRow=new UniformGrid{Columns=2};
         actionsRow.Children.Add(Action("تعديل مربع القراءة",()=>{draw=false;dragOutput=false;note.Text="اسحب مربع القراءة أو مقابضه.";Render();}));
@@ -132,6 +138,15 @@ public sealed class ReadingAreaEditor : UserControl
         settings.Children.Add(EditorSection("إضافة بطاقة أو استيراد تخطيط",presets));
 
         var format=new StackPanel();
+        simpleDialogueStyle=Action("تطبيق تنسيق الحوار البسيط",()=>{
+            Edit(a=>a.WithSimpleDialogueStyle());
+            LoadSelection();
+            saveTimer.Stop();
+            Save();
+            note.Text="تم تطبيق Tajawal الأبيض فوق نص اللعبة. يمكنك تعديل الخط والحجم والموضع.";
+        });
+        simpleDialogueStyle.ToolTip="خط Tajawal أبيض مع ظل وبلا خلفية، فوق نص اللعبة.";
+        format.Children.Add(simpleDialogueStyle);
         AddField(format,"الخط",font);
         AddSlider(format,"حجم الخط",size,"0");
         format.Children.Add(match);
@@ -264,6 +279,7 @@ public sealed class ReadingAreaEditor : UserControl
     {
         if(updating||Selected is not {} a)return;
         updating=true;
+        quickDialogue.Visibility=simpleDialogueStyle.Visibility=a.Kind==ReadingAreaKind.Dialogue?Visibility.Visible:Visibility.Collapsed;
         mapOptions.Visibility=a.Kind==ReadingAreaKind.MapCard?Visibility.Visible:Visibility.Collapsed;
         mapStyle.SelectedIndex=a.MapStyle switch{"classic"=>1,"overlay"=>2,_=>0};
         phoneOptions.Visibility=a.Kind==ReadingAreaKind.Phone?Visibility.Visible:Visibility.Collapsed;

@@ -3,6 +3,42 @@ namespace GameTranslator.Core.Tests;
 public class ReadingAreaTests_Timing
 {
  [Fact]public void TimingControlsAreIndependentOfCaptionAppearanceAndBounded(){var t=new ReadingTiming(60,24,16,100,100,true,200).Validate();Assert.Equal(60,t.CaptureFps);Assert.Equal(24,t.PreviewFps);Assert.Equal(16,t.AreaReadMs);Assert.Equal(100,t.SettleMs);Assert.Equal(100,t.GoneMs);Assert.Equal(200,t.MinimumDisplayMs);Assert.Equal(60,(t with{CaptureFps=500}).Validate().CaptureFps);Assert.Null(new ReadingTiming().AreaReadMs);}
+ [Fact]
+ public void SimpleDialogueStylePreservesCardsAndReadingGeometry()
+ {
+  var area=new ReadingArea("dialogue","الحوار",ReadingAreaKind.Dialogue,new(.8,.9,.1,.9),new(.6,.7,.2,.8),
+      Appearance:new(Accent:true,ReviewedOnly:true,StackUp:true,CoverEarly:true));
+  var styled=area.WithSimpleDialogueStyle();
+  Assert.Equal(area.Source,styled.Source);
+  Assert.Equal(area.Output,styled.Output);
+  Assert.Equal(28,styled.FontSize);
+  Assert.Equal(0,styled.Background);
+  Assert.Equal("tajawal",styled.Appearance!.Font);
+  Assert.Equal("above",styled.Appearance.Position);
+  Assert.Equal(0,styled.Appearance.FadeMs);
+  Assert.True(styled.Appearance.Outline);
+  Assert.True(styled.Appearance.ReviewedOnly);
+  Assert.True(styled.Appearance.StackUp);
+  Assert.False(styled.Appearance.CoverEarly);
+  var phone=ReadingArea.Phone();
+  Assert.Same(phone,phone.WithSimpleDialogueStyle());
+ }
+
+ [Fact]
+ public void QuickDialogueReducesCleanConfirmationWhileRejectingASingleRead()
+ {
+  var timing=new ReadingTiming();
+  const string line="The door is open.";
+  var standard=new SubtitleStabilizer{MinimumStableMs=timing.DialogueSettleMs(false)};
+  var quick=new SubtitleStabilizer{MinimumStableMs=timing.DialogueSettleMs(true)};
+  Assert.Equal(StabilizerKind.None,standard.Feed(line,0).Kind);
+  Assert.Equal(StabilizerKind.None,quick.Feed(line,0).Kind);
+  Assert.Equal(StabilizerKind.None,standard.Feed(line,83).Kind);
+  Assert.Equal(StabilizerKind.Translate,quick.Feed(line,50).Kind);
+  Assert.Equal(StabilizerKind.Translate,standard.Feed(line,166).Kind);
+  Assert.Equal(10,(timing with{SettleMs=10}).DialogueSettleMs(true));
+ }
+
  [Fact]public void RestoringPositionsKeepsIdentityAndUserFormatting(){var a=ReadingArea.Phone() with{Id="mine",Source=new(.2,.5,.3,.6),FontSize=40,Enabled=false,Appearance=new(Font:"cairo")};var restored=ReadingArea.Restore(a);Assert.Equal("mine",restored.Id);Assert.Equal(a.FontSize,restored.FontSize);Assert.False(restored.Enabled);Assert.Equal("cairo",restored.Appearance!.Font);Assert.Equal(ReadingArea.Phone().Source,restored.Source);}
  [Fact]public void DialogueRestoreUsesVerifiedViCoordinates(){var a=ReadingArea.Restore(new("dialogue","الحوار",ReadingAreaKind.Dialogue,new(),new()));Assert.Equal(new CropRegion(.8,.918,.1,.9),a.Source);Assert.Equal(new CropRegion(.585,.785,.1,.9),a.Output);}
  [Fact]public void MapCardIsIndependentFromPauseNavigation(){var a=ReadingArea.MapCard();Assert.Equal(ReadingAreaKind.MapCard,a.Kind);Assert.False(a.AutoDetect);Assert.True(a.Source.Bottom<a.Output.Top);}
