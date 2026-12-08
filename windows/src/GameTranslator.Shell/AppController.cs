@@ -1236,12 +1236,15 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public bool AutoUpdateEnabled { get=>store.Load<bool?>("autoUpdate")??true; set {store.Save("autoUpdate",value);Changed();} }
     public bool NativePlayStationEnabled {get=>store.Load<bool>("NativePlayStationEnabled");set=>store.Save("NativePlayStationEnabled",value);}
     public bool PreferPlayStation {get=>store.Load<bool>("PreferPlayStation");set=>store.Save("PreferPlayStation",value);}
+    public bool DeepLRaceEnabled { get=>store.Load<bool>("deepl-race-enabled");set=>store.Save("deepl-race-enabled",value); }
     public int DeepLModeChoice {get=>store.Load<int>("DeepLModeChoice");set=>store.Save("DeepLModeChoice",value);}
-    public async Task<string> TestSavedDeepLTranslationAsync(){
+    public ITextTranslator CreateSavedDeepLTranslator()
+    {
         var key=store.Load<string>(StoreKeys.DeepLKey)??throw new InvalidOperationException("No saved DeepL key");
-        var translator=services.MakeOnlineTranslator(key,null)??throw new InvalidOperationException("DeepL unavailable");
-        return await translator.TranslateAsync("Open the door.");
+        return services.MakeOnlineTranslator(key,null)??throw new InvalidOperationException("DeepL unavailable");
     }
+    public Task<string> TestSavedDeepLTranslationAsync() =>
+        CreateSavedDeepLTranslator().TranslateAsync("Open the door.");
     public bool DesktopOverlayEnabled {get=>store.Load<bool>("DesktopOverlayEnabled");set=>store.Save("DesktopOverlayEnabled",value);}
     public bool ReadingRecoveryApplied {get=>store.Load<bool>("ReadingRecoveryV1");set=>store.Save("ReadingRecoveryV1",value);}
     public int ArabicEngineChoice { get => store.Load<int>("ArabicEngineChoice"); set => store.Save("ArabicEngineChoice",value); }

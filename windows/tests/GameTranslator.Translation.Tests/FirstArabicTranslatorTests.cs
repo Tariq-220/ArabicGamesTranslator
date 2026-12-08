@@ -28,6 +28,32 @@ public sealed class FirstArabicTranslatorTests
     }
 
     [Fact]
+    public async Task DeepLWinsWhenItReturnsTheFirstValidResult()
+    {
+        var deepL = new PendingEngine();
+        var google = new PendingEngine();
+        var translation = new FirstArabicTranslator(deepL, google, "DeepL").TranslateWithProviderAsync(Source);
+        Assert.Equal(1, google.Calls);
+        deepL.Reply.SetResult(Arabic);
+        Assert.Equal((Arabic, "DeepL"), await translation.WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.True(google.Token.IsCancellationRequested);
+    }
+
+    [Fact]
+    public async Task AReadyDeepLCacheResultSkipsTheGoogleRequest()
+    {
+        var deepL = new PendingEngine();
+        deepL.Reply.SetResult(Arabic);
+        var google = new PendingEngine();
+
+        var translation = await new FirstArabicTranslator(deepL, google, "DeepL").TranslateWithProviderAsync(Source);
+
+        Assert.Equal((Arabic, "DeepL"), translation);
+        Assert.Equal(0, google.Calls);
+        Assert.Equal("", EngineComparison.Engine("الأسرع تجريبيًا — DeepL + Google"));
+    }
+
+    [Fact]
     public async Task AnEnglishReplyDoesNotWin()
     {
         var microsoft = new PendingEngine();

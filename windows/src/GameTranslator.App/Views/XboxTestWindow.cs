@@ -55,8 +55,10 @@ public sealed class XboxTestWindow : Window
     private readonly ComboBox cloudModel=new(){MinWidth=350,MinHeight=48,FlowDirection=FlowDirection.LeftToRight};
     private AiProvider CloudProvider => engineChoice.SelectedIndex==8?AiProvider.OpenAi:engineChoice.SelectedIndex==9?AiProvider.Claude:AiProvider.Gemini;
     private string? SelectedCloudModel => cloudModel.SelectedItem as string;
-    private const int FastestEngine=11;
-    private bool UsesAzure => engineChoice.SelectedIndex is 10 or FastestEngine;
+    private const int AzureRaceEngine=11;
+    private const int DeepLRaceEngine=12;
+    private bool UsesDeepL => engineChoice.SelectedIndex is 1 or DeepLRaceEngine;
+    private bool UsesAzure => engineChoice.SelectedIndex is 10 or AzureRaceEngine;
     private string ProviderKeyId => UsesAzure?"arabic-cloud-key:azure":"arabic-cloud-key:"+CloudProvider.Id();
     private readonly InputBox azureRegion=new(){MinHeight=48,FlowDirection=FlowDirection.LeftToRight,MaxLength=64,Tag="azure-region"};
     private readonly StackPanel credentialPanel=new(){Tag="engine-credentials"};
@@ -158,13 +160,13 @@ public sealed class XboxTestWindow : Window
         var gameName=new InputBox{Text=LiveServices.DialogueGame,MaxLength=100,Foreground=Brushes.White,Background=new SolidColorBrush(Color.FromRgb(34,50,71)),FlowDirection=FlowDirection.LeftToRight};
         gameName.TextChanged+=(_,_)=>{if(controller.IsRunning)controller.Stop();LiveServices.DialogueGame=gameName.Text;controller.DialogueGame=gameName.Text;};root.Children.Add(gameName);
         var gamePresets=Row();gamePresets.Children.Add(Button("Grand Theft Auto VI — GTA 6",()=>{controller.Stop();gameName.Text="Grand Theft Auto VI";status.Text="تم اختيار GTA 6. ابدأ الترجمة بالسياق والحزمة الصحيحين.";}));gamePresets.Children.Add(Button("Red Dead Redemption 2",()=>{controller.Stop();gameName.Text="Red Dead Redemption 2";}));root.Children.Add(gamePresets);
-        engineChoice.Items.Add("Gemini — اختر نموذج Flash من القائمة أدناه");engineChoice.Items.Add("DeepL — مفتاح الخدمة الخاص بك");engineChoice.Items.Add("QuickMT — محلي على اللابتوب");engineChoice.Items.Add("Jisr فصحى — محلي");engineChoice.Items.Add("Jisr سعودي — محلي");engineChoice.Items.Add("Gemini — اختيار Flash-Lite");engineChoice.Items.Add("HY-MT 1.8B — محلي Q4_K_M / تجريبي");engineChoice.Items.Add("Google — إنترنت بدون مفتاح / تجريبي");engineChoice.Items.Add("OpenAI — مفتاح مستقل / اختباري");engineChoice.Items.Add("Claude — مفتاح مستقل / اختباري");engineChoice.Items.Add("Microsoft Azure — ترجمة سحابية / للمقارنة");engineChoice.Items.Add("الأسرع تجريبيًا — Microsoft Azure وGoogle");engineChoice.SelectedIndex=Math.Clamp(controller.ArabicEngineChoice,0,FastestEngine);engineChoice.Tag="engine-choice";LiveServices.GeminiModel=engineChoice.SelectedIndex==5?"gemini-3.5-flash-lite":null;
+        engineChoice.Items.Add("Gemini — اختر نموذج Flash من القائمة أدناه");engineChoice.Items.Add("DeepL — مفتاح الخدمة الخاص بك");engineChoice.Items.Add("QuickMT — محلي على اللابتوب");engineChoice.Items.Add("Jisr فصحى — محلي");engineChoice.Items.Add("Jisr سعودي — محلي");engineChoice.Items.Add("Gemini — اختيار Flash-Lite");engineChoice.Items.Add("HY-MT 1.8B — محلي Q4_K_M / تجريبي");engineChoice.Items.Add("Google — إنترنت بدون مفتاح / تجريبي");engineChoice.Items.Add("OpenAI — مفتاح مستقل / اختباري");engineChoice.Items.Add("Claude — مفتاح مستقل / اختباري");engineChoice.Items.Add("Microsoft Azure — ترجمة سحابية / للمقارنة");engineChoice.Items.Add("الأسرع تجريبيًا — Microsoft Azure وGoogle");engineChoice.Items.Add("الأسرع تجريبيًا — DeepL + Google");engineChoice.SelectedIndex=controller.ArabicEngineChoice==1&&controller.DeepLRaceEnabled?DeepLRaceEngine:Math.Clamp(controller.ArabicEngineChoice,0,AzureRaceEngine);engineChoice.Tag="engine-choice";LiveServices.GeminiModel=engineChoice.SelectedIndex==5?"gemini-3.5-flash-lite":null;
         // Keep stable engine indices/settings; only collapse experimental choices.
         var engineLabels=engineChoice.Items.Cast<string>().ToArray();var selectedEngine=engineChoice.SelectedIndex;engineChoice.Items.Clear();
-        for(int i=0;i<engineLabels.Length;i++)engineChoice.Items.Add(new ComboBoxItem{Content=engineLabels[i],Visibility=i is 0 or 1 or 2 or FastestEngine||i==selectedEngine?Visibility.Visible:Visibility.Collapsed});
+        for(int i=0;i<engineLabels.Length;i++)engineChoice.Items.Add(new ComboBoxItem{Content=engineLabels[i],Visibility=i is 0 or 1 or 2 or AzureRaceEngine or DeepLRaceEngine||i==selectedEngine?Visibility.Visible:Visibility.Collapsed});
         engineChoice.SelectedIndex=selectedEngine;
         bool allEngines=false;
-        var extraEngines=Button("عرض المحركات الإضافية والتجريبية",()=>{allEngines=!allEngines;for(int i=0;i<engineChoice.Items.Count;i++)((ComboBoxItem)engineChoice.Items[i]).Visibility=allEngines||i is 0 or 1 or 2 or FastestEngine||i==engineChoice.SelectedIndex?Visibility.Visible:Visibility.Collapsed;});
+        var extraEngines=Button("عرض المحركات الإضافية والتجريبية",()=>{allEngines=!allEngines;for(int i=0;i<engineChoice.Items.Count;i++)((ComboBoxItem)engineChoice.Items[i]).Visibility=allEngines||i is 0 or 1 or 2 or AzureRaceEngine or DeepLRaceEngine||i==engineChoice.SelectedIndex?Visibility.Visible:Visibility.Collapsed;});
         engineChoice.SelectionChanged+=(_,_)=>ChooseEngine();var engineRow=new WrapPanel();engineRow.Children.Add(engineChoice);engineRow.Children.Add(engineHelp);engineHelp.Click+=(_,_)=>OpenEnginePage();root.Children.Add(engineRow);root.Children.Add(cloudModel);
         foreach(var label in new[]{"DeepL: تلقائي — إعداد الخدمة الحالي","DeepL: أسرع — latency_optimized","DeepL: تفضيل الجودة — prefer_quality_optimized"})deepLMode.Items.Add(label);
         deepLMode.SelectedIndex=Math.Clamp(controller.DeepLModeChoice,0,2);
@@ -283,7 +285,7 @@ public sealed class XboxTestWindow : Window
         if(!preview){ArabicGamePackStore.Shared.Changed+=packChanged;Loaded+=(_,_)=>_=ArabicGamePackStore.Shared.EnsureAsync();Closed+=(_,_)=>ArabicGamePackStore.Shared.Changed-=packChanged;}
         appearance.Children.Add(packEnabled);appearance.Children.Add(packStatus);
         appearance.Children.Add(Button("فحص / تحديث الحزمة العربية",()=>_=ArabicGamePackStore.Shared.EnsureAsync(force:true)));
-        appearance.Children.Add(Label("تُنزل مباشرة من خادم GameTranslator العام (نحو 20 MB أول مرة). المطابقة التامة قبل المحرك؛ النصوص غير الموجودة تستخدم QuickMT أو DeepL. لا يعني عدد المداخل ضمان دقة كل جملة.",13));
+        appearance.Children.Add(Label("تُنزل مباشرة من خادم GameTranslator العام (نحو 20 MB أول مرة). المطابقة التامة قبل المحرك؛ النصوص غير الموجودة تستخدم المحرك المختار. لا يعني عدد المداخل ضمان دقة كل جملة.",13));
         appearance.Children.Add(recordComparison);appearance.Children.Add(logState);
         appearance.Children.Add(Button("تصدير سجل المقارنة",()=>ComparisonExportDialog.Save(this,comparison.FilePath,text=>logState.Text=text)));
         appearance.Children.Add(Button("سجل النصوص المباشر — بحث ونسخ",()=>new LiveTranslationLogWindow(comparison.FilePath){Owner=this}.Show()));
@@ -330,11 +332,19 @@ public sealed class XboxTestWindow : Window
             string? target=(windows.SelectedItem as ComboBoxItem)?.Tag as string;
             if(DirectPs5){if(!controller.HasAccount||controller.Console==null||!GameTranslator.RemotePlay.StreamSession.IsNativeAvailable){status.Text="أكمل اقتران PS5 المباشر وتأكد من وجود المحرك الأصلي.";return;}}
             else if(target==null){status.Text="اختر نافذة البث أولًا.";return;}
-            if((engineChoice.SelectedIndex==0||engineChoice.SelectedIndex==5)&&!controller.HasGeminiKey || engineChoice.SelectedIndex==1&&!controller.HasDeepLKey){status.Text="أدخل مفتاح المحرك المختار واحفظه أولًا؛ لن نستبدله بمترجم آخر تلقائيًا.";return;}
-            if(engineChoice.SelectedIndex>=8 && string.IsNullOrWhiteSpace(SecureStore.Default.Load<string>(ProviderKeyId))){status.Text="أدخل مفتاح هذا المزوّد واحفظه أولًا.";return;}
+            if((engineChoice.SelectedIndex==0||engineChoice.SelectedIndex==5)&&!controller.HasGeminiKey || UsesDeepL&&!controller.HasDeepLKey){status.Text="أدخل مفتاح المحرك المختار واحفظه أولًا؛ لن نستبدله بمترجم آخر تلقائيًا.";return;}
+            if(engineChoice.SelectedIndex>=8 && !UsesDeepL && string.IsNullOrWhiteSpace(SecureStore.Default.Load<string>(ProviderKeyId))){status.Text="أدخل مفتاح هذا المزوّد واحفظه أولًا.";return;}
             try {
-            if(IsLocalModel){try{controller.SessionTranslator=LocalTranslator();}catch{status.Text="شغّل النموذج المحلي أولًا وانتظر Ready، ثم ابدأ القراءة.";return;}}else controller.SessionTranslator=UsesAzure?MicrosoftTranslator(SecureStore.Default.Load<string>(ProviderKeyId)!):engineChoice.SelectedIndex>=8?new AiTranslator(CloudProvider,SecureStore.Default.Load<string>(ProviderKeyId)!,SelectedCloudModel,null,game:LiveServices.DialogueGame):engineChoice.SelectedIndex==7?new GoogleGtxTranslator():null;
-            } catch(ArgumentException){status.Text="راجع إعداد المحرك ومنطقة Azure قبل بدء الترجمة.";return;}
+            if(IsLocalModel){try{controller.SessionTranslator=LocalTranslator();}catch{status.Text="شغّل النموذج المحلي أولًا وانتظر Ready، ثم ابدأ القراءة.";return;}}
+            else controller.SessionTranslator=engineChoice.SelectedIndex switch
+            {
+                DeepLRaceEngine=>DeepLRaceTranslator(),
+                10 or AzureRaceEngine=>MicrosoftTranslator(SecureStore.Default.Load<string>(ProviderKeyId)!),
+                8 or 9=>new AiTranslator(CloudProvider,SecureStore.Default.Load<string>(ProviderKeyId)!,SelectedCloudModel,null,game:LiveServices.DialogueGame),
+                7=>new GoogleGtxTranslator(),
+                _=>null
+            };
+            } catch(Exception error) when(error is ArgumentException or InvalidOperationException){status.Text="راجع إعداد المحرك المختار ومفتاحه قبل بدء الترجمة.";return;}
             start.IsEnabled = false;
             try
             {
@@ -342,9 +352,9 @@ public sealed class XboxTestWindow : Window
                 {
                     SourceLanguage = "en", TargetLanguage = "ar", VideoSource = DirectPs5?VideoSourceType.RemotePlay:VideoSourceType.DesktopScreen,
                     DesktopWindowName = target, Region = controller.Settings.Region,
-                    DubbingEnabled = false, Engine = engineChoice.SelectedIndex==1 ? TranslationEngine.DeepL : TranslationEngine.Gemini
+                    DubbingEnabled = false, Engine = UsesDeepL ? TranslationEngine.DeepL : TranslationEngine.Gemini
                 };
-                comparisonSession=Guid.NewGuid().ToString("N");comparisonEngine=(engineChoice.SelectedItem?.ToString()??"unknown")+(engineChoice.SelectedIndex==1?" / "+(LiveServices.DeepLModelType??"automatic"):(cloudModel.Visibility==Visibility.Visible?" / "+SelectedCloudModel:""));comparisonGame=LiveServices.DialogueGame;comparisonLatest=controller.PreferLatestDialogue;
+                comparisonSession=Guid.NewGuid().ToString("N");comparisonEngine=(engineChoice.SelectedItem?.ToString()??"unknown")+(UsesDeepL?" / "+(LiveServices.DeepLModelType??"automatic"):(cloudModel.Visibility==Visibility.Visible?" / "+SelectedCloudModel:""));comparisonGame=LiveServices.DialogueGame;comparisonLatest=controller.PreferLatestDialogue;
                 await controller.StartAsync();
                 if(controller.AutoMinimizeAfterStart){WindowState=WindowState.Minimized;}
             }
@@ -493,7 +503,7 @@ public sealed class XboxTestWindow : Window
     }
 
     private void ChooseEngine()
-    { engineTestPassed=false;lastEngineCheck="لم يُختبر المحرك المختار بعد";key.Clear();controller.Stop();UpdateConnectionBar();controller.ArabicEngineChoice=engineChoice.SelectedIndex;LiveServices.GeminiModel=engineChoice.SelectedIndex==5?"gemini-3.5-flash-lite":null;controller.SessionTranslator=null;controller.Settings=controller.Settings with {Engine=engineChoice.SelectedIndex==1?TranslationEngine.DeepL:TranslationEngine.Gemini};RefreshCloudModels(); }
+    { engineTestPassed=false;lastEngineCheck="لم يُختبر المحرك المختار بعد";key.Clear();controller.Stop();UpdateConnectionBar();controller.ArabicEngineChoice=UsesDeepL?1:engineChoice.SelectedIndex;controller.DeepLRaceEnabled=engineChoice.SelectedIndex==DeepLRaceEngine;LiveServices.GeminiModel=engineChoice.SelectedIndex==5?"gemini-3.5-flash-lite":null;controller.SessionTranslator=null;controller.Settings=controller.Settings with {Engine=UsesDeepL?TranslationEngine.DeepL:TranslationEngine.Gemini};RefreshCloudModels(); }
     private bool IsLocalModel => engineChoice.SelectedIndex is >=2 and <=4 or 6;
     private string LocalModel => engineChoice.SelectedIndex==6?"hy-mt": engineChoice.SelectedIndex==3?"jisr-msa":engineChoice.SelectedIndex==4?"jisr-saudi":"quickmt";
     private ITextTranslator LocalTranslator()
@@ -524,7 +534,18 @@ public sealed class XboxTestWindow : Window
     private ITextTranslator MicrosoftTranslator(string credential)
     {
         var microsoft=new AzureTranslator(credential,azureRegion.Text);
-        return engineChoice.SelectedIndex==FastestEngine?new FirstArabicTranslator(microsoft,new GoogleGtxTranslator()):microsoft;
+        return engineChoice.SelectedIndex==AzureRaceEngine?new FirstArabicTranslator(microsoft,new GoogleGtxTranslator()):microsoft;
+    }
+
+    private FirstArabicTranslator DeepLRaceTranslator() =>
+        new(controller.CreateSavedDeepLTranslator(),new GoogleGtxTranslator(),"DeepL");
+
+    private async Task TestRaceAsync(FirstArabicTranslator race)
+    {
+        var watch=System.Diagnostics.Stopwatch.StartNew();
+        var result=await race.TranslateWithProviderAsync("Open the door.");
+        EngineSuccess(result.Text);
+        if(engineTestPassed)status.Text+=$" · أول رد صالح: {result.Provider} ({watch.ElapsedMilliseconds} ms)";
     }
 
     private async Task SaveKeyCore()
@@ -536,20 +557,13 @@ public sealed class XboxTestWindow : Window
                 var translator=MicrosoftTranslator(value);
                 SecureStore.Default.Save(ProviderKeyId,value);SecureStore.Default.Save("arabic-azure-region",azureRegion.Text.Trim());key.Clear();
                 status.Text="مفتاح Azure محفوظ؛ جارٍ اختبار الترجمة…";
-                const string sampleSource="Open the door.";
-                var watch=System.Diagnostics.Stopwatch.StartNew();
-                if(translator is FirstArabicTranslator race){
-                    var result=await race.TranslateWithProviderAsync(sampleSource);
-                    EngineSuccess(result.Text);
-                    if(engineTestPassed)status.Text+=$" · أول رد صالح: {result.Provider} ({watch.ElapsedMilliseconds} ms)";
-                }else{
-                    EngineSuccess(await translator.TranslateAsync(sampleSource));
-                }
+                if(translator is FirstArabicTranslator race)await TestRaceAsync(race);
+                else EngineSuccess(await translator.TranslateAsync("Open the door."));
             }catch(TranslatorException error){status.Text="المفتاح محفوظ. اختبار المحرك: "+error.Status+". عند الرفض تأكد من مفتاح مورد Translator ومنطقته؛ عند الحصة أو تعذر الخدمة أعد المحاولة لاحقًا.";}
              catch(ArgumentException){status.Text="تحقق من المفتاح ومنطقة Azure: حروف إنجليزية وأرقام وشرطة فقط، أو فارغة للمورد العالمي.";}
              catch{status.Text="تعذر حفظ أو اختبار Azure. لا تعاود إدخال المفتاح إن كان محفوظًا.";}return;
         }
-        if(engineChoice.SelectedIndex>=8){
+        if(engineChoice.SelectedIndex>=8&&!UsesDeepL){
             try {
                 var value=string.IsNullOrWhiteSpace(key.Password)?SecureStore.Default.Load<string>(ProviderKeyId):key.Password.Trim();
                 if(string.IsNullOrWhiteSpace(value)){status.Text="أدخل مفتاح هذا المزوّد مرة واحدة.";return;}
@@ -560,26 +574,29 @@ public sealed class XboxTestWindow : Window
         }
         if(engineChoice.SelectedIndex==7){status.Text="جارٍ اختبار Google بدون مفتاح…";try{EngineSuccess(await new GoogleGtxTranslator().TranslateAsync("Open the door."));}catch{status.Text="تعذر اختبار Google. تحقق من الإنترنت أو جرّب لاحقًا.";}return;}
         if(IsLocalModel){try{var sample=await LocalTranslator().TranslateAsync("Open the door.");EngineSuccess(sample);}catch(Exception error){status.Text=LocalError(error);}return;}
-        if (string.IsNullOrWhiteSpace(key.Password) && !(engineChoice.SelectedIndex==1?controller.HasDeepLKey:controller.HasGeminiKey)) { status.Text = "أدخل المفتاح مرة واحدة؛ لا يوجد مفتاح محفوظ لهذا المحرك."; return; }
+        if (string.IsNullOrWhiteSpace(key.Password) && !(UsesDeepL?controller.HasDeepLKey:controller.HasGeminiKey)) { status.Text = "أدخل المفتاح مرة واحدة؛ لا يوجد مفتاح محفوظ لهذا المحرك."; return; }
         status.Text = "جارٍ اختبار المفتاح؛ قد يستغرق الطلب الأول حتى 25 ثانية…";
         try
         {
-            var result = engineChoice.SelectedIndex==1 ? (string.IsNullOrWhiteSpace(key.Password)?await controller.CheckDeepLKeyAsync():await controller.SetDeepLKeyAsync(key.Password)) : (string.IsNullOrWhiteSpace(key.Password)?await controller.TestSavedGeminiKeyAsync():await controller.SetGeminiKeyAsync(key.Password,persistUnverified:true));
+            var result = UsesDeepL ? (string.IsNullOrWhiteSpace(key.Password)?await controller.CheckDeepLKeyAsync():await controller.SetDeepLKeyAsync(key.Password)) : (string.IsNullOrWhiteSpace(key.Password)?await controller.TestSavedGeminiKeyAsync():await controller.SetGeminiKeyAsync(key.Password,persistUnverified:true));
             bool saved=result.State==OnlineKeyState.Valid;
             if(saved)key.Clear();
-            if(saved&&engineChoice.SelectedIndex==1){
-                try{var watch=System.Diagnostics.Stopwatch.StartNew();var sample=await controller.TestSavedDeepLTranslationAsync();watch.Stop();EngineSuccess(sample);}
+            if(saved&&UsesDeepL){
+                try{
+                    if(engineChoice.SelectedIndex==DeepLRaceEngine)await TestRaceAsync(DeepLRaceTranslator());
+                    else EngineSuccess(await controller.TestSavedDeepLTranslationAsync());
+                }
                 catch(TranslatorException error){status.Text="المفتاح محفوظ لكن اختبار وضع DeepL فشل: "+error.Status+". إذا كان الوضع غير مدعوم اختر تلقائيًا وأعد الاختبار.";}
                 catch{status.Text="مفتاح DeepL محفوظ؛ تعذر اختبار الترجمة الآن. جرّب الوضع التلقائي أو أعد المحاولة لاحقًا.";}
                 return;
             }
             if(saved){EngineSuccess();return;}
-            if(engineChoice.SelectedIndex==1){status.Text=result.State switch{
+            if(UsesDeepL){status.Text=result.State switch{
                 OnlineKeyState.QuotaExceeded=>"DeepL: وصل الحساب إلى حد الحصة أو الإنفاق."+(result.Limit>0?$" الاستخدام: {result.Used:N0} / {result.Limit:N0} حرف.":" راجع Usage وحد الإنفاق في DeepL API.")+(result.DetailCode is {} code?$" ({code})":""),
                 OnlineKeyState.RateLimited=>"DeepL: طلبات كثيرة مؤقتًا (429)، لا يعني نفاد الحصة. انتظر قليلًا ثم أعد الاختبار.",
                 OnlineKeyState.Invalid=>"DeepL: المفتاح مرفوض. تحقق من مفتاح DeepL API للحساب الصحيح.",
                 _=>"تعذر الاتصال بـDeepL: "+result.State+(result.DetailCode is {} detail?$" ({detail})":"")};return;}
-            status.Text= (controller.HasGeminiKey && engineChoice.SelectedIndex!=1?"المفتاح محفوظ. نتيجة الاتصال: ":"نتيجة الاختبار: ")+result.State+(engineChoice.SelectedIndex!=1?"\n"+LiveServices.LastKeyCheckDetail:"");
+            status.Text= (controller.HasGeminiKey && !UsesDeepL?"المفتاح محفوظ. نتيجة الاتصال: ":"نتيجة الاختبار: ")+result.State+(!UsesDeepL?"\n"+LiveServices.LastKeyCheckDetail:"");
         }
         catch { status.Text = "تعذر الاتصال بالمحرك المختار. المفتاح ما زال في الخانة."; }
     }
@@ -686,11 +703,12 @@ public sealed class XboxTestWindow : Window
             6=>"HY-MT: محلي وتجريبي، أثقل على المعالج. لا يُنصح به كخيار سرعة لهذا اللابتوب دون قياس.",
             1=>"DeepL: جرّب تلقائيًا أولًا؛ يمكنك مقارنة وضع السرعة ووضع الجودة. اسم اللعبة والحوار السابق يساعدان في السياق.",
             7=>"Google بدون مفتاح: خدمة إنترنت تجريبية، وليست Google Cloud API الرسمي. يرسل نص الحوار فقط وقد يحدد الطلبات.",
-            FastestEngine=>"يرسل النص إلى Google وMicrosoft Azure معًا ويأخذ أول ترجمة عربية صالحة. يحتاج مفتاح Azure، وقد يحتسب المزوّد الطلب حتى عند إلغائه.",
+            DeepLRaceEngine=>"يستخدم مفتاح DeepL ووضعه المحفوظين. إذا احتاج طلبًا جديدًا، يرسل النص أيضًا إلى Google ويعرض أول ترجمة عربية صالحة. قد يُحسب الطلب في حصة DeepL حتى عند إلغائه.",
+            AzureRaceEngine=>"يرسل النص إلى Google وMicrosoft Azure معًا ويأخذ أول ترجمة عربية صالحة. يحتاج مفتاح Azure، وقد يحتسب المزوّد الطلب حتى عند إلغائه.",
             10=>"Azure: خيار رسمي جديد للمقارنة؛ يحتاج مفتاح مورد Translator ومنطقته إن كان إقليميًا. لا يوجد إثبات أنه أدق من DeepL على لعبتك بعد.",
             _=>"AI: يرسل نص الحوار وسياقه للمزوّد. اختر النموذج ثم اختبر؛ حصة API مستقلة عن اشتراك تطبيق المحادثة. لا نبدّل المحرك تلقائيًا عند الخطأ."};
         engineHelp.Content=IsLocalModel?"تنزيل / تشغيل النموذج":engineChoice.SelectedIndex==7?"بدون مفتاح — التفاصيل ↗":"كيف تحصل على API؟ ↗";
-        deepLMode.Visibility=engineChoice.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;
+        deepLMode.Visibility=UsesDeepL?Visibility.Visible:Visibility.Collapsed;
         cloudModel.Items.Clear();
         cloudModel.Visibility=engineChoice.SelectedIndex is 0 or 5 or 8 or 9?Visibility.Visible:Visibility.Collapsed;
         if(cloudModel.Visibility!=Visibility.Visible)return;
@@ -704,8 +722,8 @@ public sealed class XboxTestWindow : Window
     private void OpenEnginePage()
     {
         var url=engineChoice.SelectedIndex switch {
-            1=>"https://www.deepl.com/your-account/keys",
-            10 or FastestEngine=>"https://learn.microsoft.com/azure/ai-services/translator/create-translator-resource",
+            1 or DeepLRaceEngine=>"https://www.deepl.com/your-account/keys",
+            10 or AzureRaceEngine=>"https://learn.microsoft.com/azure/ai-services/translator/create-translator-resource",
             8=>"https://platform.openai.com/api-keys",
             9=>"https://platform.claude.com/settings/keys",
             2=>"https://huggingface.co/quickmt",

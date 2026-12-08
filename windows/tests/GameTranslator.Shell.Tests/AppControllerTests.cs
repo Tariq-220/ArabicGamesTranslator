@@ -530,6 +530,27 @@ public class AppControllerRunTests
         controller.Dispose();
     }
 
+    [Fact]
+    public async Task DeepLRaceReusesSavedKeyAndKeepsDeepLSelectedForAnOlderVersion()
+    {
+        var services = new FakeServices();
+        var (controller, _, _) = Ready(services);
+        using (controller)
+        {
+            Assert.Throws<InvalidOperationException>(() => controller.CreateSavedDeepLTranslator());
+            await controller.SetDeepLKeyAsync("key:fx");
+            controller.ArabicEngineChoice = 1;
+            controller.DeepLRaceEnabled = true;
+
+            Assert.NotNull(controller.CreateSavedDeepLTranslator());
+            var saved=Assert.Single(services.OnlineTranslators);
+            Assert.Equal("key:fx",saved.Key);
+            Assert.Null(saved.Fallback);
+            Assert.Equal(1, controller.ArabicEngineChoice);
+            Assert.True(controller.DeepLRaceEnabled);
+        }
+    }
+
     /// Geçerli anahtarla çeviri DeepL'e geçer; cihaz üstü model inmemiş olsa da çeviri hazır sayılır.
     [Fact]
     public async Task AcceptedDeepLKeyTurnsOnlineTranslationOn()

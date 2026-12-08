@@ -3,11 +3,18 @@ using GameTranslator.Core;
 
 namespace GameTranslator.Translation;
 
-/// <summary>Opt-in race between the existing Azure Translator and Google engines.</summary>
-public sealed class FirstArabicTranslator(ITextTranslator microsoft, ITextTranslator google) : ITextTranslator
+/// <summary>Opt-in race between a configured Arabic translator and Google.</summary>
+public sealed class FirstArabicTranslator(ITextTranslator primary, ITextTranslator google, string primaryName = "Microsoft Azure") : ITextTranslator
 {
     private readonly TranslationCache cache = new(limit: 512);
     public int PreferredBatchSize => 1;
+    public bool SupportsConcurrentAreas => primary.SupportsConcurrentAreas;
+
+    public ITextTranslator ForIndependentArea()
+    {
+        var area = primary.ForIndependentArea();
+        return ReferenceEquals(area, primary) ? this : new FirstArabicTranslator(area, google, primaryName);
+    }
 
     public async Task<string> TranslateAsync(string text, CancellationToken cancellationToken = default)
     {
@@ -24,9 +31,16 @@ public sealed class FirstArabicTranslator(ITextTranslator microsoft, ITextTransl
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var race = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var primaryRequest = Attempt(primary, primaryName, text, race.Token);
+        // A ready result (for example from DeepL's cache) saves the second request.
+        if (primaryRequest.IsCompletedSuccessfully && primaryRequest.Result.Text is { } ready)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return (ready, primaryName);
+        }
         var pending = new List<Task<(string? Text, string Provider, TranslatorStatus Status)>>
         {
-            Attempt(microsoft, "Microsoft Azure", text, race.Token),
+            primaryRequest,
             Attempt(google, "Google", text, race.Token)
         };
 
