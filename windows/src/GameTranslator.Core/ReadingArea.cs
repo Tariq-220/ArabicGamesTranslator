@@ -6,13 +6,14 @@ public enum ReadingAreaKind { Dialogue, Phone, Menu, Instructions, Notification,
 /// <summary>Source coordinates and output placement are independent; all coordinates are normalized.</summary>
 public sealed record ReadingArea(string Id, string Name, ReadingAreaKind Kind, CropRegion Source,
     CropRegion Output, bool Enabled = true, int FontSize = 24, int Background = 0,
-    int DurationMs = 3500, int IntervalMs = 450, CaptionAppearance? Appearance=null, bool Structured=true, bool AutoDetect=true, string Variant="",bool Independent=false,string MapStyle="formatted")
+    int DurationMs = 3500, int IntervalMs = 450, CaptionAppearance? Appearance=null, bool Structured=true, bool AutoDetect=true, string Variant="",bool Independent=false,string MapStyle="formatted",string SpatialStyle="adjacent")
 {
     public static IReadOnlyList<ReadingArea> Unique(IEnumerable<ReadingArea> source) => source.Select(a=>a.Validate()).DistinctBy(a=>(a.Kind,a.Source,a.Output)).ToArray();
     public ReadingArea Validate() => this with {
         Id = string.IsNullOrWhiteSpace(Id) ? Guid.NewGuid().ToString("N") : Id,
         Name = string.IsNullOrWhiteSpace(Name) ? "منطقة قراءة" : Name[..Math.Min(60,Name.Length)],
         Source = Bound(Source??new()), Output = Bound(Output??new()), FontSize = Math.Clamp(FontSize,14,48),
+        SpatialStyle=SpatialStyle is "cover" or "legacy"?SpatialStyle:"adjacent",
         MapStyle=MapStyle is "classic" or "overlay"?MapStyle:"formatted",
         Variant=Kind==ReadingAreaKind.Phone&&Variant is "car" or "bike"?Variant:"",
         Background = Math.Clamp(Background,0,100), DurationMs = Math.Clamp(DurationMs,1200,30000),
@@ -21,6 +22,9 @@ public sealed record ReadingArea(string Id, string Name, ReadingAreaKind Kind, C
     public static CaptionAppearance DefaultAppearance(ReadingAreaKind kind)=>new(Align:kind==ReadingAreaKind.Dialogue?"center":"right",Vertical:kind==ReadingAreaKind.Dialogue?"bottom":"top");
     [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesMapOverlay => Kind==ReadingAreaKind.MapCard&&MapStyle=="overlay";
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool UsesSpatialLabels => (Kind is ReadingAreaKind.Menu or ReadingAreaKind.Controls)&&SpatialStyle!="legacy";
 
     public CropRegion PresentationOutput()
     {

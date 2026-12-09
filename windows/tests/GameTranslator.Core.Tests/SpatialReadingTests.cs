@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System.Collections.Concurrent;
+
+namespace GameTranslator.Core.Tests;
+
+public sealed class SpatialReadingTests
+{
+    [Theory]
+    [InlineData(false, "none")]
+    [InlineData(true, "source")]
+    public async Task ControlLabelsKeepNativeGlyphAndUseMeasuredSize(bool cover, string backdrop)
+    {
+        TextBox glyph = new(.1,.34,.15,.44), label = new(.19,.34,.47,.44);
+        var reading = new Reading([
+            new("(A) EXIT", glyph.Union(label), LineHeight:.10, Words:[new("(A)",glyph),new("EXIT",label)]),
+            new("01:24.640",new(.40,.1,.52,.2))]);
+        var area = ReadingArea.Controls() with {Enabled=true, Source=new(.70,.90,.30,.80), SpatialStyle=cover?"cover":"adjacent"};
+        var engine = new Engine();
+        using var session = new ReadingAreaSession([area],()=>new Reader(reading),engine,()=>100);
+        session.SetTiming(new(SettleMs:0));
+        var shown = new TaskCompletionSource<AreaCaption>(TaskCreationOptions.RunContinuationsAsynchronously);
+        session.Caption+=c=>{if(!c.Clear)shown.TrySetResult(c);};
+        await session.ProcessAsync(Flat());
+        var caption = await shown.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        var cell = Assert.Single(caption.Panel!.Cells);
+        var source = new TextBox(.30,.70,.80,.90);
+        Assert.Equal(new CropRegion(0,1,0,1),caption.Output);
+        Assert.Equal("map",caption.Panel.Kind);
+        Assert.Equal(backdrop,caption.Appearance!.Backdrop);
+        Assert.Equal("EXIT",cell.Source);
+        Assert.Equal("خروج",cell.Text);
+        Assert.Equal(.02,cell.LineHeight,8);
+        Assert.True(cell.Box.Left>glyph.PlacedIn(source).Right);
+        if(cover)Assert.True(cell.Box.Left<label.PlacedIn(source).Left && cell.Box.Right>label.PlacedIn(source).Right);
+        else Assert.True(cell.Box.Left>label.PlacedIn(source).Right);
+        Assert.Empty(engine.Requests);
+    }
+
+    [Fact]
+    public void AdjacentMenuLabelsUseFreeSpaceOnEitherSideAndDoNotPaintBackground()
+    {
+        var frame=Flat();
+        var left=new TextLine("Settings",new(.10,.30,.24,.36));
+        var right=new TextLine("Audio",new(.83,.45,.95,.51));
+        var screen=new TextBox(0,0,1,1);
+        var text=new Reading([left,right]);
+        var panel=SpatialLabelLayout.Build(frame,text,text,screen,frame.Width,frame.Height,cover:false);
+        Assert.Equal(2,panel.Cells.Count);
+        Assert.True(panel.Cells[0].Box.Left>left.Box!.Value.Right);
+        Assert.True(panel.Cells[1].Box.Right<right.Box!.Value.Left);
+        Assert.Null(panel.Image);
+    }
+
+    [Fact]
+    public async Task AShortDarkNotificationOwnsItsTextBeforeTheObjectiveCanReadIt()
+    {
+        var bounds=new CropRegion(.55,.95,.55,.95);
+        var frame=Flat();
+        PaintInk(frame,new(.62,.60,.77,.65));
+        PaintInk(frame,new(.62,.72,.84,.77));
+        var reading=new Reading([
+            new("Lucia",new(.17,.11,.58,.25)),
+            new("Meet me!",new(.17,.39,.75,.56))]);
+        var notification=ReadingArea.Notification() with {Source=bounds,IntervalMs=16};
+        var objective=ReadingArea.Instructions() with {Source=bounds,IntervalMs=16};
+        var engine=new Engine();
+        var captions=new ConcurrentQueue<AreaCaption>();
+        long clock=100;
+        using var session=new ReadingAreaSession([notification,objective],()=>new Reader(reading),engine,()=>clock);
+        session.SetTiming(new(SettleMs:0));
+        session.Caption+=captions.Enqueue;
+        await session.ProcessAsync(frame);
+        for(int i=0;i<100&&!captions.Any(c=>c.Id==notification.Id&&!c.Clear);i++)await Task.Delay(10);
+        Assert.Contains(captions,c=>c.Id==notification.Id&&!c.Clear&&c.Text.Contains("تعال للقائي"));
+        clock+=20;
+        await session.ProcessAsync(frame);
+        Assert.DoesNotContain(captions,c=>c.Id==objective.Id&&!c.Clear);
+        Assert.Equal("Meet me!",Assert.Single(engine.Requests));
+    }
+
+    [Fact]
+    public async Task AMapDescriptionIsNotTranslatedAgainAsAnObjective()
+    {
+        var region=new CropRegion(.25,.65,.25,.65);
+        var map=ReadingArea.MapCard() with {Source=region,MapStyle="overlay",IntervalMs=16};
+        var objective=ReadingArea.Instructions() with {Source=region,IntervalMs=16};
+        var reading=new Reading([
+            new("ROCKRIDGE LAB",new(.06,.14,.72,.24)),
+            new("Find and destroy the Kitty Litter lab in Rockridge.",new(.06,.51,.85,.67))]);
+        var engine=new Engine();
+        long clock=100;
+        using var session=new ReadingAreaSession([map,objective],()=>new Reader(reading),engine,()=>clock,game:"GTA VI");
+        session.SetTiming(new(SettleMs:0));
+        var shown = new TaskCompletionSource<AreaCaption>(TaskCreationOptions.RunContinuationsAsynchronously);
+        session.Caption+=c=>{if(!c.Clear&&c.Id==map.Id&&c.Text.Contains("تعال"))shown.TrySetResult(c);};
+        var traces=new ConcurrentQueue<AreaTrace>();
+        session.Trace+=traces.Enqueue;
+        var frame=Flat();
+        await session.ProcessAsync(frame);
+        await shown.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        clock+=20;
+        await session.ProcessAsync(frame);
+        Assert.DoesNotContain(traces,t=>t.AreaId==objective.Id&&t.Stage=="translating");
+        Assert.Single(engine.Requests);
+    }
+
+    private static Frame Flat()
+    {
+        var frame=Frame.Blank(960,540);
+        Array.Fill(frame.Pixels,(byte)38);
+        return frame;
+    }
+
+    private static void PaintInk(Frame frame,TextBox box)
+    {
+        for(int y=(int)(box.Top*frame.Height);y<(int)(box.Bottom*frame.Height);y++)
+        for(int x=(int)(box.Left*frame.Width);x<(int)(box.Right*frame.Width);x++)
+        {
+            if(x%8>1||y%8>2)continue;
+            int pixel=y*frame.Stride+x*4;
+            frame.Pixels[pixel]=frame.Pixels[pixel+1]=frame.Pixels[pixel+2]=240;
+        }
+    }
+
+    private sealed class Reader(Reading reading):ITextReader
+    {
+        public string Read(Frame frame)=>reading.Text;
+        public Reading ReadSpatial(Frame frame)=>reading;
+        public Reading ReadLines(Frame frame,bool deep)=>reading;
+    }
+
+    private sealed class Engine:ITextTranslator
+    {
+        public ConcurrentQueue<string> Requests {get;}=new();
+        public Task<string> TranslateAsync(string text,CancellationToken token=default)
+        {
+            Requests.Enqueue(text);
+            return Task.FromResult("تعال للقائي.");
+        }
+    }
+}

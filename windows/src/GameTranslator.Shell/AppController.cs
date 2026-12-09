@@ -1263,6 +1263,12 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public bool NativePlayStationEnabled {get=>store.Load<bool>("NativePlayStationEnabled");set=>store.Save("NativePlayStationEnabled",value);}
     public bool PreferPlayStation {get=>store.Load<bool>("PreferPlayStation");set=>store.Save("PreferPlayStation",value);}
     public bool DeepLRaceEnabled { get=>store.Load<bool>("deepl-race-enabled");set=>store.Save("deepl-race-enabled",value); }
+    public bool DeepLRaceWithGemini { get=>store.Load<bool>("deepl-race-gemini");set=>store.Save("deepl-race-gemini",value); }
+    public ITextTranslator CreateSavedGeminiTranslator()
+    {
+        var key=store.Load<string>(StoreKeys.GeminiKey)??throw new InvalidOperationException("No saved Gemini key");
+        return services.MakeGeminiTranslator(key,null)??throw new InvalidOperationException("Gemini unavailable");
+    }
     public int DeepLModeChoice {get=>store.Load<int>("DeepLModeChoice");set=>store.Save("DeepLModeChoice",value);}
     public ITextTranslator CreateSavedDeepLTranslator()
     {

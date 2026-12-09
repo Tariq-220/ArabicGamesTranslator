@@ -51,7 +51,7 @@ public sealed class PhonePanelTracker
     public bool MatchesCurrentPage(PanelLayout next)=>current is not null&&next.Cells.Any(n=>Body(n)&&current.Cells.Any(p=>Body(p)&&(Same(p,n)&&Shift(p.Box,n.Box)<.06||SameBubble(p.Box,n.Box)&&PartialReread(n.Source,p.Source,true))));
     public PanelLayout? Observe(PanelLayout next,long at)
     {
-        bool Content(PanelCell c)=>next.Kind=="notification"?(!c.Heading||!next.Cells.Any(x=>!x.Heading)&&System.Text.RegularExpressions.Regex.IsMatch(c.Source,@"^(?:Saved|Saving|Paused)$",System.Text.RegularExpressions.RegexOptions.IgnoreCase)):Body(c);
+        bool Content(PanelCell c)=>next.Kind=="notification"?(!c.Heading||!next.Cells.Any(x=>!x.Heading)&&NotificationReadingEvidence.IsSystemNotice(c.Source)):Body(c);
         bool headerChanged=current?.Cells.FirstOrDefault(c=>c.Heading) is {} oldHeader&&next.Cells.FirstOrDefault(c=>c.Heading) is {} newHeader&&!Same(oldHeader,newHeader)&&!TextMatch.IsSimilar(TextMatch.Normalize(oldHeader.Source),TextMatch.Normalize(newHeader.Source),.72);
         if(!next.Cells.Any(Content))return !headerChanged&&next.Kind=="phone"&&current is not null&&at-lastContentAt<=900?current:null;
         lastContentAt=at;

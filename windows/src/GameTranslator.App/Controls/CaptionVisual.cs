@@ -58,7 +58,22 @@ public static class CaptionVisual
             if(panel.Kind=="objective"){label.TextWrapping=TextWrapping.NoWrap;label.TextTrimming=TextTrimming.CharacterEllipsis;}
             // WPF mirrors text alignment in RTL; the setting denotes the physical side on both platforms.
             // Fit within the source cell. A long translation must not escape over a neighbouring message.
-            for(int i=0;i<16;i++){label.Measure(new Size(w,double.PositiveInfinity));if(label.DesiredSize.Height<=h||label.FontSize<=8)break;label.FontSize=Math.Max(8,label.FontSize-1);}
+            if(panel.Kind=="map")
+            {
+                label.Measure(new Size(w,double.PositiveInfinity));
+                if(label.DesiredSize.Height>h)
+                {
+                    double low=Math.Min(label.FontSize,6),high=label.FontSize;
+                    for(int i=0;i<8;i++){
+                        label.FontSize=(low+high)/2;
+                        label.Measure(new Size(w,double.PositiveInfinity));
+                        if(label.DesiredSize.Height<=h)low=label.FontSize;else high=label.FontSize;
+                    }
+                    label.FontSize=low;
+                    label.TextTrimming=TextTrimming.CharacterEllipsis;
+                }
+            }
+            else for(int i=0;i<16;i++){label.Measure(new Size(w,double.PositiveInfinity));if(label.DesiredSize.Height<=h||label.FontSize<=8)break;label.FontSize=Math.Max(8,label.FontSize-1);}
             var block=new Border{Width=w,Height=h,ClipToBounds=true,CornerRadius=new CornerRadius(cell.Bubble?Math.Min(10,h*.15):0),Background=phone||area.Appearance?.Backdrop=="source"?Brush(cell.Background):area.Appearance?.Backdrop=="none"?Brushes.Transparent:new SolidColorBrush(Color.FromArgb((byte)(area.Background*255/100),0,0,0)),Child=label};
             if(sourceNotice||panel.Kind=="map"&&panel.Image is {Length:>0}){block.Background=Brushes.Transparent;block.CornerRadius=new CornerRadius(0);}
             if(floating){var bg=(SolidColorBrush)block.Background;bg.Opacity=.88;if(cell.Heading){block.Background=new SolidColorBrush(Color.FromArgb(200,8,10,16));label.Foreground=Brushes.White;}}

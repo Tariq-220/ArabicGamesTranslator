@@ -3,17 +3,19 @@ using GameTranslator.Core;
 
 namespace GameTranslator.Translation;
 
-/// <summary>Opt-in race between a configured Arabic translator and Google.</summary>
-public sealed class FirstArabicTranslator(ITextTranslator primary, ITextTranslator google, string primaryName = "Microsoft Azure") : ITextTranslator
+/// <summary>Opt-in race between two configured Arabic translators.</summary>
+public sealed class FirstArabicTranslator(ITextTranslator primary, ITextTranslator secondary, string primaryName = "Microsoft Azure", string secondaryName = "Google") : ITextTranslator
 {
     private readonly TranslationCache cache = new(limit: 512);
     public int PreferredBatchSize => 1;
-    public bool SupportsConcurrentAreas => primary.SupportsConcurrentAreas;
+    public bool SupportsConcurrentAreas => primary.SupportsConcurrentAreas && secondary.SupportsConcurrentAreas;
 
     public ITextTranslator ForIndependentArea()
     {
         var area = primary.ForIndependentArea();
-        return ReferenceEquals(area, primary) ? this : new FirstArabicTranslator(area, google, primaryName);
+        var secondaryArea = secondary.ForIndependentArea();
+        return ReferenceEquals(area, primary) && ReferenceEquals(secondaryArea, secondary)
+            ? this : new FirstArabicTranslator(area, secondaryArea, primaryName, secondaryName);
     }
 
     public async Task<string> TranslateAsync(string text, CancellationToken cancellationToken = default)
@@ -41,7 +43,7 @@ public sealed class FirstArabicTranslator(ITextTranslator primary, ITextTranslat
         var pending = new List<Task<(string? Text, string Provider, TranslatorStatus Status)>>
         {
             primaryRequest,
-            Attempt(google, "Google", text, race.Token)
+            Attempt(secondary, secondaryName, text, race.Token)
         };
 
         var failure = TranslatorStatus.ServiceUnreachable;

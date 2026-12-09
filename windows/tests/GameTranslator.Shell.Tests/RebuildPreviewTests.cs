@@ -126,7 +126,7 @@ public class RebuildPreviewTests
             controller.QuickDialogue=true;
             Assert.Equal(12,services.CaptureFrameRate);
             controller.DialogueCardsOnly=true;
-            Assert.Equal(20,services.CaptureFrameRate);
+            Assert.Equal(30,services.CaptureFrameRate);
             Assert.Equal(timing,controller.Timing);
         }
         using var restored=AppControllerTests.Make(services,store);

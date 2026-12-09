@@ -24,7 +24,9 @@ public sealed class ReadingAreaEditor : UserControl
     private readonly ComboBox list=new(){Tag="reading-area-choice",MinHeight=46,FontSize=16,Margin=new Thickness(3)};
     private readonly InputBox name=Input(),sample=Input();
     private readonly CheckBox enabled=Check("تفعيل المنطقة"),demo=Check("عرض نص تجريبي"),match=Check("مطابقة حجم نص اللعبة"),outline=Check("ظل / حدود لتحسين الوضوح"),speaker=Check("تلوين اسم الشخصية"),autoDetect=Check("كشف اللوحة تلقائيًا · أوقفه لاستخدام مربعك مباشرة"),structured=Check("الحفاظ على مواضع الخلايا والألوان"),accent=Check("إطار فايس سيتي · حواف ملوّنة"),coverMin=Check("التغطية لا تقل عن حجم نص اللعبة"),early=Check("إظهار التغطية قبل اكتمال الترجمة"),stack=Check("قراءة الأسطر المتصلة فوق السطر السفلي"),ride=Check("الظهور فوق أعلى الأسطر المتصلة"),reviewed=Check("الترجمات المراجعة فقط · قد يخفي غير المطابق"),centerOnly=Check("للحوار: النص المتوسط في الصورة فقط");
-    private readonly ComboBox mapStyle=Choice(["منسّق · عنوان وفقرات وقيم ورموز","الشكل القديم · نص عربي بسيط","فوق النص الأصلي"]);
+    private readonly ComboBox spatialStyle=Choice(["بجانب الإنجليزي · بلا خلفية","يغطي الإنجليزي · بخلفية","العرض السابق · مربع الإخراج"]);
+    private readonly StackPanel spatialOptions=new(),manualAppearance=new(),speakerOptions=new();
+    private readonly ComboBox mapStyle=Choice(["منسّق · عنوان وفقرات وقيم ورموز","الشكل القديم · نص عربي بسيط","يغطي نص الخريطة · بخلفية"]);
     private readonly ComboBox phoneStyle=Choice(["لوحة محادثة بخلفية · مثل VI","فقاعات عائمة فقط · بلا لوحة"]);
     private readonly ComboBox font=Choice(["Noto Sans Arabic · متوسط مثل اللعبة","Tajawal · واضح","Cairo","Changa","Lalezar"]),back=Choice(["بدون خلفية","مربع اللعبة · مستطيل","مربع مستدير","مربع مستطيل","ألوان القائمة الأصلية"]),align=Choice(["وسط","يمين","يسار"]),vertical=Choice(["أسفل","وسط","أعلى"]),placement=Choice(["موضع مخصص · مربع الإخراج","فوق نص اللعبة","يغطي نص اللعبة","تحت نص اللعبة"]),palette=Choice(["تلقائي · حسب الشخصية","تركوازي","وردي","أصفر","أبيض"]);
     private readonly StackPanel phoneOptions=new(){Tag="phone-style-options"},mapOptions=new(),outputOptions=new(),timingOptions=new(),notificationOptions=new();
@@ -39,7 +41,7 @@ public sealed class ReadingAreaEditor : UserControl
     private readonly Dictionary<string,InputBox[]> coordinates=new();private readonly TextBlock note=new(){TextWrapping=TextWrapping.Wrap,Margin=new Thickness(5)};
     private readonly DispatcherTimer frames=new(){Interval=TimeSpan.FromMilliseconds(100)},saveTimer=new(){Interval=TimeSpan.FromMilliseconds(450)};
     private bool updating,dragging,draw,dragOutput;private int handle=-1;private Point anchor;private CropRegion original=new();private Frame? last;private WriteableBitmap? previewBitmap;
-    private readonly Dictionary<string,(AreaCaption Caption,long Until)> live=new();private readonly Dictionary<string,(AreaCaption Caption,FrameworkElement Visual)> rendered=new();private string liveDialogue="";private GameTranslator.Core.TextBox? liveBox;private long dialogueUntil;private bool subscribed,receivedLive;
+    private readonly Dictionary<string,(AreaCaption Caption,long Until)> live=new();private readonly Dictionary<string,(AreaCaption Caption,FrameworkElement Visual)> rendered=new();private string liveDialogue="";private GameTranslator.Core.TextBox? liveBox;private long dialogueUntil;private bool subscribed;
     private ReadingArea? Selected=>list.SelectedIndex>=0&&list.SelectedIndex<areas.Count?areas[list.SelectedIndex]:null;
     private static readonly string[] H=["center","right","left"],V=["bottom","center","top"],Colors=["auto","#70DDE7","#F39ABA","#F2D87A","#FFFFFF"];
     public ReadingAreaEditor(AppController controller)
@@ -74,7 +76,7 @@ public sealed class ReadingAreaEditor : UserControl
         Grid.SetColumn(scroll,1);
         body.Children.Add(scroll);
         bool expandedPreview=false;
-        void ResizeEditor()=>editorColumn.Width=new GridLength(expandedPreview?0:Math.Clamp(body.ActualWidth*.34,245,390));
+        void ResizeEditor()=>editorColumn.Width=new GridLength(expandedPreview?0:Math.Clamp(body.ActualWidth*.245,185,305));
         body.SizeChanged+=(_,_)=>ResizeEditor();
 
         var picture=new DockPanel{Tag="reading-preview",Margin=new Thickness(6),FlowDirection=FlowDirection.RightToLeft};
@@ -87,7 +89,7 @@ public sealed class ReadingAreaEditor : UserControl
             ResizeEditor();
         };
         commands.Children.Add(enlarge);
-        demo.IsChecked=true;
+        demo.IsChecked=false;
         commands.Children.Add(demo);
         DockPanel.SetDock(commands,Dock.Top);
         picture.Children.Add(commands);
@@ -96,6 +98,7 @@ public sealed class ReadingAreaEditor : UserControl
         picture.Children.Add(note);
         sample.Text="جيسون: افتح الباب، لوسيا. سنعود إلى المنزل.";
         sample.ToolTip="عدّل نص المعاينة";
+        sample.Visibility=Visibility.Collapsed;
         DockPanel.SetDock(sample,Dock.Bottom);
         picture.Children.Add(sample);
         picture.Children.Add(new Viewbox{Stretch=Stretch.Uniform,Child=canvas});
@@ -110,7 +113,7 @@ public sealed class ReadingAreaEditor : UserControl
         selectionCard.Child=selection;
         settings.Children.Add(selectionCard);
         quickDialogue.IsChecked=controller.QuickDialogue;
-        quickDialogue.ToolTip="يقصّر انتظار ثبات نص الحوار. مع تشغيل الحوارات فقط يرفع معدل القراءة إلى 20 إطارًا في الثانية على الأقل.";
+        quickDialogue.ToolTip="يقصّر انتظار ثبات نص الحوار. مع تشغيل الحوارات فقط يرفع معدل القراءة إلى 30 إطارًا في الثانية على الأقل.";
         quickDialogue.Checked+=(_,_)=>controller.QuickDialogue=true;
         quickDialogue.Unchecked+=(_,_)=>controller.QuickDialogue=false;
         settings.Children.Add(quickDialogue);
@@ -151,20 +154,22 @@ public sealed class ReadingAreaEditor : UserControl
         AddSlider(format,"حجم الخط",size,"0");
         format.Children.Add(match);
         format.Children.Add(outline);
-        AddField(format,"الخلفية",back);
-        AddSlider(format,"عتامة الخلفية %",opacity,"0");
-        AddField(format,"موضع العرض",placement);
-        AddField(format,"المحاذاة الأفقية",align);
-        AddField(format,"المحاذاة الرأسية",vertical);
-        format.Children.Add(speaker);
-        AddField(format,"لون اسم الشخصية",palette);
+        AddField(manualAppearance,"الخلفية",back);
+        AddSlider(manualAppearance,"عتامة الخلفية %",opacity,"0");
+        AddField(manualAppearance,"موضع العرض",placement);
+        AddField(manualAppearance,"المحاذاة الأفقية",align);
+        AddField(manualAppearance,"المحاذاة الرأسية",vertical);
+        format.Children.Add(manualAppearance);
+        speakerOptions.Children.Add(speaker);
+        AddField(speakerOptions,"لون اسم الشخصية",palette);
+        manualAppearance.Children.Add(speakerOptions);
         var frameStyle=new StackPanel();
         frameStyle.Children.Add(accent);
         AddSlider(frameStyle,"شفافية الإطار %",accentOpacity,"0");
         AddSlider(frameStyle,"قوة لون الإطار %",accentStrength,"0");
-        format.Children.Add(EditorSection("إطار فايس سيتي",frameStyle));
+        manualAppearance.Children.Add(EditorSection("إطار فايس سيتي",frameStyle));
         mapStyle.Tag="map-style";
-        mapStyle.ToolTip="في وضع فوق النص الأصلي، اضبط مربع القراءة حول وصف الخريطة.";
+        mapStyle.ToolTip="اضبط مربع القراءة حول وصف الخريطة ليغطي النص مع بقاء الأرقام والرموز الأصلية.";
         AddField(mapOptions,"عرض ترجمة الخريطة",mapStyle);
         settings.Children.Add(mapOptions);
         mapStyle.SelectionChanged+=(_,_)=>{
@@ -173,6 +178,15 @@ public sealed class ReadingAreaEditor : UserControl
             saveTimer.Stop();
             Save();
             LoadSelection();
+        };
+        AddField(spatialOptions,"عرض الترجمة",spatialStyle);
+        settings.Children.Add(spatialOptions);
+        spatialStyle.SelectionChanged+=(_,_)=>{
+            if(updating)return;
+            Edit(a=>a with{SpatialStyle=spatialStyle.SelectedIndex switch{1=>"cover",2=>"legacy",_=>"adjacent"}});
+            LoadSelection();
+            saveTimer.Stop();
+            Save();
         };
         AddField(phoneOptions,"أسلوب جوال اللعبة",phoneStyle);
         settings.Children.Add(phoneOptions);
@@ -280,17 +294,21 @@ public sealed class ReadingAreaEditor : UserControl
         if(updating||Selected is not {} a)return;
         updating=true;
         quickDialogue.Visibility=simpleDialogueStyle.Visibility=a.Kind==ReadingAreaKind.Dialogue?Visibility.Visible:Visibility.Collapsed;
+        spatialOptions.Visibility=a.Kind is ReadingAreaKind.Menu or ReadingAreaKind.Controls?Visibility.Visible:Visibility.Collapsed;
+        spatialStyle.SelectedIndex=a.SpatialStyle switch{"cover"=>1,"legacy"=>2,_=>0};
         mapOptions.Visibility=a.Kind==ReadingAreaKind.MapCard?Visibility.Visible:Visibility.Collapsed;
         mapStyle.SelectedIndex=a.MapStyle switch{"classic"=>1,"overlay"=>2,_=>0};
         phoneOptions.Visibility=a.Kind==ReadingAreaKind.Phone?Visibility.Visible:Visibility.Collapsed;
         notificationOptions.Visibility=a.Kind==ReadingAreaKind.Notification?Visibility.Visible:Visibility.Collapsed;
         timingOptions.Visibility=a.Id=="dialogue"?Visibility.Collapsed:Visibility.Visible;
-        outputOptions.Visibility=a.UsesMapOverlay?Visibility.Collapsed:Visibility.Visible;
-        editOutput.IsEnabled=!a.UsesMapOverlay;
-        placement.IsEnabled=!a.UsesMapOverlay;
-        if(a.UsesMapOverlay)dragOutput=false;
+        bool followsSource=a.UsesMapOverlay||a.UsesSpatialLabels;
+        outputOptions.Visibility=manualAppearance.Visibility=followsSource?Visibility.Collapsed:Visibility.Visible;
+        speakerOptions.Visibility=a.Kind==ReadingAreaKind.Dialogue?Visibility.Visible:Visibility.Collapsed;
+        outline.Visibility=a.UsesMapOverlay||a.UsesSpatialLabels&&a.SpatialStyle=="cover"?Visibility.Collapsed:Visibility.Visible;
+        editOutput.IsEnabled=!followsSource;
+        if(followsSource)dragOutput=false;
         foreach(var option in new[]{coverMin,early,stack,ride,centerOnly})option.Visibility=a.Kind==ReadingAreaKind.Dialogue?Visibility.Visible:Visibility.Collapsed;
-        structured.Visibility=a.Id!="dialogue"&&a.Kind!=ReadingAreaKind.Controls&&!a.UsesMapOverlay?Visibility.Visible:Visibility.Collapsed;
+        structured.Visibility=a.Id!="dialogue"&&a.Kind!=ReadingAreaKind.Controls&&!followsSource?Visibility.Visible:Visibility.Collapsed;
         autoDetect.Visibility=a.Kind is ReadingAreaKind.Phone or ReadingAreaKind.Notification or ReadingAreaKind.Menu?Visibility.Visible:Visibility.Collapsed;
         selectionCard.BorderBrush=CardColor(a);areaState.Foreground=CardColor(a);name.Text=a.Name;name.IsEnabled=a.Id!="dialogue";enabled.IsChecked=a.Enabled;enabled.IsEnabled=a.Id!="dialogue";size.Value=a.FontSize;notificationHold.Value=a.Appearance?.NotificationHoldMs??1200;notificationHold.IsEnabled=a.Kind==ReadingAreaKind.Notification;opacity.Value=a.Background;duration.Value=a.DurationMs;duration.IsEnabled=a.Id!="dialogue";interval.Value=a.IntervalMs;interval.IsEnabled=a.Id!="dialogue";structured.IsEnabled=a.Id!="dialogue"&&a.Kind!=ReadingAreaKind.Controls;structured.IsChecked=a.Structured;autoDetect.IsChecked=a.AutoDetect;autoDetect.IsEnabled=a.Kind is ReadingAreaKind.Phone or ReadingAreaKind.Notification or ReadingAreaKind.Menu;var s=a.Appearance??new();phoneStyle.IsEnabled=a.Kind==ReadingAreaKind.Phone;phoneStyle.SelectedIndex=s.PhoneStyle=="floating"?1:0;font.SelectedIndex=Array.IndexOf(CaptionAppearance.Fonts,s.Font);back.SelectedIndex=Array.IndexOf(CaptionAppearance.Backdrops,s.Backdrop);align.SelectedIndex=Array.IndexOf(H,s.Align);vertical.SelectedIndex=Array.IndexOf(V,s.Vertical);placement.SelectedIndex=Array.IndexOf(CaptionAppearance.Positions,s.Position);palette.SelectedIndex=Array.IndexOf(Colors,s.SpeakerColor);match.IsChecked=s.MatchSize;outline.IsChecked=s.Outline;speaker.IsChecked=s.SpeakerColors;fade.Value=s.FadeMs;accent.IsChecked=s.Accent;accentOpacity.Value=s.AccentOpacity;accentStrength.Value=s.AccentStrength;coverMin.IsChecked=s.CoverMinimum;early.IsChecked=s.CoverEarly;stack.IsChecked=s.StackUp;ride.IsChecked=s.Ride;reviewed.IsChecked=s.ReviewedOnly;centerOnly.IsChecked=s.CenterOnly;foreach(var option in new[]{coverMin,early,stack,ride,centerOnly})option.IsEnabled=a.Kind==ReadingAreaKind.Dialogue;reviewed.IsEnabled=true;
         updating=false;
@@ -303,9 +321,8 @@ public sealed class ReadingAreaEditor : UserControl
     private void Save(){controller.DialogueOutput=areas[0].Output;controller.Settings=controller.Settings with{Region=areas[0].Source,Style=controller.Settings.Style with{FontSize=areas[0].FontSize,Background=areas[0].Background,Appearance=areas[0].Appearance,StackPrevious=false}};controller.ReadingAreas=areas.Skip(1).ToArray();}
     private void Export(){Save();var dialog=new Microsoft.Win32.SaveFileDialog{Filter="ArabicGames layout (*.json)|*.json",FileName="ArabicGames-GTA6-Layout.json"};if(dialog.ShowDialog()==true)System.IO.File.WriteAllText(dialog.FileName,new ReadingLayout(1,areas.ToArray()).Export());}
     private void Import(){var dialog=new Microsoft.Win32.OpenFileDialog{Filter="ArabicGames layout (*.json)|*.json"};if(dialog.ShowDialog()!=true)return;try{var imported=ReadingLayout.Import(System.IO.File.ReadAllText(dialog.FileName));areas.Clear();var dialogue=imported.Areas.Single(a=>a.Kind==ReadingAreaKind.Dialogue) with{Id="dialogue"};areas.Add(dialogue);areas.AddRange(imported.Areas.Where(a=>a.Kind!=ReadingAreaKind.Dialogue));Rebuild(0);Save();}catch(Exception e)when(e is ArgumentException or System.Text.Json.JsonException or System.IO.IOException){note.Text="لم نستورد الملف: "+e.Message;}}
-    private void FirstLive(){if(receivedLive)return;receivedLive=true;demo.IsChecked=false;}
-    private void LiveArea(AreaCaption c){if(c.Clear){live.Remove(c.Id);rendered.Remove(c.Id);}else{live[c.Id]=(c,Environment.TickCount64+c.DurationMs);FirstLive();}Render();}
-    private void LiveDialogue(string text,int ms,GameTranslator.Core.TextBox? box){liveDialogue=text;liveBox=box;dialogueUntil=Environment.TickCount64+ms;FirstLive();Render();}
+    private void LiveArea(AreaCaption c){if(c.Clear){live.Remove(c.Id);rendered.Remove(c.Id);}else{live[c.Id]=(c,Environment.TickCount64+c.DurationMs);}Render();}
+    private void LiveDialogue(string text,int ms,GameTranslator.Core.TextBox? box){liveDialogue=text;liveBox=box;dialogueUntil=Environment.TickCount64+ms;Render();}
     private void ClearDialogue(){liveDialogue="";dialogueUntil=0;Render();}
     private void ClearLive(){live.Clear();rendered.Clear();Render();}
     private int previewBusy;
@@ -331,8 +348,31 @@ public sealed class ReadingAreaEditor : UserControl
         y=a.Position switch{"above"=>y-h-4,"below"=>box.Bottom*720+4,"cover"=>y+((box.Bottom-box.Top)*720-h)/2,_=>y+(a.Vertical=="top"?0:a.Vertical=="center"?((box.Bottom-box.Top)*720-h)/2:(box.Bottom-box.Top)*720-h)};
         Canvas.SetLeft(visual,Math.Clamp(x,0,Math.Max(0,1280-w)));Canvas.SetTop(visual,Math.Clamp(y,0,Math.Max(0,720-h)));canvas.Children.Add(visual);
     }
-    private void Render(){canvas.Children.Clear();canvas.Children.Add(image);if(demo.IsChecked!=true)RenderLive();foreach(var a in areas.Where(a=>a.Id==Selected?.Id)){Draw(a,a.Source,false);if(!a.UsesMapOverlay)Draw(a,a.PresentationOutput(),true);}if(demo.IsChecked==true&&Selected is {} selectedArea)DrawPreview(selectedArea,sample.Text);}
-    private void Draw(ReadingArea a,CropRegion b,bool output){bool selected=Selected?.Id==a.Id;Brush color=!a.Enabled?Brushes.Gray:CardColor(a);var rect=new Rectangle{Width=(b.Right-b.Left)*1280,Height=(b.Bottom-b.Top)*720,Stroke=color,StrokeThickness=selected?3:1.5,StrokeDashArray=output?new DoubleCollection{4,3}:null,Fill=new SolidColorBrush(Color.FromArgb(selected?(byte)12:(byte)2,0,160,200)),IsHitTestVisible=false};Canvas.SetLeft(rect,b.Left*1280);Canvas.SetTop(rect,b.Top*720);canvas.Children.Add(rect);var label=new TextBlock{Text=(output?"الترجمة · ":"القراءة · ")+a.Name,Foreground=Brushes.Black,Background=color,FontSize=17,IsHitTestVisible=false,FlowDirection=FlowDirection.RightToLeft};Canvas.SetLeft(label,b.Left*1280);Canvas.SetTop(label,Math.Max(0,b.Top*720-25));canvas.Children.Add(label);if(selected&&output==dragOutput)foreach(var p in Handles(b)){var square=new Rectangle{Width=12,Height=12,Fill=color,Stroke=Brushes.Black,IsHitTestVisible=false};Canvas.SetLeft(square,p.X-6);Canvas.SetTop(square,p.Y-6);canvas.Children.Add(square);}}
+    private void Render(){canvas.Children.Clear();canvas.Children.Add(image);if(demo.IsChecked!=true)RenderLive();foreach(var a in areas.Where(a=>a.Id==Selected?.Id)){Draw(a,a.Source,false);if(!a.UsesMapOverlay&&!a.UsesSpatialLabels)Draw(a,a.PresentationOutput(),true);}if(demo.IsChecked==true&&Selected is {} selectedArea)DrawPreview(selectedArea,sample.Text);}
+    private void Draw(ReadingArea area,CropRegion bounds,bool output)
+    {
+        bool active=output==dragOutput;
+        Brush color=!area.Enabled?Brushes.Gray:output?Brushes.Gold:Brushes.Aqua;
+        double x=bounds.Left*1280,y=bounds.Top*720,w=(bounds.Right-bounds.Left)*1280,h=(bounds.Bottom-bounds.Top)*720;
+        void Outline(Brush stroke,double thickness,Brush fill)
+        {
+            var rect=new Rectangle{Width=w,Height=h,Stroke=stroke,StrokeThickness=thickness,
+                StrokeDashArray=output?new DoubleCollection{4,3}:null,Fill=fill,IsHitTestVisible=false};
+            Canvas.SetLeft(rect,x);Canvas.SetTop(rect,y);canvas.Children.Add(rect);
+        }
+        Outline(Brushes.Black,active?12:7,Brushes.Transparent);
+        Outline(color,active?6:3,new SolidColorBrush(Color.FromArgb(active?(byte)24:(byte)0,30,130,165)));
+        var label=new Border{Background=Brushes.Black,BorderBrush=color,BorderThickness=new Thickness(2),
+            CornerRadius=new CornerRadius(4),Padding=new Thickness(7,2,7,2),IsHitTestVisible=false,
+            Child=new TextBlock{Text=(output?"الترجمة":"القراءة")+(active?" · المحدد":""),Foreground=Brushes.White,
+                FontSize=23,FontWeight=active?FontWeights.Bold:FontWeights.Normal,FlowDirection=FlowDirection.RightToLeft}};
+        Canvas.SetLeft(label,x+4);Canvas.SetTop(label,y>=40?y-38:y+5);canvas.Children.Add(label);
+        if(!active)return;
+        foreach(var p in Handles(bounds)){
+            var square=new Rectangle{Width=19,Height=19,Fill=color,Stroke=Brushes.Black,StrokeThickness=3,IsHitTestVisible=false};
+            Canvas.SetLeft(square,p.X-9.5);Canvas.SetTop(square,p.Y-9.5);canvas.Children.Add(square);
+        }
+    }
     private static Point[] Handles(CropRegion b){double l=b.Left*1280,r=b.Right*1280,t=b.Top*720,d=b.Bottom*720;return [new(l,t),new((l+r)/2,t),new(r,t),new(r,(t+d)/2),new(r,d),new((l+r)/2,d),new(l,d),new(l,(t+d)/2)];}
     private void Begin(Point p){if(Selected is not {} a)return;anchor=p;handle=-1;if(!draw){bool found=false;foreach(var output in new[]{dragOutput}){var b=output?a.PresentationOutput():a.Source;var handles=Handles(b);for(int i=0;i<8;i++)if((handles[i]-p).Length<17){handle=i;found=true;break;}if(found){dragOutput=output;break;}}if(!found){foreach(var output in new[]{dragOutput}){var b=output?a.PresentationOutput():a.Source;if(p.X>=b.Left*1280&&p.X<=b.Right*1280&&p.Y>=b.Top*720&&p.Y<=b.Bottom*720){dragOutput=output;found=true;break;}}if(!found)return;}}original=dragOutput?a.PresentationOutput():a.Source;dragging=true;}
     private void Move(Point p){if(Selected is not {} a)return;double dx=(p.X-anchor.X)/1280,dy=(p.Y-anchor.Y)/720;CropRegion b;if(draw)b=new(Math.Min(anchor.Y,p.Y)/720,Math.Max(anchor.Y,p.Y)/720,Math.Min(anchor.X,p.X)/1280,Math.Max(anchor.X,p.X)/1280);else if(handle>=0){b=original;if(handle is 0 or 6 or 7)b=b with{Left=original.Left+dx};if(handle is 2 or 3 or 4)b=b with{Right=original.Right+dx};if(handle is 0 or 1 or 2)b=b with{Top=original.Top+dy};if(handle is 4 or 5 or 6)b=b with{Bottom=original.Bottom+dy};}else{dx=Math.Clamp(dx,-original.Left,1-original.Right);dy=Math.Clamp(dy,-original.Top,1-original.Bottom);b=new(original.Top+dy,original.Bottom+dy,original.Left+dx,original.Right+dx);}b=ReadingArea.Bound(b);areas[list.SelectedIndex]=dragOutput?a with{Output=b,Appearance=(a.Appearance??new()) with{Position="custom"}}:a with{Source=b};UpdateCoordinates();Render();}

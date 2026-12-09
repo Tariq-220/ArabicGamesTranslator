@@ -4,7 +4,11 @@ namespace GameTranslator.Core;
 /// <summary>Translate only recognized instructions. Never turn a timer, HUD number or scene text into a prompt.</summary>
 public static class ControlPrompts
 {
- private static readonly IReadOnlyDictionary<string,string> Labels=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){["SCROLL"]="تمرير",["SEND"]="إرسال",["OPEN BUCKME"]="فتح باك مي",["CANCEL"]="إلغاء",["CONFIRM"]="تأكيد",["ROTATE"]="تدوير",["NEXT"]="التالي",["PREVIOUS"]="السابق",["RECENTER"]="إعادة التوسيط",["2D VIEW"]="عرض ثنائي الأبعاد",["3D VIEW"]="عرض ثلاثي الأبعاد",["ADD MARKER"]="إضافة علامة",["REMOVE MARKER"]="إزالة العلامة",["SET DESTINATION"]="تعيين الوجهة",["CLOSE MENU"]="إغلاق القائمة",["PUSH/PULL"]="دفع / سحب",["BEND"]="ثني",["RESET"]="إعادة الضبط",["EXIT"]="خروج",["BACK"]="رجوع",["SELECT"]="اختيار",["ZOOM"]="تكبير / تصغير"};
+ private static readonly IReadOnlyDictionary<string,string> Labels=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){["SCROLL"]="تمرير",["SEND"]="إرسال",["OPEN BUCKME"]="فتح باك مي",["CANCEL"]="إلغاء",["CONFIRM"]="تأكيد",["ROTATE"]="تدوير",["NEXT"]="التالي",["PREVIOUS"]="السابق",["RECENTER"]="إعادة التوسيط",["2D VIEW"]="عرض ثنائي الأبعاد",["3D VIEW"]="عرض ثلاثي الأبعاد",["ADD MARKER"]="إضافة علامة",["REMOVE MARKER"]="إزالة العلامة",["SET DESTINATION"]="تعيين الوجهة",["CLOSE MENU"]="إغلاق القائمة",["PUSH/PULL"]="دفع / سحب",["BEND"]="ثني",["RESET"]="إعادة الضبط",["EXIT"]="خروج",["BACK"]="رجوع",["SELECT"]="اختيار",["ZOOM"]="تكبير / تصغير",
+  ["INTERACT"]="تفاعل",["PICK UP"]="التقاط",["JUMP"]="قفز",["RELOAD"]="إعادة التلقيم",
+  ["SPRINT"]="ركض سريع",["AIM"]="تصويب",["FIRE"]="إطلاق النار",["CROUCH"]="انحناء",
+  ["NEXT TAB"]="التبويب التالي",["PREVIOUS TAB"]="التبويب السابق",
+  ["CHANGE CAMERA"]="تغيير الكاميرا",["CHANGE VIEW"]="تغيير العرض",["PHOTO MODE"]="وضع التصوير"};
  private static string Clean(string text)=>Regex.Replace(text.Trim(),@"\s+"," ").Replace("PUSH / PULL","PUSH/PULL",StringComparison.OrdinalIgnoreCase).Replace("2DVIEW","2D VIEW",StringComparison.OrdinalIgnoreCase).Replace("3DVIEW","3D VIEW",StringComparison.OrdinalIgnoreCase);
  private static bool Button(string text)=>Regex.IsMatch(text,@"^[()\[\] ]*[\p{L}©®○◯△□✕×][()\[\] ]*$")||Regex.IsMatch(text,@"^[()\[\] ]*(?:A|B|X|Y|O|L|R|LS|RS|L1|L2|L3|R1|R2|R3|LT|RT|LB|RB|○|◯|△|□|✕|×|ⓐ|ⓑ|ⓧ|ⓨ|®|Ⓡ|Ⓛ)[()\[\] ]*$",RegexOptions.IgnoreCase);
  private static (string Label,string Button,bool Prefix)? Parse(string text){var value=Clean(text);foreach(var label in Labels.Keys.OrderByDescending(k=>k.Length)){if(value.Equals(label,StringComparison.OrdinalIgnoreCase))return(label,"",false);if(value.StartsWith(label+" ",StringComparison.OrdinalIgnoreCase)&&Button(value[(label.Length+1)..]))return(label,value[(label.Length+1)..],false);if(value.EndsWith(" "+label,StringComparison.OrdinalIgnoreCase)&&Button(value[..^(label.Length+1)]))return(label,value[..^(label.Length+1)],true);}return null;}
@@ -17,6 +21,69 @@ public static class ControlPrompts
   var starts=Regex.Matches(joined,@"(?<![A-Za-z])(?:"+string.Join("|",Labels.Keys.OrderByDescending(k=>k.Length).Select(Regex.Escape))+@")(?![A-Za-z])",RegexOptions.IgnoreCase);
   for(int i=0;i<starts.Count;i++){int start=starts[i].Index,end=i+1<starts.Count?starts[i+1].Index:joined.Length;string text=joined[start..end].Trim();if(Ready(text) is null)continue;var selected=new List<TextWord>();int at=0;foreach(var word in line.Words??[]){if(at>=start&&at<end)selected.Add(word);at+=word.Text.Length+1;}var box=selected.Count>0?selected.Select(w=>w.Box).Aggregate((a,b)=>a.Union(b)):line.Box;result.Add(line with{Text=text,Box=box,Words=selected});}return result;
  }));
+ private static readonly Regex ExplicitButton=new(
+  @"^(?:[\[(](?:[ABXY]|L[123BTS]|R[123BTS])[\])]|L[123BTS]|R[123BTS]|[○◯△□✕×ⒶⒷⓍⓎⓐⓑⓧⓨⓇⓁ])$",
+  RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+
+ internal static Reading SpatialLabels(Reading reading,int width,int height)
+ {
+  var labels=new List<TextLine>();
+  foreach(var row in reading.Lines)
+  {
+   var words=row.Words;
+   if(words is not {Count:>1}||Parse(row.Text) is not null||ButtonPrompts.IsPrompt(row.Text)){Add(row);continue;}
+   int start=0;
+   double lineHeight=(row.LineHeight??(row.Box is {} b?b.Bottom-b.Top:.035))*height;
+   for(int i=1;i<=words.Count;i++)
+   {
+    if(i<words.Count&&(words[i].Box.Left-words[i-1].Box.Right)*width<lineHeight*1.35)continue;
+    var group=words.Skip(start).Take(i-start).ToArray();
+    Add(row with{Text=string.Join(" ",group.Select(w=>w.Text)),Box=group.Select(w=>w.Box).Aggregate((a,b)=>a.Union(b)),Words=group});
+    start=i;
+   }
+  }
+  return new(labels);
+
+  void Add(TextLine line)
+  {
+   var pieces=Select(new Reading([line])).Lines;
+   foreach(var piece in pieces.Count>0?pieces:new[]{line})
+   {
+    if(piece.Box is null)continue;
+    var words=piece.Words;
+    var parsed=Parse(piece.Text);
+    if(parsed is {Button:""}){labels.Add(piece with{Text=parsed.Value.Label});continue;}
+    if(words is not {Count:>1})
+    {
+     if(parsed is { } known&&piece.Box is { } b)
+     {
+      double glyphWidth=Math.Min((b.Right-b.Left)*.35,(piece.LineHeight??b.Bottom-b.Top)*height/width*1.25);
+      var textBox=known.Prefix?b with{Left=b.Left+glyphWidth}:b with{Right=b.Right-glyphWidth};
+      labels.Add(piece with{Text=known.Label,Box=textBox});
+     }
+     continue;
+    }
+    bool prompt=ButtonPrompts.IsPrompt(piece.Text);
+    bool prefix=parsed?.Prefix??(ExplicitButton.IsMatch(words[0].Text)||
+        prompt&&(words[0].Text is "X" or "O" or "OPTIONS" or "TOUCHPAD"));
+    var glyph=prefix?words[0]:words[^1];
+    TextWord[] body;
+    if(parsed is not null)
+     body=(prefix?words.Skip(1):words.Take(words.Count-1)).ToArray();
+    else if(prompt&&words.Count>=4&&words[2].Text.Equals("to",StringComparison.OrdinalIgnoreCase))
+     body=words.Skip(3).ToArray();
+    else
+    {
+     if(!ExplicitButton.IsMatch(glyph.Text)&&!(prefix&&prompt))continue;
+     static bool GlyphPart(TextWord word)=>ExplicitButton.IsMatch(word.Text)||word.Text is "+" or "/" or "OPTIONS" or "TOUCHPAD";
+     body=(prefix?words.Skip(1).SkipWhile(GlyphPart):words.Take(words.Count-1).Reverse().SkipWhile(GlyphPart).Reverse()).ToArray();
+    }
+    var label=Clean(string.Join(" ",body.Select(w=>w.Text)));
+    if(label.Length>58||label.Count(char.IsLetter)<2||body.Length>7||PhoneReadingEvidence.IsDialogue(label))continue;
+    labels.Add(piece with{Text=parsed?.Label??label,Words=body,Box=body.Select(w=>w.Box).Aggregate((a,b)=>a.Union(b))});
+   }
+  }
+ }
  public static string Display(string source,string translated,bool image){if(translated.Length==0||image||Parse(source) is not {} p||p.Button.Length==0)return translated;string b=p.Button.Trim('(',')','[',']',' ');b=b.ToUpperInvariant() switch{"A"=>"Ⓐ","B"=>"Ⓑ","X"=>"Ⓧ","Y"=>"Ⓨ","O"=>"○",_=>b};return translated+" \u2066"+b+"\u2069";}
  public static PanelLayout Build(Frame frame,Reading reading){var cells=new List<PanelCell>();var symbols=Frame.Blank(frame.Width,frame.Height);bool hasSymbols=false;foreach(var line in Select(reading).Lines.Where(l=>l.Box is not null).Take(20)){
   var parsed=Parse(line.Text)!.Value;var box=line.Box!.Value;var words=line.Words??[];bool copied=false;

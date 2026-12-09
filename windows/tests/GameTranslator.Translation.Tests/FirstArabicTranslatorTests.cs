@@ -54,6 +54,20 @@ public sealed class FirstArabicTranslatorTests
     }
 
     [Fact]
+    public async Task GeminiCanWinADeepLRaceWithoutGoogle()
+    {
+        var deepL = new PendingEngine();
+        var gemini = new PendingEngine();
+        var race = new FirstArabicTranslator(deepL, gemini, "DeepL", "Gemini Flash");
+        var translation = race.TranslateWithProviderAsync(Source);
+        gemini.Reply.SetResult(Arabic);
+
+        Assert.Equal((Arabic, "Gemini Flash"), await translation.WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.True(deepL.Token.IsCancellationRequested);
+        Assert.Equal("", EngineComparison.Engine("الأسرع تجريبيًا — DeepL + Gemini Flash"));
+    }
+
+    [Fact]
     public async Task AnEnglishReplyDoesNotWin()
     {
         var microsoft = new PendingEngine();

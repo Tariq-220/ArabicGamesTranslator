@@ -99,7 +99,7 @@ public class LatencyRecoveryTests_061
     [Fact]public async Task EditingAnotherCardDoesNotCancelOrRestartTheActiveArea()
     {
         long now=0;int made=0;var engine=new PausedResult();
-        var first=ReadingArea.Menu() with{AutoDetect=false,Source=new(0,1,0,1)};var other=ReadingArea.Menu() with{AutoDetect=false,Source=new(0,1,0,.5)};
+        var first=ReadingArea.Menu() with{AutoDetect=false,SpatialStyle="cover",Source=new(0,1,0,1)};var other=ReadingArea.Menu() with{AutoDetect=false,SpatialStyle="cover",Source=new(0,1,0,.5)};
         using var s=new ReadingAreaSession([first,other],()=>new Reader(made++==0?"A complete message.":"Another complete message."),engine,()=>now);
         var shown=new TaskCompletionSource<AreaCaption>(TaskCreationOptions.RunContinuationsAsynchronously);s.Caption+=c=>{if(c.Id==first.Id&&!c.Clear)shown.TrySetResult(c);};
         await s.ProcessAsync(Frame.Blank(300,200));now=500;await s.ProcessAsync(Frame.Blank(300,200));now=1000;await s.ProcessAsync(Frame.Blank(300,200));await engine.Started.Task.WaitAsync(TimeSpan.FromSeconds(3));
@@ -107,7 +107,7 @@ public class LatencyRecoveryTests_061
     }
     [Fact]public async Task EditedCardRevisionContinuesAfterItsClearSoReceiverCanShowItAgain()
     {
-        long now=0;var area=ReadingArea.Menu() with{AutoDetect=false};using var s=new ReadingAreaSession([area],()=>new Reader("A complete message."),new Engine(),()=>now);
+        long now=0;var area=ReadingArea.Menu() with{AutoDetect=false,SpatialStyle="cover"};using var s=new ReadingAreaSession([area],()=>new Reader("A complete message."),new Engine(),()=>now);
         var oldShown=new TaskCompletionSource<AreaCaption>(TaskCreationOptions.RunContinuationsAsynchronously);var newShown=new TaskCompletionSource<AreaCaption>(TaskCreationOptions.RunContinuationsAsynchronously);long cleared=-1;
         s.Caption+=c=>{if(c.Clear)cleared=c.Revision;else if(c.FontSize==33)newShown.TrySetResult(c);else oldShown.TrySetResult(c);};
         await s.ProcessAsync(Frame.Blank(300,200));now=500;await s.ProcessAsync(Frame.Blank(300,200));await oldShown.Task.WaitAsync(TimeSpan.FromSeconds(3));s.UpdateAreas([area with{FontSize=33}]);now=1000;await s.ProcessAsync(Frame.Blank(300,200));

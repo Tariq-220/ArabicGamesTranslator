@@ -36,6 +36,8 @@ public sealed class GoogleGtxTranslator : ITextTranslator
         _target = string.IsNullOrWhiteSpace(target) ? "ar" : target.ToLowerInvariant();
     }
 
+    public bool SupportsConcurrentAreas => true;
+
     public async Task<string> TranslateAsync(string text, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(text)) return string.Empty;

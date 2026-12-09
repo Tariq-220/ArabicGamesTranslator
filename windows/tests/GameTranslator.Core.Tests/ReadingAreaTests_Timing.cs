@@ -34,7 +34,7 @@ public class ReadingAreaTests_Timing
   Assert.Equal(StabilizerKind.None,standard.Feed(line,0).Kind);
   Assert.Equal(StabilizerKind.None,quick.Feed(line,0).Kind);
   Assert.Equal(StabilizerKind.None,standard.Feed(line,83).Kind);
-  Assert.Equal(StabilizerKind.Translate,quick.Feed(line,50).Kind);
+  Assert.Equal(StabilizerKind.Translate,quick.Feed(line,33).Kind);
   Assert.Equal(StabilizerKind.Translate,standard.Feed(line,166).Kind);
   Assert.Equal(10,(timing with{SettleMs=10}).DialogueSettleMs(true));
  }

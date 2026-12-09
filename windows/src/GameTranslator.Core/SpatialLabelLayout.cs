@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace GameTranslator.Core;
+
+/// <summary>Places translated labels against the measured game text on the original screen.</summary>
+internal static class SpatialLabelLayout
+{
+    internal static PanelLayout Build(Frame crop, Reading labels, Reading allText, TextBox source,
+        int width, int height, bool cover, double? fontPixels=null)
+    {
+        var occupied = allText.Lines.SelectMany(line => line.Words is { Count: > 0 } words
+            ? words.Select(word => word.Box) : line.Box is { } box ? [box] : Array.Empty<TextBox>())
+            .Select(box => box.PlacedIn(source)).ToList();
+        var cells = new List<PanelCell>();
+        foreach (var line in labels.Lines.Take(48))
+        {
+            if (line.Box is not { } local || local.Right <= local.Left || local.Bottom <= local.Top) continue;
+            var text = local.PlacedIn(source);
+            var lineHeight = (line.LineHeight ?? local.Bottom - local.Top) * (source.Bottom - source.Top);
+            var padding = Math.Max(2d / width, lineHeight * height / width * .20);
+            var top = Math.Max(0, text.Top - lineHeight * .24);
+            var bottom = Math.Min(1, text.Bottom + lineHeight * .34);
+            var box = new TextBox(Math.Max(0, text.Left - padding), top, Math.Min(1, text.Right + padding), bottom);
+            var background = "#161C28";
+            var foreground = "#FFFFFF";
+            if (cover)
+            {
+                var color = SpatialText.Sample(crop, local);
+                background = $"#{color[0]:X2}{color[1]:X2}{color[2]:X2}";
+                foreground = (color[0] * 299 + color[1] * 587 + color[2] * 114) >= 145000 ? "#141820" : "#FFFFFF";
+                foreach (var peer in occupied.Where(p => p.Top < text.Bottom && p.Bottom > text.Top))
+                {
+                    if (peer.Right <= text.Left) box = box with { Left = Math.Max(box.Left, (text.Left + peer.Right) / 2) };
+                    if (peer.Left >= text.Right) box = box with { Right = Math.Min(box.Right, (text.Right + peer.Left) / 2) };
+                }
+                foreach (var peer in occupied.Where(p => p.Left < text.Right && p.Right > text.Left))
+                {
+                    if (peer.Bottom <= text.Top) box = box with { Top = Math.Max(box.Top, (text.Top + peer.Bottom) / 2) };
+                    if (peer.Top >= text.Bottom) box = box with { Bottom = Math.Min(box.Bottom, (text.Bottom + peer.Top) / 2) };
+                }
+            }
+            else
+            {
+                var leftEdge = text.Left - padding * 2;
+                var rightEdge = text.Right + padding * 2;
+                double leftLimit = 0, rightLimit = 1;
+                foreach (var peer in occupied.Where(p => p.Top < text.Bottom && p.Bottom > text.Top))
+                {
+                    if (peer.Right <= text.Left + 1d / width) leftLimit = Math.Max(leftLimit, peer.Right + padding);
+                    if (peer.Left >= text.Right - 1d / width) rightLimit = Math.Min(rightLimit, peer.Left - padding);
+                }
+                var desired = Math.Max((text.Right - text.Left) * 1.45, lineHeight * height / width * 4);
+                var minimum = Math.Min(desired, Math.Max((text.Right - text.Left) * .78, lineHeight * height / width * 2.5));
+                var rightGap = rightLimit - rightEdge;
+                var leftGap = leftEdge - leftLimit;
+                if (rightGap >= desired || rightGap >= minimum && rightGap >= leftGap)
+                    box = new(rightEdge, top, Math.Min(rightLimit, rightEdge + desired), bottom);
+                else if (leftGap >= minimum)
+                    box = new(Math.Max(leftLimit, leftEdge - desired), top, leftEdge, bottom);
+                else
+                    continue;
+                occupied.Add(box);
+            }
+            var letters = line.Text.Where(char.IsLetter).ToArray();
+            cells.Add(new(line.Text, "", box, background, foreground, fontPixels/height??lineHeight,
+                Heading: letters.Length > 0 && letters.All(char.IsUpper)));
+        }
+        // The paired TV already supports fixed geometry and per-cell backgrounds on map panels.
+        return new(width, height, "map", null, cells);
+    }
+}

@@ -37,19 +37,58 @@ public static class SourceCardLayout
  // Use measured text boxes, leaving the game's icons and numeric values visible.
  internal static PanelLayout BuildMapOverlay(Frame frame,Reading reading,double? fontPixels)
  {
-  var cells=new List<PanelCell>();
-  foreach(var line in reading.Lines.Where(l=>l.Box is not null&&!MapFieldText.NumericToken(l.Text)).Take(24)){
-   var box=line.Box!.Value;
+  var rows=reading.Lines.Where(l=>l.Box is not null).OrderBy(l=>l.Box!.Value.Top).ToArray();
+  var blocks=new List<List<TextLine>>();
+  bool IsProse(TextLine line)=>MapFieldText.Role(line.Text).Length==0&&line.Text.Any(char.IsLower)&&
+      line.Text.Split(' ',StringSplitOptions.RemoveEmptyEntries).Length>=2;
+  foreach(var row in rows.Where(l=>!MapFieldText.NumericToken(l.Text)).Take(32))
+  {
+   var box=row.Box!.Value;
    if(box.Right<=box.Left||box.Bottom<=box.Top)continue;
-   double height=box.Bottom-box.Top;
-   var cover=new TextBox(Math.Max(0,box.Left-2d/frame.Width),Math.Max(0,box.Top-height*.10),
-       Math.Min(1,box.Right+2d/frame.Width),Math.Min(1,box.Bottom+height*.20));
-   var color=SpatialText.Sample(frame,box);
-   bool heading=line.Text.Any(char.IsLetter)&&line.Text.Where(char.IsLetter).All(char.IsUpper);
-   cells.Add(new(line.Text,"",cover,$"#{color[0]:X2}{color[1]:X2}{color[2]:X2}","#FFFFFF",
-       fontPixels/frame.Height??line.LineHeight??height,Heading:heading));
+   var prior=blocks.LastOrDefault();
+   var last=prior?.Last();
+   var h=row.LineHeight??box.Bottom-box.Top;
+   if(last?.Box is {} above&&IsProse(last)&&IsProse(row)&&!Regex.IsMatch(last.Text,@"[.!?]$")&&
+      box.Top>=above.Bottom-h*.10&&box.Top-above.Bottom<h*.75&&Math.Abs(above.Left-box.Left)<h*frame.Height/frame.Width)
+    prior!.Add(row);
+   else blocks.Add([row]);
+  }
+  var cells=new List<PanelCell>();
+  foreach(var block in blocks)
+  {
+   var box=block.Select(l=>l.Box!.Value).Aggregate((a,b)=>a.Union(b));
+   double height=block.Select(l=>l.LineHeight??l.Box!.Value.Bottom-l.Box.Value.Top).Min();
+   var peers=rows.Where(l=>!block.Contains(l)).Select(l=>l.Box!.Value).ToArray();
+   double top=Math.Max(0,box.Top-height*.24),bottom=Math.Min(1,box.Bottom+height*.34);
+   double left=Math.Max(0,box.Left-height*frame.Height/frame.Width*.24);
+   double right=Math.Min(1,box.Right+height*frame.Height/frame.Width*.32);
+   foreach(var peer in peers)
+   {
+    if(peer.Right>box.Left&&peer.Left<box.Right){
+     if(peer.Bottom<=box.Top)top=Math.Max(top,(box.Top+peer.Bottom)/2);
+     if(peer.Top>=box.Bottom)bottom=Math.Min(bottom,(box.Bottom+peer.Top)/2);
+    }
+    if(peer.Bottom>box.Top&&peer.Top<box.Bottom){
+     if(peer.Right<=box.Left)left=Math.Max(left,(box.Left+peer.Right)/2);
+     if(peer.Left>=box.Right)right=Math.Min(right,(box.Right+peer.Left)/2);
+    }
+   }
+   var color=NoticeBackground(frame,box);
+   string text=string.Join(' ',block.Select(l=>l.Text));
+   bool heading=text.Any(char.IsLetter)&&text.Where(char.IsLetter).All(char.IsUpper);
+   cells.Add(new(text,"",new(left,top,right,bottom),$"#{color[0]:X2}{color[1]:X2}{color[2]:X2}","#FFFFFF",
+       fontPixels/frame.Height??height,Heading:heading));
   }
   return new(frame.Width,frame.Height,"map",null,cells);
+ }
+
+ internal static PanelLayout MaskMapText(PanelLayout panel)
+ {
+  var factor=Math.Min(1,Math.Min(960d/panel.Width,540d/panel.Height));
+  var mask=Frame.Blank(Math.Max(1,(int)(panel.Width*factor)),Math.Max(1,(int)(panel.Height*factor)));
+  foreach(var cell in panel.Cells.Where(c=>!string.IsNullOrWhiteSpace(c.Text)))
+   SpatialText.Fill(mask,cell.Box,Convert.FromHexString(cell.Background.AsSpan(1)));
+  return panel with{Image=SpatialText.Png(mask,true,960,540)};
  }
 
  public static PanelLayout BuildMap(Frame frame,Reading reading)

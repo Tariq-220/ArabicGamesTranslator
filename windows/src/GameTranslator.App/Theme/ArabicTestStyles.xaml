@@ -94,10 +94,22 @@
                       AutomationProperties.Name="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}" Padding="10,6"
                       Background="#25354B" Foreground="White" BorderBrush="#506782"
                       MinHeight="42" HorizontalContentAlignment="Stretch">
-          <DockPanel>
+          <ToggleButton.Template>
+            <ControlTemplate TargetType="ToggleButton">
+              <Border x:Name="HeaderSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="HeaderSurface" Property="Background" Value="#344B66"/></Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="HeaderSurface" Property="BorderBrush" Value="#8DEAFF"/></Trigger>
+                <Trigger Property="IsChecked" Value="True"><Setter TargetName="HeaderSurface" Property="Background" Value="#2C425D"/></Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </ToggleButton.Template>
+          <DockPanel TextElement.Foreground="#F4F7FA">
             <TextBlock x:Name="Indicator" DockPanel.Dock="Left" Text="+" FontSize="19"
                        FontWeight="Bold" Margin="5,0" VerticalAlignment="Center"/>
-            <TextBlock Text="{TemplateBinding Header}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+            <TextBlock Text="{Binding Header, RelativeSource={RelativeSource AncestorType=Expander}}" TextWrapping="Wrap" VerticalAlignment="Center"/>
           </DockPanel>
         </ToggleButton>
         <Border x:Name="SectionBody" Background="#172233" Padding="6" Visibility="Collapsed">
