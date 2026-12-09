@@ -14,6 +14,6 @@ public final class LocalModelsActivity extends Activity {
   status=Ui.text(this,"",16);root.addView(status);root.addView(Ui.text(this,"المصادر: QuickMT (CC-BY-4.0)، جسر (Apache-2.0)، ومحرك CTranslate2 من تنفيذ Hearth. نتحقق من SHA-256 قبل تفعيل كل حزمة. لا تستورد APK أو ملفات تشغيل ضمن حزمة النموذج.",13));Ui.button(this,root,"رجوع",false,this::finish);ScrollView scroll=new ScrollView(this);scroll.addView(root);Ui.page(this,scroll);}
  private void startDownload(String model,android.net.Uri uri){if(LocalModelDownloadService.running)return;Intent intent=new Intent(this,LocalModelDownloadService.class).putExtra("model",model);if(uri!=null)intent.setData(uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);try{startForegroundService(intent);}catch(RuntimeException e){LocalModelDownloadService.message="تعذر بدء التنزيل؛ أعد فتح صفحة النماذج وحاول.";}}
  @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==42&&result==RESULT_OK&&data!=null&&data.getData()!=null)startDownload(importing,data.getData());}
- @Override protected void onResume(){super.onResume();LiveTools.size(this);ui.post(refresh);}
+ @Override protected void onResume(){super.onResume();ui.post(refresh);}
  @Override protected void onPause(){ui.removeCallbacks(refresh);super.onPause();}
 }

@@ -16,16 +16,21 @@
   let qualityFrames = 0;
   try { const q = video.getVideoPlaybackQuality && video.getVideoPlaybackQuality(); qualityFrames = q && Number.isFinite(q.totalVideoFrames) ? q.totalVideoFrames : 0; } catch (e) { /* use playback time */ }
   const playbackTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
-  const count = qualityFrames + ':' + playbackTime;
+  const mode = window.__arabicRegion || 'subtitles';
+  const full = !!window.__arabicCardsFull;
+  const rect = full ? [0,0,1,1] : Array.isArray(window.__arabicBounds) && window.__arabicBounds.length === 4 && window.__arabicBounds.every(Number.isFinite) ? window.__arabicBounds : mode === 'phoneRight' ? [.55,.08,.44,.89] : mode === 'phoneLeft' ? [.01,.08,.44,.89] : mode === 'all' ? [0,0,1,1] : mode === 'left' ? [0,0,.65,1] : mode === 'right' ? [.35,0,.65,1] : [.10,.62,.80,.35];
+  const count = [qualityFrames, playbackTime, ...rect].join(':');
   let state = window.__arabicGameReader;
   if (!state || state.video !== video || state.stream !== video.srcObject) {
+    if (video.style) {
+      video.style.setProperty('object-fit', 'contain', 'important');
+      video.style.setProperty('object-position', 'center', 'important');
+    }
     state = window.__arabicGameReader = {video, stream: video.srcObject, count: null, canvas: document.createElement('canvas')};
   }
   if (state.count === count) return output('WAIT_FRAME');
   try {
     // Crop before transferring a frame to Android: subtitle area only, no entire-screen copy.
-    const mode = window.__arabicRegion || 'subtitles';
-    const rect = window.__arabicCardsFull ? [0,0,1,1] : Array.isArray(window.__arabicBounds) && window.__arabicBounds.length === 4 && window.__arabicBounds.every(Number.isFinite) ? window.__arabicBounds : mode === 'phoneRight' ? [.55,.08,.44,.89] : mode === 'phoneLeft' ? [.01,.08,.44,.89] : mode === 'all' ? [0,0,1,1] : mode === 'left' ? [0,0,.65,1] : mode === 'right' ? [.35,0,.65,1] : [.10,.62,.80,.35];
     const sx = Math.floor(video.videoWidth * rect[0]), sy = Math.floor(video.videoHeight * rect[1]);
     const sw = Math.max(1, Math.floor(video.videoWidth * rect[2])), sh = Math.max(1, Math.floor(video.videoHeight * rect[3]));
     const scale = Math.min(1, (window.__arabicCardsFull ? 1280 : mode === 'subtitles' ? 1000 : 1280) / sw);
@@ -36,6 +41,6 @@
     let image = canvas.toDataURL('image/jpeg', .80);
     if (image.length >= 800000) image = canvas.toDataURL('image/jpeg', .50);
     state.count = count;
-    return output('FRAME', {image,full: !!window.__arabicCardsFull,dialogueBounds: window.__arabicBounds});
+    return output('FRAME', {image,full,aspect: video.videoWidth / video.videoHeight,dialogueBounds: window.__arabicBounds});
   } catch (e) { return output('CAPTURE_BLOCKED'); }
 })();

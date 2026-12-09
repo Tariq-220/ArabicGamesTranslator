@@ -16,7 +16,7 @@ import java.io.*;
 /** The official Xbox page stays intact; translation and local audio controls are separate. */
 public final class XboxActivity extends Activity {
  private AreaCaptionLayer areaLayer;private final java.util.Map<String,Long> areaRevisions=new java.util.HashMap<>();
- private SessionDashboard dashboard;private WebView browser;private TextView status,caption;private Button startButton,stopButton,soundButton;
+ private SessionDashboard dashboard;private FrameLayout videoHost;private double streamAspect;private WebView browser;private TextView status,caption;private Button startButton,stopButton,soundButton;
  private ProximityDisplay proximity;
  private View darkCover;private float previousBrightness;private int previousSystemUi;
  private String script,audioScript;private boolean phoneMuted=true;
@@ -62,9 +62,12 @@ public final class XboxActivity extends Activity {
     try{
      Object raw=new JSONTokener(value).nextValue();if(!(raw instanceof String))return;JSONObject frame=new JSONObject((String)raw);
      switch(frame.getString("status")){
-      case "FRAME":String encoded=frame.getString("image");int comma=encoded.indexOf(',');if(comma>0&&encoded.length()<800000){byte[] bytes=Base64.decode(encoded.substring(comma+1),Base64.DEFAULT);if(reading.active()&&CaptureService.acceptsDirect())CaptureService.directJpeg(bytes,frame.optBoolean("full",false),0,frameRegion(frame));else if(frame.optBoolean("full",false))PhoneVideoPreview.jpeg(bytes);}break;
+      case "FRAME":
+       double aspect=frame.optDouble("aspect",0);
+       if(aspect>=.5&&aspect<=3&&aspect!=streamAspect){streamAspect=aspect;fitStream();}
+       String encoded=frame.getString("image");int comma=encoded.indexOf(',');if(comma>0&&encoded.length()<800000){byte[] bytes=Base64.decode(encoded.substring(comma+1),Base64.DEFAULT);if(reading.active()&&CaptureService.acceptsDirect())CaptureService.directJpeg(bytes,frame.optBoolean("full",false),0,frameRegion(frame));else if(frame.optBoolean("full",false))PhoneVideoPreview.jpeg(bytes);}break;
       case "CAPTURE_BLOCKED":Status.message="المشغّل يمنع قراءة الفيديو. جرّب مشاركة الشاشة إذا سمح بها النظام.";reading.stop();CaptureService.pauseDirect();updateButtons();break;
-      case "WAIT_VIDEO":Status.message="بانتظار فيديو Xbox. اختر جهازك وشغّل اللعبة داخل الصفحة.";break;
+      case "WAIT_VIDEO":if(streamAspect!=0){streamAspect=0;fitStream();}Status.message="بانتظار فيديو Xbox. اختر جهازك وشغّل اللعبة داخل الصفحة.";break;
      }
     }catch(Exception e){Status.message="لم تصل صورة فيديو صالحة. افتح تفاصيل الترجمة من القائمة.";}
    });
@@ -91,7 +94,7 @@ public final class XboxActivity extends Activity {
   soundButton=Ui.button(this,controls,"",false,()->{phoneMuted=!phoneMuted;getPreferences(0).edit().putBoolean("phoneMuted",phoneMuted).apply();applyAudio();updateButtons();});weight(soundButton,1.4f);root.addView(controls);updateButtons();
   root.addView(new ConnectionBar(this));
   status=Ui.text(this,"اختر جهاز Xbox، ثم اضغط بدء الترجمة بعد ظهور اللعبة.",12);status.setMaxLines(3); // Details remain available from the session menu; fixed ConnectionBar stays visible.
-  FrameLayout video=new FrameLayout(this);root.addView(video,new LinearLayout.LayoutParams(-1,0,1));
+  FrameLayout video=new FrameLayout(this);videoHost=video;root.addView(video,new LinearLayout.LayoutParams(-1,0,1));
   areaLayer=new AreaCaptionLayer(this);
   browser=new WebView(this);browser.setBackgroundColor(Color.BLACK);WebSettings settings=browser.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);settings.setMediaPlaybackRequiresUserGesture(false);settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);settings.setSafeBrowsingEnabled(true);
   CookieManager.getInstance().setAcceptCookie(true);CookieManager.getInstance().setAcceptThirdPartyCookies(browser,true);
@@ -100,12 +103,24 @@ public final class XboxActivity extends Activity {
    @Override public void onPageFinished(WebView view,String url){if(!isXbox(url))Status.message="أكمل الدخول في صفحة Microsoft الرسمية.";else applyAudio();}
   });browser.setWebChromeClient(new WebChromeClient(){@Override public void onPermissionRequest(PermissionRequest request){request.deny();}});
   video.addView(browser,new FrameLayout.LayoutParams(-1,-1));
-  video.addView(areaLayer,new FrameLayout.LayoutParams(-1,-1));Ui.fitVideoLayer(video,areaLayer);
+  video.addView(areaLayer,new FrameLayout.LayoutParams(-1,-1));video.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol||b-t!=ob-ot)fitStream();});
   caption=Ui.text(this,"",19);caption.setGravity(Gravity.CENTER);caption.setTextDirection(View.TEXT_DIRECTION_RTL);caption.setPadding(Ui.dp(this,12),Ui.dp(this,8),Ui.dp(this,12),Ui.dp(this,8));caption.setBackground(Ui.background(this,0xee0b111c));caption.setVisibility(View.GONE);
   FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);cp.setMargins(Ui.dp(this,8),0,Ui.dp(this,8),Ui.dp(this,8));video.addView(caption,cp);
   dashboard=new SessionDashboard(this,root,video);dashboard.status(status);PhoneInsets.fit(root);setContentView(root);
   try{script=asset("xbox-frame.js");audioScript=asset("phone-audio.js");}catch(Exception e){Status.message="تعذر تحميل قارئ الفيديو.";finish();return;}
   startForegroundService(new Intent(this,CaptureService.class).setAction("direct"));browser.loadUrl("https://www.xbox.com/remoteplay");
+ }
+ private void fitStream(){
+  if(videoHost==null||browser==null||videoHost.getWidth()==0||videoHost.getHeight()==0)return;
+  int width=videoHost.getWidth(),height=videoHost.getHeight();
+  if(streamAspect>0){
+   width=Math.min(width,(int)Math.round(height*streamAspect));
+   height=Math.min(height,(int)Math.round(width/streamAspect));
+  }
+  FrameLayout.LayoutParams current=(FrameLayout.LayoutParams)browser.getLayoutParams();
+  if(current.width==width&&current.height==height&&current.gravity==Gravity.CENTER)return;
+  browser.setLayoutParams(new FrameLayout.LayoutParams(width,height,Gravity.CENTER));
+  areaLayer.setLayoutParams(new FrameLayout.LayoutParams(width,height,Gravity.CENTER));
  }
  private String asset(String name)throws IOException{try(InputStream in=getAssets().open(name)){ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1)out.write(b,0,n);return out.toString(StandardCharsets.UTF_8.name());}}
  private void applyAudio(){if(browser!=null&&audioScript!=null&&isXbox(browser.getUrl()))browser.evaluateJavascript("window.__arabicPhoneMuted="+phoneMuted+";\n"+audioScript,null);}

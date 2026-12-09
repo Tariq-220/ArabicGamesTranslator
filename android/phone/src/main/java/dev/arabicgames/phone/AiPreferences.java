@@ -15,8 +15,9 @@ final class AiPreferences {
  private static volatile Config session;
  static SharedPreferences prefs(Context c){return c.getSharedPreferences("translation",Context.MODE_PRIVATE);}
  static String defaultModel(String provider){return NATIVE.equals(provider)?"quickmt-en-ar":LOCAL.equals(provider)?"local":GOOGLE.equals(provider)?"google-gtx":LAN.equals(provider)?"quickmt":DEEPL.equals(provider)?"auto":OPENAI.equals(provider)?"gpt-5.4-mini":"gemini-3.5-flash-lite";}
- static String label(String provider){return NATIVE.equals(provider)?"محلي على الجوال":GOOGLE.equals(provider)?"Google — بدون مفتاح":LAN.equals(provider)?"نموذج على الكمبيوتر":DEEPL.equals(provider)?"DeepL":OPENAI.equals(provider)?"OpenAI":GEMINI.equals(provider)?"Gemini":"محلي";}
+ static String label(String provider){return NATIVE.equals(provider)?"محلي على الجوال":GOOGLE.equals(provider)?"Google — بدون مفتاح":LAN.equals(provider)?"نموذج على الكمبيوتر":DEEPL.equals(provider)?"DeepL":OPENAI.equals(provider)?"OpenAI":GEMINI.equals(provider)?"Gemini":"Google ML Kit · دون إنترنت";}
  static String provider(Context c){Config active=session;return active!=null?active.provider:prefs(c).getString("provider",LOCAL);}
+ static boolean memoryOnly(Context c){return prefs(c).getBoolean("reviewedOnly",false);}
  static boolean cloud(Context c){Config active=session;return active!=null?active.cloud():!NATIVE.equals(provider(c))&&!LOCAL.equals(provider(c))&&prefs(c).getBoolean("consent",false);}
  static boolean sessionOnly(String provider){Config active=session;return active!=null&&active.provider.equals(provider);}
  static void clearSession(){session=null;}

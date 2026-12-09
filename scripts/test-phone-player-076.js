@@ -29,3 +29,12 @@ video.currentTime += .1;
 assert.equal(run().status, 'FRAME');
 assert.equal(draw[0], video, 'An extra live thumbnail must not suppress the gameplay stream.');
 assert.equal(run().status, 'WAIT_FRAME');
+
+context.window.__arabicCardsFull = true;
+const editorFrame = run();
+assert.equal(editorFrame.status, 'FRAME', 'Opening the editor refreshes even a stationary frame.');
+assert.equal(editorFrame.full, true);
+assert.equal(editorFrame.aspect, 16 / 9);
+assert.equal(draw[3], 1280);
+assert.equal(draw[4], 720);
+assert.equal(run().status, 'WAIT_FRAME');

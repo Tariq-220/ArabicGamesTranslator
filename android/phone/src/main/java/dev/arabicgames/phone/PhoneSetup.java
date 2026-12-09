@@ -90,6 +90,8 @@ public final class PhoneSetup extends Activity {
         root.addView(label);
         root.addView(Ui.text(activity, title, 25));
         ScrollView scroll = new ScrollView(activity);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(Ui.BG);
         scroll.addView(root);
         if (navigation) Ui.page(activity, scroll);
         else {

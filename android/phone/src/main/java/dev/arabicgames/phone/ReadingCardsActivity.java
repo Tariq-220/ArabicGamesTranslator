@@ -81,7 +81,7 @@ public final class ReadingCardsActivity extends Activity {
   int available=((View)previewHost.getParent()).getHeight();
   if(width<=0)width=getResources().getDisplayMetrics().widthPixels;
   if(available<=0)available=getResources().getDisplayMetrics().heightPixels;
-  int compact=Math.min(width*9/16+Ui.dp(this,48),available*45/100);
+  int compact=Math.min(width*9/16+Ui.dp(this,48),available*55/100);
   settings.setVisibility(expanded?View.GONE:View.VISIBLE);
   LinearLayout.LayoutParams old=(LinearLayout.LayoutParams)previewHost.getLayoutParams();
   int height=expanded?0:compact;float weight=expanded?1:0;
