@@ -278,7 +278,12 @@ public final class CaptureService extends Service {
       busy.set(false);return;
      }
      if(!gate.accept(text,now,DialogueRegion.settle(text,isLocal()?LocalTiming.settle(this):ReadingOptions.settleMs(this)))){CardDiagnostics.state("dialogue","بانتظار استقرار الحوار");PipelineLog.event("dialogue","settling","بانتظار ثبات النص قبل إرساله",text);busy.set(false);return;}
-     CardDiagnostics.state("dialogue","جارٍ الترجمة");Status.source=text;String known=gate.cached(text);
+     Status.source=text;
+     if(getSharedPreferences("reading",0).getBoolean("history",true)){
+      String remembered=DialogueStore.get(this).remembered(AiPreferences.game(this),text);
+      if(remembered!=null){publishReady(text,remembered,now,readDone,generation,"ذاكرة الجهاز · DeepL");return;}
+     }
+     CardDiagnostics.state("dialogue","جارٍ الترجمة");String known=gate.cached(text);
      if(known!=null){publishReady(text,known,now,readDone,generation,"ذاكرة الترجمة — "+(engine!=null&&engine.cloud()?engine.label():"محلي"));return;}
      if(engine!=null&&(engine.cloud()||AiPreferences.NATIVE.equals(engine.provider)||AiPreferences.LOCAL.equals(engine.provider))){
       if(readDone>=cloudRetryAfter){if(localQueue.offer(text,generation,now,readDone)){PipelineMetrics.queued.incrementAndGet();PipelineLog.event("dialogue","queued","الحوار في قائمة الترجمة",text);}}else{CardDiagnostics.state("dialogue","بانتظار مهلة إعادة محاولة المحرك");PipelineLog.event("dialogue","retry_wait","مهلة الخدمة بعد فشل طلب سابق",text);}busy.set(false);drainLocalQueue();return;

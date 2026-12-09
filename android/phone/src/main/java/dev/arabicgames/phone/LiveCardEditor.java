@@ -11,10 +11,11 @@ final class LiveCardEditor extends LinearLayout {
     private final Activity activity;
     private final JSONArray cards;
     private final FrameLayout picture;
-    private final LinearLayout settings;
+    private final ScrollView settings;
     private final Button expand;
     private CardPreview editor;
     private boolean enlarged;
+    private final Button outputTool;
 
     LiveCardEditor(Activity activity, Runnable close) {
         super(activity);
@@ -39,16 +40,18 @@ final class LiveCardEditor extends LinearLayout {
         LinearLayout tools = new LinearLayout(activity);
         addView(tools);
         addTool(tools, "مربع القراءة", false);
-        addTool(tools, "مربع الظهور", true);
-        settings = Ui.column(activity);
-        addView(settings);
+        outputTool=addTool(tools, "مربع الظهور", true);
+        settings = new ScrollView(activity);
+        LinearLayout settingsContent = Ui.column(activity);
+        settings.addView(settingsContent);
+        addView(settings,new LinearLayout.LayoutParams(-1,0,1));
         Spinner picker = new Spinner(activity);
         String[] labels=new String[cards.length()];
         for(int i=0;i<labels.length;i++)labels[i]=cards.optJSONObject(i).optString("name");
         picker.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,labels));
-        settings.addView(picker);
+        settingsContent.addView(picker);
         LinearLayout fields = Ui.column(activity);
-        settings.addView(fields);
+        settingsContent.addView(fields);
         picker.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onNothingSelected(AdapterView<?> parent) {}
             @Override public void onItemSelected(AdapterView<?> parent,View view,int position,long id) {
@@ -63,6 +66,7 @@ final class LiveCardEditor extends LinearLayout {
         JSONObject card=cards.optJSONObject(index);
         if(card==null)return;
         editor=new CardPreview(activity,card,ReadingCards.COLORS[index%ReadingCards.COLORS.length],()->ReadingCards.save(activity,cards));
+        outputTool.setVisibility(LabelPlacement.applies(card.optString("kind"))?GONE:VISIBLE);
         picture.removeAllViews();
         picture.addView(editor,new FrameLayout.LayoutParams(-1,-1));
         fields.removeAllViews();
@@ -74,6 +78,8 @@ final class LiveCardEditor extends LinearLayout {
             enabled.setOnCheckedChangeListener((button,on)->save(card,"enabled",on));
             fields.addView(enabled);
         }
+        if(LabelPlacement.applies(card.optString("kind")))
+            LabelPlacement.picker(activity,fields,card,()->ReadingCards.save(activity,cards));
         if("map".equals(card.optString("kind")))MapCardPolicy.picker(activity,fields,card,()->ReadingCards.save(activity,cards));
         if("notification".equals(card.optString("kind")))
             ReadingCardsActivity.number(fields,"حجم خط التنبيه",card.optInt("fontSize",28),14,96,2,value->save(card,"fontSize",value));
@@ -83,11 +89,12 @@ final class LiveCardEditor extends LinearLayout {
         try{card.put(key,value);ReadingCards.save(activity,cards);}catch(JSONException ignored){}
     }
 
-    private void addTool(LinearLayout tools,String label,boolean output){
+    private Button addTool(LinearLayout tools,String label,boolean output){
         Button button=Ui.button(activity,tools,label,false,()->{
             if(editor!=null){editor.output=output;editor.invalidate();}
         });
         button.setLayoutParams(new LinearLayout.LayoutParams(0,Ui.dp(activity,48),1));
+        return button;
     }
 
     private void layoutEditor(){

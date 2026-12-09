@@ -5,13 +5,14 @@ import com.google.mlkit.vision.common.InputImage;import com.google.mlkit.vision.
 import org.json.*;import java.util.*;import java.util.concurrent.*;import java.util.concurrent.atomic.AtomicBoolean;import java.util.function.*;
 /** Independent auxiliary channels: one OCR, one pending translation per card, no shared dialogue candidate. */
 final class PhoneAreas implements AutoCloseable {
- static final class Row {String source,text="",background,foreground;RectF box;boolean heading;int proposedColor,colorVotes;Row(String s,RectF b,String bg,String fg,boolean h){source=s;box=b;background=bg;foreground=fg;heading=h;}}
- private static final class State {JSONObject card;List<Row> rows=new ArrayList<>();String candidate="",page="",rendered="";long lastPublish,mapProofAt;boolean translationScheduled;Runnable scheduledTranslation,missingClear;long missingSince;final Map<String,Long> firstRead=new HashMap<>();String pendingPage="";long pendingPageAt;long since,readAt,seen,generation,revision,retryAt;int failures;boolean busy,visible;String sourceImage="",imageKey="";int captureWidth=400,captureHeight=800;RectF layout;final Map<String,Long> rowSeen=new HashMap<>();final Set<String> failedPass=new HashSet<>();State(JSONObject c){card=c;}}
+ static final class Row {String source,text="",background,foreground;RectF box;boolean heading,glyph;int proposedColor,colorVotes;Row(String s,RectF b,String bg,String fg,boolean h){source=s;box=b;background=bg;foreground=fg;heading=h;}}
+ private static final class State {JSONObject card;List<Row> rows=new ArrayList<>();String candidate="",page="",rendered="";long lastPublish,mapProofAt;boolean translationScheduled;Runnable scheduledTranslation,missingClear;long missingSince;final Map<String,Long> firstRead=new HashMap<>();String pendingPage="";long pendingPageAt;long since,readAt,seen,generation,revision,retryAt;int failures;boolean busy,visible;String sourceImage="",imageKey="";int captureWidth=400,captureHeight=800,frameWidth=1920,frameHeight=1080;List<RectF> glyphs=Collections.emptyList();RectF layout;final Map<String,Long> rowSeen=new HashMap<>();final Set<String> failedPass=new HashSet<>();State(JSONObject c){card=c;}}
  private static final java.util.concurrent.atomic.AtomicLong REVISIONS=new java.util.concurrent.atomic.AtomicLong();
  private final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());private final Context context;private final Function<String,CompletableFuture<String>> translate;private final Consumer<JSONObject> output;
  private Function<List<String>,CompletableFuture<List<String>>> batch;private BooleanSupplier canBatch=()->false;
  synchronized void batch(Function<List<String>,CompletableFuture<List<String>>> provider,BooleanSupplier available){batch=provider;canBatch=available;}
  private String memoryKey="";
+ private final Paint labelPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
  private final ExecutorService analysisWorker=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"card-image-analysis");t.setDaemon(true);return t;});
  private final TextRecognizer reader;private final AtomicBoolean reading=new AtomicBoolean();private final List<State> states=new ArrayList<>();private final Map<String,String> cache=new LinkedHashMap<>();private int cursor;private volatile boolean closed;
  PhoneAreas(Context c,Function<String,CompletableFuture<String>> translate,Consumer<JSONObject> output){this(c,translate,output,TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS));}
@@ -19,11 +20,43 @@ final class PhoneAreas implements AutoCloseable {
  synchronized void reload(){String key=AiPreferences.game(context)+"|"+AiPreferences.provider(context);try{key+="|"+AiPreferences.read(context).model;}catch(Exception ignored){}if(!memoryKey.equals(key)){memoryKey=key;cache.clear();try{JSONObject saved=new JSONObject(context.getSharedPreferences("area-memory",0).getString(memoryKey,"{}"));Iterator<String> keys=saved.keys();while(keys.hasNext()&&cache.size()<128){String k=keys.next(),value=saved.optString(k);if(!value.isEmpty()&&!FormalArabic.needsRephrase(k,value))cache.put(k,value);}}catch(JSONException ignored){}}List<State> updated=new ArrayList<>();JSONArray cards=ReadingCards.load(context);for(int i=0;i<cards.length();i++){JSONObject c=cards.optJSONObject(i);if(ReadingOptions.onlyDialogue(context)||c==null||!c.optBoolean("enabled")||"dialogue".equals(c.optString("kind")))continue;State same=null;for(State old:states)if(old.card.optString("id").equals(c.optString("id"))&&old.card.toString().equals(c.toString())){same=old;break;}updated.add(same==null?new State(c):same);}for(State old:states)if(!updated.contains(old))clear(old);states.clear();states.addAll(updated);cursor=0;}
  synchronized boolean needsFrame(){long now=SystemClock.elapsedRealtime();return !closed&&!reading.get()&&states.stream().anyMatch(s->now-s.readAt>=readInterval(s,now));}
  void offer(Bitmap full){State selected=null;long now=SystemClock.elapsedRealtime();synchronized(this){if(closed||reader==null||states.isEmpty()||reading.get())return;for(int i=0;selected==null&&i<states.size();i++){State s=states.get(cursor++%states.size());if(now-s.readAt>=readInterval(s,now)){s.readAt=now;selected=s;break;}}}if(selected==null||!reading.compareAndSet(false,true))return;selected.readAt=now;State s=selected;Bitmap crop=null;
-  try{float[] b=ReadingCards.bounds(s.card,"source");int x=Math.min(full.getWidth()-1,(int)(b[0]*full.getWidth())),y=Math.min(full.getHeight()-1,(int)(b[1]*full.getHeight()));crop=Bitmap.createBitmap(full,x,y,Math.max(1,Math.min(full.getWidth()-x,(int)(b[2]*full.getWidth()))),Math.max(1,Math.min(full.getHeight()-y,(int)(b[3]*full.getHeight()))));if(crop==full)crop=full.copy(Bitmap.Config.ARGB_8888,false);Bitmap image=crop;s.captureWidth=image.getWidth();s.captureHeight=image.getHeight();long generation=s.generation;
-   reader.process(InputImage.fromBitmap(image,0)).addOnSuccessListener(result->{try{analysisWorker.execute(()->{try{List<Row> rows=extract(result,image);String kind=s.card.optString("kind");if(java.util.Arrays.asList("map","notification","controls").contains(kind)&&(!"map".equals(kind)||"formatted".equals(MapCardPolicy.style(s.card)))&&(!"notification".equals(kind)||PhoneMessageEvidence.notification(rows))){String imageKey=String.join("|",rows.stream().map(row->row.source+row.box+row.background).toArray(String[]::new));if(!imageKey.equals(s.imageKey)){s.sourceImage=CardSourceImage.make(image,rows);s.imageKey=imageKey;}}accept(s,generation,rows);}finally{image.recycle();reading.set(false);}});}catch(RejectedExecutionException stopped){image.recycle();reading.set(false);}}).addOnFailureListener(error->{image.recycle();reading.set(false);});
+  try{float[] b=ReadingCards.bounds(s.card,"source");int x=Math.min(full.getWidth()-1,(int)(b[0]*full.getWidth())),y=Math.min(full.getHeight()-1,(int)(b[1]*full.getHeight()));crop=Bitmap.createBitmap(full,x,y,Math.max(1,Math.min(full.getWidth()-x,(int)(b[2]*full.getWidth()))),Math.max(1,Math.min(full.getHeight()-y,(int)(b[3]*full.getHeight()))));if(crop==full)crop=full.copy(Bitmap.Config.ARGB_8888,false);Bitmap image=crop;s.captureWidth=image.getWidth();s.captureHeight=image.getHeight();s.frameWidth=full.getWidth();s.frameHeight=full.getHeight();long generation=s.generation;
+   reader.process(InputImage.fromBitmap(image,0)).addOnSuccessListener(result->{try{analysisWorker.execute(()->{try{String kind=s.card.optString("kind");List<Row> rows=LabelPlacement.applies(kind)?extractLabels(result,image,"controls".equals(kind)):extract(result,image);if(java.util.Arrays.asList("map","notification").contains(kind)&&(!"map".equals(kind)||"formatted".equals(MapCardPolicy.style(s.card)))&&(!"notification".equals(kind)||PhoneMessageEvidence.notification(rows))){String imageKey=String.join("|",rows.stream().map(row->row.source+row.box+row.background).toArray(String[]::new));if(!imageKey.equals(s.imageKey)){s.sourceImage=CardSourceImage.make(image,rows);s.imageKey=imageKey;}}accept(s,generation,rows);}finally{image.recycle();reading.set(false);}});}catch(RejectedExecutionException stopped){image.recycle();reading.set(false);}}).addOnFailureListener(error->{image.recycle();reading.set(false);});
   }catch(RuntimeException e){if(crop!=null&&crop!=full)crop.recycle();reading.set(false);}
  }
  static List<Row> extract(Text result,Bitmap image){List<Row> rows=new ArrayList<>();for(Text.TextBlock block:result.getTextBlocks())for(Text.Line line:block.getLines()){Rect r=line.getBoundingBox();String text=MessageText.clean(line.getText()).trim();if(r==null||text.length()<2||text.length()>1500)continue;RectF box=new RectF(r.left/(float)image.getWidth(),r.top/(float)image.getHeight(),r.right/(float)image.getWidth(),r.bottom/(float)image.getHeight());int color=sample(image,r);int red=Color.red(color),g=Color.green(color),blue=Color.blue(color);String bg=String.format(Locale.ROOT,"#%06X",color&0xffffff),fg=(red*.299+g*.587+blue*.114)>155?"#20232A":"#FFFFFF";rows.add(new Row(text,box,bg,fg,false));}rows.sort(Comparator.comparingDouble(r->r.box.top));return rows.size()>64?new ArrayList<>(rows.subList(0,64)):rows;}
+ private static final java.util.regex.Pattern BUTTON = java.util.regex.Pattern.compile(
+    "(?:[ABXY]|LB|RB|LT|RT|L[123]|R[123]|[○◯●⊗×✕□△▲◀▶])");
+ private static List<Row> extractLabels(Text result,Bitmap image,boolean controls){
+  List<Row> rows=new ArrayList<>();
+  for(Text.TextBlock block:result.getTextBlocks())for(Text.Line line:block.getLines()){
+   Rect bounds=new Rect();StringBuilder phrase=new StringBuilder();
+   List<Text.Element> elements=line.getElements();
+   for(Text.Element word:elements){
+    Rect rect=word.getBoundingBox();if(rect==null||rect.isEmpty())continue;
+    String token=word.getText().trim();
+    String glyph=token;
+    if(token.length()>2&&(token.charAt(0)=='('&&token.endsWith(")")||
+        token.charAt(0)=='['&&token.endsWith("]")))glyph=token.substring(1,token.length()-1);
+    boolean button=controls&&(BUTTON.matcher(glyph).matches()&&(!"A".equals(glyph)||word==elements.get(0)||word==elements.get(elements.size()-1)));
+    if(button||!bounds.isEmpty()&&rect.left-bounds.right>Math.max(rect.height(),bounds.height())*1.6f){
+     addLabel(rows,image,phrase.toString(),bounds,false);phrase.setLength(0);bounds.setEmpty();
+    }
+    if(button){addLabel(rows,image,glyph,rect,true);continue;}
+    if(phrase.length()>0)phrase.append(' ');
+    phrase.append(token);bounds.union(rect);
+   }
+   addLabel(rows,image,phrase.toString(),bounds,false);
+  }
+  return rows.size()>64?new ArrayList<>(rows.subList(0,64)):rows;
+ }
+ private static void addLabel(List<Row> rows,Bitmap image,String source,Rect rect,boolean glyph){
+  String text=MessageText.clean(source).trim();
+  if(rect.isEmpty()||!glyph&&(text.length()<2||text.length()>120||!text.matches(".*[A-Za-z].*")))return;
+  Row row=new Row(text,new RectF(rect.left/(float)image.getWidth(),rect.top/(float)image.getHeight(),
+      rect.right/(float)image.getWidth(),rect.bottom/(float)image.getHeight()),"#000000","#FFFFFF",false);
+  row.glyph=glyph;rows.add(row);
+ }
  private static int sample(Bitmap image,Rect r){int[] colors=new int[5];int[][] points={{r.left-4,r.centerY()},{r.right+4,r.centerY()},{r.centerX(),r.top-4},{r.centerX(),r.bottom+4},{r.left-4,r.top-4}};for(int i=0;i<5;i++)colors[i]=image.getPixel(Math.max(0,Math.min(image.getWidth()-1,points[i][0])),Math.max(0,Math.min(image.getHeight()-1,points[i][1])));Arrays.sort(colors);return colors[2];}
  static boolean dialogue(String source){String text=CaptionPolicy.canonical(source.trim().replaceFirst("(?i)^[psefvic]\\s+",""));int colon=text.indexOf(':');return colon>0&&colon<45&&CaptionPolicy.name(text.substring(0,colon))!=null;}
 
@@ -34,7 +67,13 @@ final class PhoneAreas implements AutoCloseable {
  private static String key(String s){return CaptionPolicy.key(s);}
  private static boolean surface(Row row){return CaptionPolicy.surface(row.background);}
  private int readInterval(State s,long now){int interval=ReadingOptions.areaMs(context,s.card.optInt("intervalMs",450));if("phone".equals(s.card.optString("kind")))for(State other:states)if(other!=s&&"phone".equals(other.card.optString("kind"))&&other.visible&&now-other.seen<900)return Math.max(750,interval);return interval;}
- private synchronized void accept(State s,long generation,List<Row> found){if(closed||!states.contains(s)||s.generation!=generation)return;long now=SystemClock.elapsedRealtime();String kind=s.card.optString("kind");boolean phone="phone".equals(kind),message=phone||"notification".equals(kind);CardDiagnostics.read(s.card.optString("id"),found.size());String all=String.join("\n",found.stream().map(r->r.source).toArray(String[]::new));PipelineLog.event(s.card.optString("id"),"card_ocr","النص الخام للبطاقة",all);
+ private synchronized void accept(State s,long generation,List<Row> found){if(closed||!states.contains(s)||s.generation!=generation)return;long now=SystemClock.elapsedRealtime();String kind=s.card.optString("kind");boolean phone="phone".equals(kind),message=phone||"notification".equals(kind);
+  if(LabelPlacement.applies(kind)){
+   s.glyphs=new ArrayList<>();List<Row> labels=new ArrayList<>();
+   for(Row row:found){if(row.glyph)s.glyphs.add(row.box);else labels.add(row);}
+   found=labels;
+  }
+  CardDiagnostics.read(s.card.optString("id"),found.size());String all=String.join("\n",found.stream().map(r->r.source).toArray(String[]::new));PipelineLog.event(s.card.optString("id"),"card_ocr","النص الخام للبطاقة",all);
   boolean mapProof="map".equals(kind)&&MapCardPolicy.proof(found);
   if(mapProof){s.mapProofAt=now;for(State other:states)if(java.util.Arrays.asList("phone","notification").contains(other.card.optString("kind")))clear(other);}
   if(message&&states.stream().anyMatch(other->other!=s&&other.mapProofAt>0&&now-other.mapProofAt<1800)){CardDiagnostics.state(s.card.optString("id"),"الخريطة مفتوحة؛ قراءة الرسائل متوقفة");clear(s);return;}
@@ -43,7 +82,7 @@ final class PhoneAreas implements AutoCloseable {
   boolean verified="notification".equals(kind)&&PhoneMessageEvidence.notification(found)||phone&&(coherent||shared>=2&&now-s.seen<=1800||found.stream().anyMatch(r->r.box.top<.22&&CaptionPolicy.name(r.source)!=null&&surface(r))&&found.stream().filter(r->r.box.top>=.16&&surface(r)).count()>=2);
   if(message&&(MapCardPolicy.proof(found)||navigation(all)||CaptionPolicy.inventory(all)||!verified&&found.stream().anyMatch(r->dialogue(r.source)))){clear(s);return;}
   if(!message&&all.contains("Third Party Notices")&&all.contains("Privacy & Cookies")){clear(s);return;}
-  List<Row> rows=new ArrayList<>();for(Row r:found){if("map".equals(kind))r.source=CaptionPolicy.cleanMap(r.source);if(!"controls".equals(kind)&&control(r.source)||(!message&&dialogue(r.source)))continue;if(!message&&!mapProof&&owned(r.box,ReadingCards.bounds(s.card,"source"),now)){PipelineLog.event(s.card.optString("id"),"card_rejected","النص داخل مربع بطاقة رسائل مؤكدة",r.source);continue;}rows.add(r);}
+  List<Row> rows=new ArrayList<>();for(Row r:found){if("map".equals(kind))r.source=CaptionPolicy.cleanMap(r.source);if(!LabelPlacement.applies(kind)&&control(r.source)||(!message&&dialogue(r.source)))continue;if(!message&&!mapProof&&owned(r.box,ReadingCards.bounds(s.card,"source"),now)){PipelineLog.event(s.card.optString("id"),"card_rejected","النص داخل مربع بطاقة رسائل مؤكدة",r.source);continue;}rows.add(r);}
   if(phone&&"bike-phone".equals(s.card.optString("id"))&&bikeOverlapsPrimary(s,rows)){
    clear(s);return;
   }
@@ -63,7 +102,8 @@ final class PhoneAreas implements AutoCloseable {
   if(phone){s.rowSeen.entrySet().removeIf(e->now-e.getValue()>4500);for(Row r:rows)s.rowSeen.put(key(r.source),now);if(shared>=1)for(Row old:s.rows)if(!old.heading&&now-s.rowSeen.getOrDefault(key(old.source),0L)<=4000&&!rows.stream().anyMatch(r->RectF.intersects(r.box,old.box)))rows.add(old);s.layout=PhoneMessageEvidence.layout(rows);}
   String candidate=String.join("\n",rows.stream().map(r->r.source).toArray(String[]::new));PipelineLog.event(s.card.optString("id"),"card_selected","قُبل نص البطاقة",candidate);if(!key(candidate).equals(key(s.candidate))){s.candidate=candidate;s.since=now;s.retryAt=0;s.failures=0;}s.rows=rows;
   if(phone&&!ownPhone(s,now))return;
-  for(Row r:rows){r.text=cache.getOrDefault(key(r.source),"");if(r.text.isEmpty()){String known=("map".equals(kind)||"controls".equals(kind))?MapCardPolicy.ready(r.source):r.heading?CaptionPolicy.name(r.source):null;if(known!=null){r.text=known;cache.put(key(r.source),known);}}}publish(s);if(phone)clearConflicts(now);
+  for(Row r:rows){r.text=cache.getOrDefault(key(r.source),"");if(r.text.isEmpty()){String known=LabelPlacement.applies(kind)?readyLabel(r.source):
+      "map".equals(kind)?MapCardPolicy.ready(r.source):r.heading?CaptionPolicy.name(r.source):null;if(known!=null){r.text=known;cache.put(key(r.source),known);}}}publish(s);if(phone)clearConflicts(now);
   s.firstRead.entrySet().removeIf(e->now-e.getValue()>6000);for(Row row:rows)s.firstRead.putIfAbsent(key(row.source),now);
   scheduleTranslation(s);
  }
@@ -117,6 +157,7 @@ final class PhoneAreas implements AutoCloseable {
   try{
    String kind=s.card.optString("kind");boolean phone="phone".equals(kind),notice="notification".equals(kind);String mapStyle="map".equals(kind)?MapCardPolicy.style(s.card):"";int font=s.card.optInt("fontSize",28);
    JSONObject appearance=new JSONObject().put("font",s.card.optString("font","noto")).put("matchSize",(phone||notice)&&s.card.optBoolean("matchSize",true)).put("phoneStyle",s.card.optString("phoneStyle","panel")).put("align",s.card.optString("align","instructions".equals(kind)?"center":"right")).put("backdrop",s.card.optString("backdrop",phone||notice?"source":"game")).put("accent",s.card.optBoolean("accent")).put("accentOpacity",s.card.optInt("accentOpacity",100)).put("accentStrength",s.card.optInt("accentStrength",100)).put("fadeMs",s.card.optInt("fadeMs",100)).put("vertical",s.card.optString("vertical","top")).put("position",s.card.optString("position","custom")).put("outline",s.card.optBoolean("outline",true));
+   if(LabelPlacement.applies(kind)){publishLabels(s,appearance,font);return;}
    JSONArray cells=new JSONArray();List<Row> ordered=new ArrayList<>(s.rows);ordered.sort(Comparator.comparingDouble(r->r.box.top));
    int width=Math.max(1,s.captureWidth),height=Math.max(1,s.captureHeight);if(phone){width=400;height=800;}double cursor=.02;List<double[]> boxes=new ArrayList<>();float[] outputBox=ReadingCards.bounds(s.card,"output");double actualFont=font*400/Math.max(160,outputBox[2]*1920);
    for(Row row:ordered){double left=row.box.left,right=row.box.right,top=row.box.top,bottom=row.box.bottom;if(phone&&s.layout!=null){left=(left-s.layout.left)/s.layout.width();right=(right-s.layout.left)/s.layout.width();top=(top-s.layout.top)/s.layout.height();bottom=(bottom-s.layout.top)/s.layout.height();}
@@ -177,6 +218,71 @@ final class PhoneAreas implements AutoCloseable {
    int duration=s.card.optInt("durationMs",phone?8000:5000);if(notice)duration=Math.max(duration,s.card.optInt("notificationHoldMs",1200)+s.card.optInt("intervalMs",450)*2);
    JSONObject value=new JSONObject().put("id",s.card.getString("id")).put("revision",REVISIONS.incrementAndGet()).put("text",translated).put("duration",duration).put("output",output).put("fontSize",font).put("background",s.card.optInt("background",72)).put("appearance",appearance).put("panel",panel);if(panel!=null&&!s.sourceImage.isEmpty()&&!phone&&!notice&&mapStyle.isEmpty())panel.put("image",s.sourceImage);s.visible=true;PipelineLog.event(s.card.optString("id"),"card_displayed","أُرسلت ترجمة البطاقة",s.candidate,translated,null);CardDiagnostics.state(s.card.optString("id"),"تُعرض الترجمة");this.output.accept(value);
   }catch(JSONException ignored){}
+ }
+ private static String readyLabel(String source){
+  switch(key(source)){
+   case "map": return "الخريطة";
+   case "game": return "اللعبة";
+   case "store": return "المتجر";
+   case "help": return "المساعدة";
+   case "photo studio": return "استوديو التصوير";
+   case "settings": return "الإعدادات";
+   default: return MapCardPolicy.ready(source);
+  }
+ }
+ private void publishLabels(State s,JSONObject appearance,int font)throws JSONException{
+  float[] roi=ReadingCards.bounds(s.card,"source");
+  int width=s.frameWidth,height=s.frameHeight;
+  boolean overlay=LabelPlacement.overlay(s.card);
+  String side=s.card.optString("labelSide","auto");
+  List<RectF> obstacles=new ArrayList<>();
+  List<RectF> sources=new ArrayList<>();
+  for(RectF glyph:s.glyphs)obstacles.add(labelBox(glyph,roi,s));
+  for(Row row:s.rows){RectF box=labelBox(row.box,roi,s);sources.add(box);obstacles.add(box);}
+  labelPaint.setTypeface(CaptionVisual.font(context,appearance.optString("font")));
+  JSONArray cells=new JSONArray();StringBuilder translated=new StringBuilder();
+  for(int i=0;i<s.rows.size();i++){
+   Row row=s.rows.get(i);
+   if(row.text.isEmpty()||row.heading)continue;
+   RectF source=sources.get(i);
+   float size=Math.max(9,s.card.optBoolean("matchSize",true)?source.height():font*height/1080f);
+   labelPaint.setTextSize(size);
+   float textWidth=labelPaint.measureText(row.text)+Math.max(5,size*.45f);
+   float labelWidth=overlay?Math.max(textWidth,source.width()):textWidth;
+   RectF box=LabelPlacement.fit(source,labelWidth,size*1.6f,width,height,overlay,side,obstacles);
+   if(box==null)continue;
+   obstacles.add(box);
+   if(translated.length()>0)translated.append('\n');
+   translated.append(row.text);
+   cells.put(new JSONObject().put("source",row.source).put("text",row.text)
+       .put("box",ReadingCards.box(box.left/width,box.top/height,box.right/width,box.bottom/height))
+       .put("lineHeight",size/height));
+  }
+  if(cells.length()==0){
+   if(s.visible){
+    s.visible=false;s.rendered="";
+    output.accept(new JSONObject().put("id",s.card.optString("id")).put("revision",REVISIONS.incrementAndGet()).put("clear",true));
+   }
+   return;
+  }
+  appearance.put("backdrop",overlay?"rectangle":"none").put("outline",true).put("accent",false)
+      .put("align","center").put("vertical","center");
+  JSONObject panel=new JSONObject().put("kind","map").put("width",width).put("height",height).put("cells",cells);
+  String signature=panel.toString()+appearance;
+  long now=SystemClock.elapsedRealtime();
+  if(signature.equals(s.rendered)&&now-s.lastPublish<1100)return;
+  s.rendered=signature;s.lastPublish=now;s.visible=true;
+  output.accept(new JSONObject().put("id",s.card.getString("id")).put("revision",REVISIONS.incrementAndGet())
+      .put("text",translated.toString()).put("duration",s.card.optInt("durationMs",5000))
+      .put("output",ReadingCards.box(0,0,1,1)).put("fontSize",font).put("background",overlay?48:0)
+      .put("appearance",appearance).put("panel",panel));
+  CardDiagnostics.state(s.card.optString("id"),"تُعرض الترجمة");
+ }
+ private static RectF labelBox(RectF box,float[] roi,State state){
+  // Crop offsets are rounded in offer(), so use the same origin and actual crop dimensions.
+  int x=(int)(roi[0]*state.frameWidth),y=(int)(roi[1]*state.frameHeight);
+  return new RectF(x+box.left*state.captureWidth,y+box.top*state.captureHeight,
+      x+box.right*state.captureWidth,y+box.bottom*state.captureHeight);
  }
  private void clear(State s){cancelMissing(s);s.generation++;if(s.scheduledTranslation!=null)main.removeCallbacks(s.scheduledTranslation);s.scheduledTranslation=null;s.translationScheduled=false;s.firstRead.clear();s.rows.clear();s.rowSeen.clear();s.layout=null;s.page="";s.candidate="";s.rendered="";s.busy=false;s.seen=0;s.mapProofAt=0;s.sourceImage="";s.imageKey="";if(s.visible){s.visible=false;try{output.accept(new JSONObject().put("id",s.card.optString("id")).put("revision",REVISIONS.incrementAndGet()).put("clear",true));}catch(JSONException ignored){}}}
  synchronized boolean ownsSource(String source){if(dialogue(source))return false;String k=key(source);long now=SystemClock.elapsedRealtime();return k.length()>=6&&states.stream().anyMatch(s->Arrays.asList("phone","notification").contains(s.card.optString("kind"))&&now-s.seen<=1800&&s.rows.stream().anyMatch(r->!r.heading&&key(r.source).equals(k)));}
