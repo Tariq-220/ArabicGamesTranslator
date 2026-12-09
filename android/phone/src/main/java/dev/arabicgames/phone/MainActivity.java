@@ -15,14 +15,14 @@ public final class MainActivity extends Activity {
  private HomeDashboard home;private TextView status,summary,modelLabel;private Button download,start;private boolean modelReady;
  private Translator downloader;
  private final Runnable refresh=new Runnable(){public void run(){
-  if(home!=null)home.refresh();modelReady=AiPreferences.NATIVE.equals(AiPreferences.provider(MainActivity.this))?AiPreferences.canTranslate(MainActivity.this):modelReady||Status.modelReady;
+  if(home!=null){home.refresh();handler.postDelayed(this,1200);return;}modelReady=AiPreferences.NATIVE.equals(AiPreferences.provider(MainActivity.this))?AiPreferences.canTranslate(MainActivity.this):modelReady||Status.modelReady;
   modelLabel.setText(AiPreferences.cloud(MainActivity.this)?"المحرك المختار: "+AiPreferences.label(AiPreferences.provider(MainActivity.this))+" — لا يلزم النموذج المحلي":modelReady?"✓ نموذج العربية جاهز":"افحص النموذج المحلي أو اختر AI");modelLabel.append("\nاللعبة: "+AiPreferences.game(MainActivity.this));modelLabel.setTextColor(modelReady?Ui.ACCENT:Ui.MUTED);
   summary.setText("الجوال: "+Status.address()+"\nرمز الربط: "+(Status.code.isEmpty()?"شغّل الربط أولًا":Status.code)+"\nشاشات متصلة: "+Status.clients);
   status.setText(Status.message+"\n"+Status.metrics+"\nEnglish: "+Status.observedOcr+"\nالعربية: "+Status.arabic);
   start.setEnabled((modelReady||AiPreferences.cloud(MainActivity.this))&&!Status.captureActive);handler.postDelayed(this,700);
  }};
  public void onCreate(Bundle state){LiveTools.theme(this);super.onCreate(state);
-  getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);getWindow().setNavigationBarColor(Ui.BG);getWindow().setStatusBarColor(Ui.BG);
+  getWindow().setNavigationBarColor(Ui.BG);getWindow().setStatusBarColor(Ui.BG);
   LinearLayout root=Ui.column(this);root.setPadding(Ui.dp(this,16),Ui.dp(this,16),Ui.dp(this,16),Ui.dp(this,20));root.setBackgroundColor(Ui.BG);
   TextView title=Ui.text(this,"مترجم الألعاب",27);title.setTypeface(null,android.graphics.Typeface.BOLD);root.addView(title);
   root.addView(Ui.text(this,"Xbox · PS5 · كمبيوتر — الإصدار "+Ui.version(this),14));
@@ -60,7 +60,8 @@ public final class MainActivity extends Activity {
   dev.arabicgames.update.UpdateActivity.onLaunch(this,"Phone");CommunityCorrections.refresh(this);
   Ui.button(this,root,"إيقاف القراءة والربط",false,()->{stopService(new Intent(this,CaptureService.class));Status.running=false;Status.message="متوقف";});
   if(!getIntent().getBooleanExtra("advanced-tools",false))home=new HomeDashboard(this,root);ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(Ui.BG);scroll.addView(root);LinearLayout dock=Ui.column(this);dock.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));dock.addView(BottomNavigation.create(this));PhoneInsets.fit(dock);setContentView(dock);
-  if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},702);
+  if(home!=null&&!getIntent().getBooleanExtra(LiveTools.PANEL,false)&&!getPreferences(0).getBoolean("setupComplete",false))PhoneSetup.show(this);
+  else if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},702);
  }
  private void prepare(){if(AiPreferences.NATIVE.equals(AiPreferences.provider(this))){LiveTools.navigate(this,LocalModelsActivity.class);return;}download.setEnabled(false);Status.message="جارٍ تنزيل نموذج الترجمة. اتصال Wi-Fi مطلوب أول مرة.";
   if(downloader==null)downloader=Translation.getClient(new TranslatorOptions.Builder().setSourceLanguage(TranslateLanguage.ENGLISH).setTargetLanguage(TranslateLanguage.ARABIC).build());

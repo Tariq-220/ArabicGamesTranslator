@@ -26,8 +26,8 @@ public final class CaptureService extends Service {
  private final DialogueContinuity dialogueContinuity=new DialogueContinuity();
  private volatile boolean recoverDialogue;private volatile float[] recoveredRegion;
  @Override public void onCreate(){super.onCreate();PipelineLog.bind(this);}
- static float[] dialogueBounds(){CaptureService s=current;if(s==null)return null;float[] tracked=s.recoveredRegion;return tracked!=null?tracked.clone():s.recoverDialogue?DialogueRegion.RECOVERY.clone():ReadingCards.primary(s);}
- private boolean recoveryRegion(float[] region){return DialogueRegion.recovery(region)&&!java.util.Arrays.equals(region,ReadingCards.primary(this));}
+ static float[] dialogueBounds(){CaptureService s=current;if(s==null)return null;float[] tracked=s.recoveredRegion;return tracked!=null?tracked.clone():s.recoverDialogue?DialogueRegion.RECOVERY.clone():s.primaryRegion==null?ReadingCards.primary(s):s.primaryRegion.clone();}
+ private boolean recoveryRegion(float[] region){return DialogueRegion.recovery(region)&&!java.util.Arrays.equals(region,primaryRegion);}
  private void resetDialogueRecovery(){recoverDialogue=false;recoveredRegion=null;}
  private void noteEmptyDialogue(long now){if(now-lastText>=1500&&!DialogueProfile.rdr2(AiPreferences.game(this))&&getSharedPreferences("reading",0).getBoolean("dialogueRecovery",true)){recoverDialogue=true;recoveredRegion=null;}}
 
@@ -49,7 +49,7 @@ public final class CaptureService extends Service {
  private boolean localOcrAllowed(){return SystemClock.elapsedRealtime()-lastLocalOcr>=(isLocal()?LocalTiming.interval(this):ReadingOptions.captureMs(this));}
  private final SubtitleGate gate=new SubtitleGate();
  private volatile AiPreferences.Config engine;
- private String primaryRegion="";private PhoneAreas areas;private final java.util.concurrent.ExecutorService areaWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+ private volatile float[] primaryRegion;private ByteBuffer ps5DialoguePixels;private PhoneAreas areas;private final java.util.concurrent.ExecutorService areaWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
  private volatile LocalModels.Session localSession;private int localLoadEpoch=-1,modelGeneration;
  private final java.util.ArrayDeque<String> history=new java.util.ArrayDeque<>();
  private final java.util.concurrent.ExecutorService aiWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -140,7 +140,7 @@ public final class CaptureService extends Service {
   finally{if(image!=null)image.close();}
  }
  private void initEngine(){
-  primaryRegion=java.util.Arrays.toString(ReadingCards.primary(this));
+  primaryRegion=ReadingCards.primary(this);
   if(engine==null)loadTranslationSettings();
   if(thread==null){thread=new HandlerThread("latest-game-frame");thread.start();frames=new Handler(thread.getLooper());}
   if(recognizer!=null){ensureModel();return;}
@@ -152,7 +152,7 @@ public final class CaptureService extends Service {
  }
  static boolean screenTest(){CaptureService s=current;if(s==null||s.closed||s.server==null)return false;String text="اختبار إرسال من الجوال إلى الشاشة — "+(SystemClock.elapsedRealtime()/1000%10000);Status.arabic=text;Status.message="أُرسل اختبار الربط؛ قراءة اللعبة إن كانت تعمل تستمر.";s.server.subtitle(text,10000);final int generation=s.epoch;s.ui.postDelayed(()->{if(!s.closed&&s.epoch==generation&&Status.arabic.equals(text)){Status.arabic="";s.server.clear();}},10000);return true;}
  static void retryModel(){CaptureService s=current;if(s!=null)s.ensureModel();}
- static void readingCardsChanged(){CaptureService s=current;if(s==null)return;String geometry=java.util.Arrays.toString(ReadingCards.primary(s));if(!geometry.equals(s.primaryRegion)){s.primaryRegion=geometry;readingChanged();}else if(s.areas!=null)s.areas.reload();}
+ static void readingCardsChanged(){CaptureService s=current;if(s==null)return;float[] geometry=ReadingCards.primary(s);if(!java.util.Arrays.equals(geometry,s.primaryRegion)){s.primaryRegion=geometry;readingChanged();}else if(s.areas!=null)s.areas.reload();}
  static void readingChanged(){CaptureService s=current;if(s==null)return;if(s.areas!=null)s.areas.reload();s.epoch++;s.resetDialogueRecovery();s.presentedSource=s.presentedArabic="";s.localQueue.reset();s.gate.resetMemory();s.lease.clear();synchronized(s.history){s.history.clear();}Status.arabic="";if(s.server!=null)s.server.clear();}
  static void translationChanged(){CaptureService s=current;if(s==null||s.closed)return;
   s.epoch++;s.resetDialogueRecovery();s.presentedSource=s.presentedArabic="";s.localQueue.reset();if(s.localSession!=null){s.localSession.close();s.localSession=null;}s.modelDownloading=false;s.modelGeneration++;s.localLoadEpoch=-1;s.gate.resetMemory();s.lease.clear();synchronized(s.history){s.history.clear();}s.cloudRetryAfter=0;s.cloudFailures=0;s.ready=false;
@@ -176,14 +176,36 @@ public final class CaptureService extends Service {
  static void pauseDirect(){CaptureService s=current;if(s!=null&&s.directActive){s.epoch++;s.resetDialogueRecovery();s.presentedSource=s.presentedArabic="";s.localQueue.reset();s.gate.absent();s.lease.clear();Status.arabic="";if(s.server!=null)s.server.clear();}}
  static boolean needsAuxiliaryFrame(){CaptureService s=current;return s!=null&&s.areas!=null&&s.areas.needsFrame();}
  static boolean engineReady(){CaptureService s=current;return s!=null&&!s.closed&&s.ready;}
+ static boolean xboxSessionAvailable(){
+  CaptureService service=current;
+  return service!=null&&!service.closed&&service.directActive&&"xbox".equals(service.directSource);
+ }
  static boolean acceptsDirect(){CaptureService s=current;return !apiTestActive&&s!=null&&!s.closed&&s.directActive&&!"ps5".equals(s.directSource)&&s.ready&&s.localOcrAllowed()&&!s.busy.get();}
  static void ps5Failed(){CaptureService s=current;if(s!=null&&"ps5".equals(s.directSource))s.ui.post(s::stopSelf);}
  static void ps5Rgba(java.nio.ByteBuffer buffer,int w,int h,int stride){
   CaptureService s=current;if(apiTestActive||s==null||s.closed||!s.directActive||!"ps5".equals(s.directSource)||!s.ready||!s.localOcrAllowed()||w<2||h<2||w>3840||h>2160||stride<w*4||stride%4!=0||((long)stride*h)>buffer.capacity()||!s.busy.compareAndSet(false,true))return;
   int generation=s.epoch;long now=SystemClock.elapsedRealtime();Bitmap full=null,crop=null;
-  try{full=Bitmap.createBitmap(stride/4,h,Bitmap.Config.ARGB_8888);buffer.rewind();full.copyPixelsFromBuffer(buffer);if(s.areas!=null)s.areas.offer(full);float[] region=dialogueBounds();
-   crop=Bitmap.createBitmap(full,(int)(w*region[0]),(int)(h*region[1]),Math.max(1,(int)(w*region[2])),Math.max(1,(int)(h*region[3])));if(crop!=full)full.recycle();full=null;Bitmap image=crop;crop=null;
-   s.frames.post(()->{if(s.closed||generation!=s.epoch){image.recycle();s.busy.set(false);return;}s.processBitmap(image,now,generation,region);});
+  try{
+   float[] region=dialogueBounds();
+   int x=Math.min(w-1,(int)(w*region[0])),y=Math.min(h-1,(int)(h*region[1]));
+   int cw=Math.max(1,Math.min(w-x,(int)(w*region[2]))),ch=Math.max(1,Math.min(h-y,(int)(h*region[3])));
+   java.nio.ByteBuffer pixels=buffer.duplicate();pixels.clear();
+   if(s.areas!=null&&s.areas.needsFrame()){
+    full=Bitmap.createBitmap(stride/4,h,Bitmap.Config.ARGB_8888);full.copyPixelsFromBuffer(pixels);
+    s.areas.offer(full);crop=Bitmap.createBitmap(full,x,y,cw,ch);if(crop!=full)full.recycle();full=null;
+   }else{
+    int bytes=cw*ch*4;
+    if(s.ps5DialoguePixels==null||s.ps5DialoguePixels.capacity()<bytes)
+     s.ps5DialoguePixels=ByteBuffer.allocate(bytes);
+    ByteBuffer rows=s.ps5DialoguePixels;
+    rows.clear();
+    for(int row=0;row<ch;row++){int start=(y+row)*stride+x*4;pixels.limit(start+cw*4);pixels.position(start);rows.put(pixels);}
+    rows.flip();crop=Bitmap.createBitmap(cw,ch,Bitmap.Config.ARGB_8888);crop.copyPixelsFromBuffer(rows);
+   }
+   Bitmap image=crop;crop=null;
+   if(!s.frames.post(()->{if(s.closed||generation!=s.epoch){image.recycle();s.busy.set(false);return;}s.processBitmap(image,now,generation,region);})){
+    image.recycle();s.busy.set(false);
+   }
   }catch(Exception e){if(crop!=null)crop.recycle();if(full!=null)full.recycle();s.busy.set(false);Status.message="تعذرت قراءة إطار PS5.";}
  }
  static void directJpeg(byte[] jpeg){directJpeg(jpeg,false,0);}
@@ -206,16 +228,34 @@ public final class CaptureService extends Service {
  private void processBitmap(Bitmap bitmap,long now,int generation,float[] region){
    if(!ReadingOptions.translationEnabled(this)||apiTestActive||projection!=null&&Status.translatorUiVisible){bitmap.recycle();busy.set(false);return;}
    lastLocalOcr=SystemClock.elapsedRealtime();Status.framesRead++;PipelineMetrics.ocr.incrementAndGet();
-   recognizer.process(InputImage.fromBitmap(bitmap,0))
-    .addOnSuccessListener(command->{Handler handler=frames;if(handler==null||!handler.post(command))command.run();},result->{
-     int bitmapWidth=bitmap.getWidth(),bitmapHeight=bitmap.getHeight();bitmap.recycle();if(closed||generation!=epoch){busy.set(false);return;}
-     DialogueRegion.Selection selection=selectDialogue(result,bitmapWidth,bitmapHeight,region);processRecognized(result.getText(),selection,bitmapWidth,bitmapHeight,region,now,generation);
-    }).addOnFailureListener(e->{PipelineMetrics.ocrFailures.incrementAndGet();bitmap.recycle();Status.message="تعذرت قراءة الإطار.";CardDiagnostics.state("dialogue",Status.message);PipelineLog.event("dialogue","ocr_failure",Status.message,"");busy.set(false);});
+   try{
+    recognizer.process(InputImage.fromBitmap(bitmap,0))
+     .addOnSuccessListener(command->{Handler handler=frames;if(handler==null||!handler.post(command))command.run();},result->{
+      int bitmapWidth=bitmap.getWidth(),bitmapHeight=bitmap.getHeight();
+      bitmap.recycle();
+      if(closed||generation!=epoch){busy.set(false);return;}
+      try{
+       DialogueRegion.Selection selection=selectDialogue(result,bitmapWidth,bitmapHeight,region);
+       processRecognized(result.getText(),selection,bitmapWidth,bitmapHeight,region,now,generation);
+      }catch(RuntimeException error){frameReadFailed(generation);}
+     }).addOnFailureListener(error->{bitmap.recycle();frameReadFailed(generation);});
+   }catch(RuntimeException error){
+    bitmap.recycle();
+    frameReadFailed(generation);
+   }
+ }
+ private void frameReadFailed(int generation){
+  busy.set(false);
+  if(closed||generation!=epoch)return;
+  PipelineMetrics.ocrFailures.incrementAndGet();
+  Status.message="تعذرت قراءة الإطار؛ ستُستأنف القراءة مع الإطار التالي.";
+  CardDiagnostics.state("dialogue",Status.message);
+  PipelineLog.event("dialogue","ocr_failure",Status.message,"");
  }
  void processRecognized(String raw,DialogueRegion.Selection selection,int bitmapWidth,int bitmapHeight,float[] region,long now,int generation){
      if(closed||generation!=epoch){busy.set(false);return;}
      CardDiagnostics.read("dialogue",selection.rawLines);long readDone=SystemClock.elapsedRealtime();String observed=ReadingRegion.sourceLimit(SubtitleGate.normalize(selection.text));Status.observedOcr=observed;Status.rawOcr=ReadingRegion.sourceLimit(raw);
-     try{org.json.JSONObject details=new org.json.JSONObject().put("raw_lines",selection.rawLines).put("selected_lines",selection.accepted).put("reason",selection.reason).put("accepted_text",observed).put("width",bitmapWidth).put("height",bitmapHeight).put("recovery",recoveryRegion(region)).put("capture_region",new org.json.JSONArray(region)).put("stored_region",new org.json.JSONArray(ReadingCards.primary(this))).put("read_ms",readDone-now);PipelineLog.event("dialogue","ocr_selection",observed.isEmpty()?"قُرئ نص ولم يُقبل كحوار: "+DialogueRegion.reason(selection.reason):"قُبل الحوار من الصورة",raw,"",details);}catch(org.json.JSONException ignored){}
+     try{org.json.JSONObject details=new org.json.JSONObject().put("raw_lines",selection.rawLines).put("selected_lines",selection.accepted).put("reason",selection.reason).put("accepted_text",observed).put("width",bitmapWidth).put("height",bitmapHeight).put("recovery",recoveryRegion(region)).put("capture_region",new org.json.JSONArray(region)).put("stored_region",new org.json.JSONArray(primaryRegion==null?region:primaryRegion)).put("read_ms",readDone-now);PipelineLog.event("dialogue","ocr_selection",observed.isEmpty()?"قُرئ نص ولم يُقبل كحوار: "+DialogueRegion.reason(selection.reason):"قُبل الحوار من الصورة",raw,"",details);}catch(org.json.JSONException ignored){}
      String cleaned=getSharedPreferences("reading",0).getBoolean("dialogueOnly",true)?CaptionNoise.clean(this,observed,AiPreferences.game(this)):observed;
      String text=dialogueContinuity.filter(DialogueProfile.english(cleaned,AiPreferences.game(this)),readDone,generation);
      if(!text.isEmpty()&&recoveryRegion(region)){float[] located=DialogueRegion.tracked(selection,bitmapWidth,bitmapHeight,region);if(located!=null){recoveredRegion=located;recoverDialogue=false;PipelineLog.event("dialogue","region_recovered","استُعيد موضع الحوار تلقائيًا لهذه الجلسة",text);}}

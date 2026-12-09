@@ -15,7 +15,7 @@ final class PsnAuth {
   }finally{c.disconnect();}
  }
  static byte[] account(String code)throws Exception{
-  JSONObject token=request("POST",PsnProtocol.TOKEN,"grant_type=authorization_code&code="+PsnProtocol.enc(code)+"&scope="+PsnProtocol.enc(PsnProtocol.SCOPE)+"&redirect_uri="+PsnProtocol.enc(PsnProtocol.REDIRECT));String access=token.optString("access_token");if(access.isBlank()||access.length()>8192)throw new IOException();
+  JSONObject token=request("POST",PsnProtocol.TOKEN,"grant_type=authorization_code&code="+PsnProtocol.enc(code)+"&scope="+PsnProtocol.enc(PsnProtocol.SCOPE)+"&redirect_uri="+PsnProtocol.enc(PsnProtocol.REDIRECT));String access=token.optString("access_token");if(access.trim().isEmpty()||access.length()>8192)throw new IOException();
   JSONObject info=request("GET",PsnProtocol.TOKEN+"/"+PsnProtocol.enc(access),null);return PsnProtocol.accountId(info.optString("user_id"));
  }
 }

@@ -21,20 +21,32 @@ public final class XboxActivity extends Activity {
  private View darkCover;private float previousBrightness;private int previousSystemUi;
  private String script,audioScript;private boolean phoneMuted=true;
  private final dev.arabicgames.ReadingSession reading=new dev.arabicgames.ReadingSession();
- private boolean pending,resumed,destroyed,toolsOpen;private int requestId;private long audioAt,pendingAt;
+ private boolean pending,resumed,destroyed,toolsOpen;private int requestId;private long audioAt,pendingAt,nextUiRefresh;
  private final Handler ui=new Handler(Looper.getMainLooper());
+ private android.os.PowerManager.WakeLock lockedWake;
+ private boolean lockedSession(){return reading.requested()&&CaptureService.xboxSessionAvailable()&&getSharedPreferences("reading",0).getBoolean("screenOffXbox",false)&&!getSystemService(android.os.PowerManager.class).isInteractive();}
  private final Runnable poll=new Runnable(){public void run(){
-  if(destroyed)return;if(!resumed&&!(toolsOpen&&Status.translatorUiVisible)){if(toolsOpen)ui.postDelayed(this,300);return;}
+  if(destroyed)return;
+  if(!resumed&&!lockedSession()&&!(toolsOpen&&Status.translatorUiVisible)){
+   if(lockedWake!=null)pauseForBackground();
+   if(toolsOpen)ui.postDelayed(this,300);
+   return;
+  }
   if(pending&&SystemClock.elapsedRealtime()-pendingAt>=3000){pending=false;requestId++;PipelineMetrics.captureTimeouts.incrementAndGet();Status.message="تأخرت قراءة فيديو Xbox؛ أُعيد طلب إطار حديث.";}
-  String connection=Status.clients>0?"شاشات متصلة: "+Status.clients:"لا توجد شاشة متصلة";
+  long now=SystemClock.elapsedRealtime();
+  if(Status.translatorUiVisible&&now>=nextUiRefresh){
+   nextUiRefresh=now+250;
+   String connection=Status.clients>0?"شاشات متصلة: "+Status.clients:"لا توجد شاشة متصلة";
   status.setText(connection+" · "+(reading.requested()?CaptureService.directState():"اضغط بدء الترجمة")+"\n"+Status.message);
   for(org.json.JSONObject area:Status.areaCaptions.values()){String id=area.optString("id");long revision=area.optLong("revision");if(areaRevisions.getOrDefault(id,-1L)<revision){areaRevisions.put(id,revision);if(areaLayer!=null)areaLayer.apply(area);}}
   areaLayer.setVisibility(ReadingOptions.showCaptions(XboxActivity.this)?View.VISIBLE:View.INVISIBLE);String arabic=Status.arabic;
   org.json.JSONObject placed=Status.areaCaptions.get("dialogue");if(!arabic.isEmpty()&&(placed==null||placed.optBoolean("clear"))){if(!caption.getText().toString().equals(arabic))caption.setText(arabic);Ui.fallbackCaption((FrameLayout)caption.getParent(),caption,XboxActivity.this);}
   caption.setVisibility(!ReadingOptions.showCaptions(XboxActivity.this)||arabic.isEmpty()||placed!=null&&!placed.optBoolean("clear")?View.GONE:View.VISIBLE);
-  if(SystemClock.elapsedRealtime()-audioAt>700){applyAudio();audioAt=SystemClock.elapsedRealtime();}
+   if(now-audioAt>700){applyAudio();audioAt=now;}
+  }
   if(!pending&&(reading.active()&&ReadingOptions.translationEnabled(XboxActivity.this)&&CaptureService.acceptsDirect()||ReadingCardsActivity.previewActive)&&isXbox(browser.getUrl())){
-   pending=true;pendingAt=SystemClock.elapsedRealtime();final int callbackId=++requestId,generation=reading.generation();browser.evaluateJavascript("window.__arabicCardsFull="+fullFrameForCapture()+";window.__arabicBounds="+java.util.Arrays.toString(CaptureService.dialogueBounds()==null?ReadingCards.primary(XboxActivity.this):CaptureService.dialogueBounds())+";window.__arabicRegion="+JSONObject.quote(getSharedPreferences("reading",0).getString("region","subtitles"))+";\n"+script,value->{
+   float[] captureBounds=CaptureService.dialogueBounds();
+   pending=true;pendingAt=SystemClock.elapsedRealtime();final int callbackId=++requestId,generation=reading.generation();browser.evaluateJavascript("window.__arabicCardsFull="+fullFrameForCapture()+";window.__arabicBounds="+java.util.Arrays.toString(captureBounds==null?ReadingCards.primary(XboxActivity.this):captureBounds)+";window.__arabicRegion="+JSONObject.quote(getSharedPreferences("reading",0).getString("region","subtitles"))+";\n"+script,value->{
     if(callbackId!=requestId)return;pending=false;if(destroyed||!reading.accepts(generation)&&!ReadingCardsActivity.previewActive)return;
     try{
      Object raw=new JSONTokener(value).nextValue();if(!(raw instanceof String))return;JSONObject frame=new JSONObject((String)raw);
@@ -46,7 +58,7 @@ public final class XboxActivity extends Activity {
     }catch(Exception e){Status.message="لم تصل صورة فيديو صالحة. افتح تفاصيل الترجمة من القائمة.";}
    });
   }
-  ui.postDelayed(this,ReadingOptions.frameMs(XboxActivity.this));
+  ui.postDelayed(this,pending||!reading.active()&&!ReadingCardsActivity.previewActive?200:ReadingOptions.frameMs(XboxActivity.this));
  }};
  private static float[] frameRegion(JSONObject frame){org.json.JSONArray bounds=frame.optJSONArray("dialogueBounds");if(bounds==null||bounds.length()!=4)return null;float[] out=new float[4];for(int i=0;i<4;i++){out[i]=(float)bounds.optDouble(i,Float.NaN);if(!Float.isFinite(out[i])||out[i]<0||out[i]>1)return null;}return out[2]>.01&&out[3]>.01&&out[0]+out[2]<=1.001&&out[1]+out[3]<=1.001?out:null;}
  static boolean fullFrameForCapture(){return ReadingCardsActivity.previewActive||CaptureService.needsAuxiliaryFrame();}
@@ -57,7 +69,7 @@ public final class XboxActivity extends Activity {
   LinearLayout root=Ui.column(this);root.setBackgroundColor(Ui.BG);root.setPadding(Ui.dp(this,10),Ui.dp(this,4),Ui.dp(this,10),Ui.dp(this,6));
   LinearLayout heading=new LinearLayout(this);heading.setGravity(Gravity.CENTER_VERTICAL);TextView title=Ui.text(this,"Xbox · بدون كاميرا",16);heading.addView(title,new LinearLayout.LayoutParams(0,-2,1));
   Button display=new Button(this);display.setText("الشاشة");display.setMinHeight(Ui.dp(this,48));display.setOnClickListener(v->displayOptions());heading.addView(display,new LinearLayout.LayoutParams(Ui.dp(this,88),-2));
-  Button menu=new Button(this);menu.setText("⋮");menu.setTextSize(22);menu.setContentDescription("خيارات الجلسة");menu.setOnClickListener(v->menu(menu));heading.addView(menu,new LinearLayout.LayoutParams(Ui.dp(this,48),Ui.dp(this,40)));root.addView(heading);
+  Button menu=new Button(this);menu.setText("⋮");menu.setTextSize(20);menu.setPadding(0,0,0,0);menu.setContentDescription("خيارات الجلسة");menu.setOnClickListener(v->menu(menu));heading.addView(menu,new LinearLayout.LayoutParams(Ui.dp(this,48),Ui.dp(this,48)));root.addView(heading);
   LinearLayout controls=new LinearLayout(this);controls.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);controls.setOrientation(LinearLayout.HORIZONTAL);
   startButton=Ui.button(this,controls,"بدء الترجمة",true,()->{reading.start();updateButtons();Status.message="جارٍ قراءة فيديو Xbox…";});weight(startButton,1);
   stopButton=Ui.button(this,controls,"إيقاف",false,()->{reading.stop();requestId++;pending=false;CaptureService.pauseDirect();updateButtons();Status.message="الترجمة متوقفة بطلبك.";});weight(stopButton,.65f);
@@ -87,7 +99,7 @@ public final class XboxActivity extends Activity {
   menu.getMenu().add("تعتيم OLED — ليس قفل الشاشة").setOnMenuItemClickListener(item->{enterDarkMode();return true;});
   android.view.MenuItem dialogueOnly=menu.getMenu().add("الحوار فقط — تجاهل قوائم Xbox وأسماء الطاقم المعروفة");dialogueOnly.setCheckable(true).setChecked(getSharedPreferences("reading",0).getBoolean("dialogueOnly",true));dialogueOnly.setOnMenuItemClickListener(item->{boolean on=!item.isChecked();getSharedPreferences("reading",0).edit().putBoolean("dialogueOnly",on).apply();CaptureService.readingChanged();Status.message=on?"تنقية الحوار مفعّلة؛ قوائم Xbox لا تُرسل للمحرك.":"تنقية الحوار متوقفة؛ اختر القوائم لترجمتها.";return true;});
   menu.getMenu().add("مناطق القراءة والبطاقات").setOnMenuItemClickListener(item->{openTools(ReadingCardsActivity.class);return true;});
-  menu.getMenu().add("التوقيت وتحسين السرعة").setOnMenuItemClickListener(item->{openTools(TimingActivity.class);return true;});menu.getMenu().add("سجل الحوارات / تصدير حزمة").setOnMenuItemClickListener(item->{openTools(HistoryActivity.class);return true;});menu.getMenu().add("محرك الترجمة / AI").setOnMenuItemClickListener(item->{openTools(AiSettingsActivity.class);return true;});menu.getMenu().add("اختبار إرسال إلى الشاشة").setOnMenuItemClickListener(item->{reading.stop();requestId++;pending=false;updateButtons();if(!CaptureService.screenTest())Status.message="خدمة الربط غير جاهزة.";return true;});menu.getMenu().add("تفاصيل الترجمة والربط").setOnMenuItemClickListener(item->{new AlertDialog.Builder(this).setTitle("تفاصيل الترجمة").setMessage("IP: "+Status.address()+"\nالرمز: "+Status.code+"\nشاشات: "+Status.clients+" | صور مقروءة: "+Status.framesRead+"\n"+Status.metrics+"\n"+Status.cloudMetrics+"\nالنص الخام: "+Status.rawOcr+"\nالحوار المقبول: "+Status.observedOcr+"\nالعربية: "+Status.arabic).setPositiveButton("إغلاق",null).show();return true;});
+  menu.getMenu().add("التوقيت وتحسين السرعة").setOnMenuItemClickListener(item->{openTools(TimingActivity.class);return true;});menu.getMenu().add("سجل الحوارات / تصدير حزمة").setOnMenuItemClickListener(item->{openTools(HistoryActivity.class);return true;});menu.getMenu().add("محرك الترجمة / AI").setOnMenuItemClickListener(item->{openTools(AiSettingsActivity.class);return true;});menu.getMenu().add("اختبار إرسال إلى الشاشة").setOnMenuItemClickListener(item->{if(!CaptureService.screenTest())Status.message="خدمة الربط غير جاهزة.";return true;});menu.getMenu().add("تفاصيل الترجمة والربط").setOnMenuItemClickListener(item->{new AlertDialog.Builder(this).setTitle("تفاصيل الترجمة").setMessage("IP: "+Status.address()+"\nالرمز: "+Status.code+"\nشاشات: "+Status.clients+" | صور مقروءة: "+Status.framesRead+"\n"+Status.metrics+"\n"+Status.cloudMetrics+"\nالنص الخام: "+Status.rawOcr+"\nالحوار المقبول: "+Status.observedOcr+"\nالعربية: "+Status.arabic).setPositiveButton("إغلاق",null).show();return true;});
   menu.getMenu().add("مساعدة صوت الشاشة").setOnMenuItemClickListener(item->{new AlertDialog.Builder(this).setTitle("الصوت من الشاشة").setMessage("زر الصوت هنا يغيّر صوت فيديو الجوال فقط. في تطبيق الشاشة فعّل صوت HDMI.\nإذا كتم Xbox السماعات أثناء Remote Play، راجع Xbox: Settings > General > Volume & audio output > Additional options، وألغِ Mute speaker audio when headset attached إن كان مفعّلًا. لا يغيّر التطبيق مستوى صوت التلفزيون أو إعداد Xbox.").setPositiveButton("إغلاق",null).show();return true;});
   menu.getMenu().add("إنهاء جلسة Xbox والعودة").setOnMenuItemClickListener(item->{finish();return true;});menu.show();
  }
@@ -118,14 +130,38 @@ public final class XboxActivity extends Activity {
   if(Build.VERSION.SDK_INT>=30){android.view.WindowInsetsController bars=getWindow().getInsetsController();if(bars!=null)bars.show(android.view.WindowInsets.Type.systemBars());}else getWindow().getDecorView().setSystemUiVisibility(previousSystemUi);
  }
  private void updateButtons(){if(startButton!=null)startButton.setEnabled(!reading.requested());if(stopButton!=null)stopButton.setEnabled(reading.requested());if(soundButton!=null)soundButton.setText(phoneMuted?"صوت الجوال: مكتوم":"صوت الجوال: مسموع");}
- @Override protected void onResume(){super.onResume();resumed=true;reading.resume();toolsOpen=false;if(reading.requested())Status.message="استؤنفت قراءة الفيديو.";if(browser!=null)browser.onResume();ui.removeCallbacks(poll);ui.post(poll);}
+ @Override protected void onResume(){super.onResume();releaseLockedWake();resumed=true;reading.resume();toolsOpen=false;if(reading.requested())Status.message="استؤنفت قراءة الفيديو.";if(browser!=null)browser.onResume();ui.removeCallbacks(poll);ui.post(poll);}
  void prepareTools(){toolsOpen=true;if(dashboard!=null)dashboard.compact();}
  private void openTools(Class<? extends Activity> target){LiveTools.open(this,target);}
  void resumeFromTools(){if(destroyed||!toolsOpen)return;reading.resume();if(browser!=null)browser.onResume();ui.removeCallbacks(poll);ui.post(poll);}
- void pauseForBackground(){if(destroyed)return;reading.pause();requestId++;pending=false;CaptureService.pauseDirect();ui.removeCallbacks(poll);if(browser!=null)browser.onPause();}
+ private void releaseLockedWake(){
+  if(lockedWake==null)return;
+  if(lockedWake.isHeld())lockedWake.release();
+  lockedWake=null;
+ }
+ void pauseForBackground(){
+  if(destroyed)return;
+  if(lockedSession()&&browser!=null){
+   if(lockedWake==null){
+    lockedWake=getSystemService(android.os.PowerManager.class)
+     .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK,"Dex:XboxTranslation");
+    lockedWake.acquire(4*60*60*1000L);
+   }
+   reading.resume();
+   browser.onResume();
+   ui.removeCallbacks(poll);
+   ui.post(poll);
+   return;
+  }
+  releaseLockedWake();
+  reading.pause();requestId++;pending=false;CaptureService.pauseDirect();
+  ui.removeCallbacks(poll);
+  if(browser!=null)browser.onPause();
+ }
+
  @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==LiveTools.REQUEST)toolsOpen=false;}
- @Override protected void onPause(){if(proximity!=null)proximity.stop();resumed=false;if(!toolsOpen){reading.pause();requestId++;pending=false;CaptureService.pauseDirect();ui.removeCallbacks(poll);if(browser!=null)browser.onPause();}super.onPause();}
+ @Override protected void onPause(){if(proximity!=null)proximity.stop();resumed=false;if(!toolsOpen)pauseForBackground();super.onPause();}
  @Override public void onBackPressed(){if(darkCover!=null){exitDarkMode();return;}if(reading.requested()){openTools(MainActivity.class);return;}if(browser.canGoBack())browser.goBack();else super.onBackPressed();}
  @Override public void onConfigurationChanged(android.content.res.Configuration config){super.onConfigurationChanged(config);if(dashboard!=null)dashboard.reflow();}
- @Override protected void onDestroy(){LiveTools.detach(this);if(proximity!=null)proximity.stop();exitDarkMode();destroyed=true;ui.removeCallbacksAndMessages(null);CaptureService.pauseDirect();if(browser!=null){browser.stopLoading();browser.destroy();}super.onDestroy();}
+ @Override protected void onDestroy(){releaseLockedWake();LiveTools.detach(this);if(proximity!=null)proximity.stop();exitDarkMode();destroyed=true;ui.removeCallbacksAndMessages(null);CaptureService.pauseDirect();if(browser!=null){browser.stopLoading();browser.destroy();}super.onDestroy();}
 }

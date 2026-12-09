@@ -11,6 +11,8 @@ public final class TimingActivity extends Activity {
  ReadingCardsActivity.number(root,"تأكيد اختفاء النص الأصلي · ms",shared.getInt("goneMs",800),50,5000,50,v->shared.edit().putInt("goneMs",v).apply());
  ReadingCardsActivity.number(root,"فاصل موحد لمناطق القراءة · ms",ReadingOptions.areaMs(this,450),16,2000,16,v->shared.edit().putInt("areaReadMs",v).apply());
  Ui.button(this,root,"استخدم فاصل كل بطاقة بدل الموحد",false,()->{shared.edit().remove("areaReadMs").apply();Status.message="كل بطاقة تستخدم فاصلها المحفوظ.";});
+ Switch only=new Switch(this);only.setText("ترجمة الحوار فقط");only.setTextColor(Ui.TEXT);only.setChecked(ReadingOptions.onlyDialogue(this));only.setOnCheckedChangeListener((b,on)->{shared.edit().putBoolean("onlyDialogueCards",on).apply();CaptureService.readingChanged();});root.addView(only);
+ Switch lock=new Switch(this);lock.setText("متابعة بث Xbox عند قفل الجوال إذا استمر الفيديو");lock.setTextColor(Ui.TEXT);lock.setChecked(shared.getBoolean("screenOffXbox",false));lock.setOnCheckedChangeListener((b,on)->shared.edit().putBoolean("screenOffXbox",on).apply());root.addView(lock);
  android.widget.Switch fast=new android.widget.Switch(this);fast.setText("تحسين سرعة ظهور الترجمة");fast.setTextColor(Ui.TEXT);fast.setChecked(shared.getBoolean("fastMode",false));fast.setOnCheckedChangeListener((b,on)->shared.edit().putBoolean("fastMode",on).apply());root.addView(fast);
  root.addView(Ui.text(this,"ضوابط النموذج المحلي",19));
  frame=slider(root,"فاصل قراءة الفيديو",100,600,LocalTiming.interval(this));settle=slider(root,"انتظار استقرار النص",0,400,LocalTiming.settle(this));age=slider(root,"أقصى عمر للسطر قبل تجاهل عرضه",1000,6000,LocalTiming.maxAge(this));

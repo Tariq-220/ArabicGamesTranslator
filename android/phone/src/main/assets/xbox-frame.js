@@ -9,8 +9,8 @@
     const tracks = v.srcObject && typeof v.srcObject.getVideoTracks === 'function' ? v.srcObject.getVideoTracks() : [];
     return tracks.some(t => t.readyState === 'live') && v.readyState >= 2 && !v.paused && v.videoWidth > 0 && r.width > 0 && r.height > 0;
   });
-  if (videos.length !== 1) return output('WAIT_VIDEO');
-  const video = videos[0];
+  if (!videos.length) return output('WAIT_VIDEO');
+  const video = videos.reduce((a,b) => a.videoWidth*a.videoHeight >= b.videoWidth*b.videoHeight ? a : b);
   // WebView may report zero/stale quality counters for a live MediaStream.
   // Playback time is an independent progress signal; never rely on the counter alone.
   let qualityFrames = 0;
@@ -33,7 +33,8 @@
     if (canvas.width !== w) canvas.width = w;
     if (canvas.height !== h) canvas.height = h;
     canvas.getContext('2d').drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
-    const image = canvas.toDataURL('image/jpeg', .80);
+    let image = canvas.toDataURL('image/jpeg', .80);
+    if (image.length >= 800000) image = canvas.toDataURL('image/jpeg', .50);
     state.count = count;
     return output('FRAME', {image,full: !!window.__arabicCardsFull,dialogueBounds: window.__arabicBounds});
   } catch (e) { return output('CAPTURE_BLOCKED'); }

@@ -24,7 +24,7 @@ final class Ps5Discovery {
   if(!NativeBridge.available())throw new IllegalStateException("Native engine unavailable");
   Map<String,Console> found=new LinkedHashMap<>();WifiManager.MulticastLock lock=null;
   try{WifiManager wifi=(WifiManager)context.getApplicationContext().getSystemService(Context.WIFI_SERVICE);if(wifi!=null){lock=wifi.createMulticastLock("ArabicGames:PS5-discovery");lock.acquire();}
-   NativeBridge.INSTANCE.discover(targets(),3000,(host,name,awake)->{if(!Pairing.privateIpv4(host))return;String label=new String(name,java.nio.charset.StandardCharsets.UTF_8);synchronized(found){if(found.size()<16||found.containsKey(host))found.put(host,new Console(host,label.isBlank()?"PS5":label.substring(0,Math.min(100,label.length())),awake));}});
+   NativeBridge.INSTANCE.discover(targets(),3000,(host,name,awake)->{if(!Pairing.privateIpv4(host))return;String label=new String(name,java.nio.charset.StandardCharsets.UTF_8);synchronized(found){if(found.size()<16||found.containsKey(host))found.put(host,new Console(host,label.trim().isEmpty()?"PS5":label.substring(0,Math.min(100,label.length())),awake));}});
   }finally{if(lock!=null&&lock.isHeld())lock.release();}
   synchronized(found){return new ArrayList<>(found.values());}
  }
