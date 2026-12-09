@@ -22,6 +22,12 @@ final class LiveTools {
  }
  static void navigate(Activity source,Class<? extends Activity> target){
   if(source.getClass()==target)return;
+  if(target==ReadingCardsActivity.class&&player() instanceof XboxActivity xbox){
+   if(source==xbox)xbox.editCards();
+   else source.startActivity(new Intent(source,XboxActivity.class)
+    .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT).putExtra(XboxActivity.EDIT_CARDS,true));
+   return;
+  }
   if(player()!=null||source.getIntent().getBooleanExtra(PANEL,false))open(source,target);
   else source.startActivity(new Intent(source,target).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
  }
