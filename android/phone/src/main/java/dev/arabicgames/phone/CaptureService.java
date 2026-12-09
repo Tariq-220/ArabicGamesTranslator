@@ -175,6 +175,13 @@ public final class CaptureService extends Service {
    .addOnFailureListener(e->{if(closed||modelGeneration!=downloadingGeneration)return;modelDownloading=false;ready=false;Status.message="تعذر تجهيز النموذج للجلسة. افحص تنزيله من الصفحة الرئيسية ثم أعد فتح Xbox المباشر.";});
  }
  static void pauseDirect(){CaptureService s=current;if(s!=null&&s.directActive){s.epoch++;s.resetDialogueRecovery();s.presentedSource=s.presentedArabic="";s.localQueue.reset();s.gate.absent();s.lease.clear();Status.arabic="";if(s.server!=null)s.server.clear();}}
+ static void xboxVideoUnavailable(){
+  CaptureService s=current;
+  if(s!=null&&"xbox".equals(s.directSource)){
+   pauseDirect();
+   if(s.areas!=null)s.areas.sourceUnavailable();
+  }
+ }
  static boolean needsAuxiliaryFrame(){CaptureService s=current;return s!=null&&s.areas!=null&&s.areas.needsFrame();}
  static boolean receivingFrames(){
   CaptureService service=current;

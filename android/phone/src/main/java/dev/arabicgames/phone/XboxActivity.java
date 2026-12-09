@@ -17,12 +17,12 @@ import java.io.*;
 public final class XboxActivity extends Activity {
  static final String EDIT_CARDS="edit-cards-in-player";
  private AreaCaptionLayer areaLayer;private final java.util.Map<String,Long> areaRevisions=new java.util.HashMap<>();
- private SessionDashboard dashboard;private FrameLayout videoHost;private LiveCardEditor cardEditor;private int originalOrientation;private double streamAspect;private XboxWebView browser;private FrameLayout sessionContent;private TextView status,caption;private Button startButton,stopButton,soundButton;
+ private SessionDashboard dashboard;private FrameLayout videoHost;private ReadingCardPanel cardEditor;private int originalOrientation;private double streamAspect;private XboxWebView browser;private FrameLayout sessionContent;private TextView status,caption;private Button startButton,stopButton,soundButton;
  private ProximityDisplay proximity;
  private View darkCover;private float previousBrightness;private int previousSystemUi;
  private String script,audioScript;private boolean phoneMuted=true;
  private final dev.arabicgames.ReadingSession reading=new dev.arabicgames.ReadingSession();
- private boolean pending,resumed,destroyed,toolsOpen;private int requestId;private long audioAt,pendingAt,nextUiRefresh;
+ private boolean pending,resumed,destroyed,toolsOpen;private int requestId;private long audioAt,pendingAt,nextUiRefresh,videoMissingAt;
  private boolean lockEligible;
  private final Handler ui=new Handler(Looper.getMainLooper());
  private final BroadcastReceiver screenPower=new BroadcastReceiver(){
@@ -71,11 +71,21 @@ public final class XboxActivity extends Activity {
      Object raw=new JSONTokener(value).nextValue();if(!(raw instanceof String))return;JSONObject frame=new JSONObject((String)raw);
      switch(frame.getString("status")){
       case "FRAME":
+       videoMissingAt=0;
        double aspect=frame.optDouble("aspect",0);
        if(aspect>=.5&&aspect<=3&&aspect!=streamAspect){streamAspect=aspect;fitStream();}
        String encoded=frame.getString("image");int comma=encoded.indexOf(',');if(comma>0&&encoded.length()<800000){byte[] bytes=Base64.decode(encoded.substring(comma+1),Base64.DEFAULT);if(reading.active()&&CaptureService.acceptsDirect())CaptureService.directJpeg(bytes,frame.optBoolean("full",false),0,frameRegion(frame));else if(frame.optBoolean("full",false))PhoneVideoPreview.jpeg(bytes);}break;
+      case "WAIT_FRAME":videoMissingAt=0;break;
       case "CAPTURE_BLOCKED":Status.message="المشغّل يمنع قراءة الفيديو. جرّب مشاركة الشاشة إذا سمح بها النظام.";reading.stop();CaptureService.pauseDirect();updateButtons();break;
-      case "WAIT_VIDEO":if(streamAspect!=0){streamAspect=0;fitStream();}Status.message="بانتظار فيديو Xbox. اختر جهازك وشغّل اللعبة داخل الصفحة.";break;
+      case "WAIT_VIDEO":
+       if(streamAspect!=0){
+        long uptime=SystemClock.elapsedRealtime();
+        if(videoMissingAt==0)videoMissingAt=uptime;
+        else if(uptime-videoMissingAt>=1600){
+         streamAspect=0;fitStream();PhoneVideoPreview.clear();CaptureService.xboxVideoUnavailable();
+        }
+       }
+       Status.message="بانتظار فيديو Xbox. اختر جهازك وشغّل اللعبة داخل الصفحة.";break;
      }
     }catch(Exception e){Status.message="لم تصل صورة فيديو صالحة. افتح تفاصيل الترجمة من القائمة.";}
    });
@@ -192,7 +202,7 @@ public final class XboxActivity extends Activity {
  }
  void editCards(){
   if(cardEditor!=null)return;
-  cardEditor=new LiveCardEditor(this,this::closeCardEditor);
+  cardEditor=new ReadingCardPanel(this,this::closeCardEditor);
   ReadingCardsActivity.previewActive=true;
   sessionContent.addView(cardEditor,new FrameLayout.LayoutParams(-1,-1));
  }
@@ -234,7 +244,7 @@ public final class XboxActivity extends Activity {
   super.onNewIntent(intent);
   if(intent.getBooleanExtra(EDIT_CARDS,false))editCards();
  }
- @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==LiveTools.REQUEST)toolsOpen=false;}
+ @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==LiveTools.REQUEST)toolsOpen=false;if(cardEditor!=null)cardEditor.onActivityResult(request,result,data);}
  @Override protected void onPause(){
   if(proximity!=null)proximity.stop();
   resumed=false;
