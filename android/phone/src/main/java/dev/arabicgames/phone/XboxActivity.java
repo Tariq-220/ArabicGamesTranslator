@@ -21,8 +21,19 @@ public final class XboxActivity extends Activity {
  private View darkCover;private float previousBrightness;private int previousSystemUi;
  private String script,audioScript;private boolean phoneMuted=true;
  private final dev.arabicgames.ReadingSession reading=new dev.arabicgames.ReadingSession();
- private boolean pending,resumed,destroyed,toolsOpen;private int requestId;private long audioAt,pendingAt,nextUiRefresh;
+ private boolean pending,resumed,destroyed,toolsOpen;private int requestId;private long audioAt,pendingAt,nextUiRefresh,pausedAt;
  private final Handler ui=new Handler(Looper.getMainLooper());
+ private final BroadcastReceiver screenPower=new BroadcastReceiver(){
+  @Override public void onReceive(Context context,Intent intent){
+   if(Intent.ACTION_SCREEN_OFF.equals(intent.getAction())&&lockedSession()
+     &&(resumed||SystemClock.elapsedRealtime()-pausedAt<=2000)){
+    pauseForBackground();
+   }else if(Intent.ACTION_SCREEN_ON.equals(intent.getAction())&&lockedWake!=null){
+    releaseLockedWake();
+    if(!resumed)pauseForBackground();
+   }
+  }
+ };
  private android.os.PowerManager.WakeLock lockedWake;
  private boolean lockedSession(){return reading.requested()&&CaptureService.xboxSessionAvailable()&&getSharedPreferences("reading",0).getBoolean("screenOffXbox",false)&&!getSystemService(android.os.PowerManager.class).isInteractive();}
  private final Runnable poll=new Runnable(){public void run(){
@@ -65,10 +76,14 @@ public final class XboxActivity extends Activity {
  private static boolean isXbox(String url){try{Uri u=Uri.parse(url);String h=u.getHost();return "https".equals(u.getScheme())&&h!=null&&(h.equals("xbox.com")||h.endsWith(".xbox.com"));}catch(Exception e){return false;}}
  @Override public void onCreate(Bundle saved){super.onCreate(saved);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);getWindow().setStatusBarColor(Ui.BG);getWindow().setNavigationBarColor(Ui.BG);
   LiveTools.attach(this);proximity=new ProximityDisplay(this);
+  IntentFilter powerEvents=new IntentFilter(Intent.ACTION_SCREEN_OFF);
+  powerEvents.addAction(Intent.ACTION_SCREEN_ON);
+  if(Build.VERSION.SDK_INT>=33)registerReceiver(screenPower,powerEvents,Context.RECEIVER_NOT_EXPORTED);
+  else registerReceiver(screenPower,powerEvents);
   phoneMuted=getPreferences(0).getBoolean("phoneMuted",true);
   LinearLayout root=Ui.column(this);root.setBackgroundColor(Ui.BG);root.setPadding(Ui.dp(this,10),Ui.dp(this,4),Ui.dp(this,10),Ui.dp(this,6));
   LinearLayout heading=new LinearLayout(this);heading.setGravity(Gravity.CENTER_VERTICAL);TextView title=Ui.text(this,"Xbox · بدون كاميرا",16);heading.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-  Button display=new Button(this);display.setText("الشاشة");display.setMinHeight(Ui.dp(this,48));display.setOnClickListener(v->displayOptions());heading.addView(display,new LinearLayout.LayoutParams(Ui.dp(this,88),-2));
+  Button display=new Button(this);display.setText("الشاشة");display.setMinHeight(Ui.dp(this,48));display.setOnClickListener(v->openTools(SecondScreenActivity.class));heading.addView(display,new LinearLayout.LayoutParams(Ui.dp(this,88),-2));
   Button menu=new Button(this);menu.setText("⋮");menu.setTextSize(20);menu.setPadding(0,0,0,0);menu.setContentDescription("خيارات الجلسة");menu.setOnClickListener(v->menu(menu));heading.addView(menu,new LinearLayout.LayoutParams(Ui.dp(this,48),Ui.dp(this,48)));root.addView(heading);
   LinearLayout controls=new LinearLayout(this);controls.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);controls.setOrientation(LinearLayout.HORIZONTAL);
   startButton=Ui.button(this,controls,"بدء الترجمة",true,()->{reading.start();updateButtons();Status.message="جارٍ قراءة فيديو Xbox…";});weight(startButton,1);
@@ -160,8 +175,8 @@ public final class XboxActivity extends Activity {
  }
 
  @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==LiveTools.REQUEST)toolsOpen=false;}
- @Override protected void onPause(){if(proximity!=null)proximity.stop();resumed=false;if(!toolsOpen)pauseForBackground();super.onPause();}
+ @Override protected void onPause(){if(proximity!=null)proximity.stop();resumed=false;pausedAt=SystemClock.elapsedRealtime();if(!toolsOpen)pauseForBackground();super.onPause();}
  @Override public void onBackPressed(){if(darkCover!=null){exitDarkMode();return;}if(reading.requested()){openTools(MainActivity.class);return;}if(browser.canGoBack())browser.goBack();else super.onBackPressed();}
  @Override public void onConfigurationChanged(android.content.res.Configuration config){super.onConfigurationChanged(config);if(dashboard!=null)dashboard.reflow();}
- @Override protected void onDestroy(){releaseLockedWake();LiveTools.detach(this);if(proximity!=null)proximity.stop();exitDarkMode();destroyed=true;ui.removeCallbacksAndMessages(null);CaptureService.pauseDirect();if(browser!=null){browser.stopLoading();browser.destroy();}super.onDestroy();}
+ @Override protected void onDestroy(){unregisterReceiver(screenPower);releaseLockedWake();LiveTools.detach(this);if(proximity!=null)proximity.stop();exitDarkMode();destroyed=true;ui.removeCallbacksAndMessages(null);CaptureService.pauseDirect();if(browser!=null){browser.stopLoading();browser.destroy();}super.onDestroy();}
 }

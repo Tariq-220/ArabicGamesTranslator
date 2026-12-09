@@ -3,19 +3,19 @@ package dev.arabicgames.phone;
 import android.app.Activity;import android.view.*;import android.widget.*;
 /** One live player above scrollable controls; opening a tool never creates another player. */
 final class SessionDashboard {
- private final LinearLayout root;private final LinearLayout options;private final FrameLayout player;private final ScrollView controls;private final Button expand;private int compactHeight;private final Activity activity;private boolean full;
+ private final LinearLayout root;private final LinearLayout options;private final FrameLayout player;private final ScrollView controls;private final View navigation;private View connection;private final Button expand;private int compactHeight;private final Activity activity;private boolean full;
  SessionDashboard(Activity a,LinearLayout root,FrameLayout player){
   this.activity=a;this.root=root;this.player=player;player.setTag("live-player");android.util.DisplayMetrics m=a.getResources().getDisplayMetrics();compactHeight=Math.max(Ui.dp(a,100),Math.min((int)(m.heightPixels*.36),(int)(m.widthPixels*9d/16)));
   root.removeView(player);root.addView(player,Math.min(1,root.getChildCount()),new LinearLayout.LayoutParams(-1,compactHeight));
   expand=new Button(a);expand.setText("⛶");expand.setContentDescription("تكبير أو تصغير معاينة اللعبة");expand.setTag("expand-player");expand.setTextColor(Ui.TEXT);expand.setBackground(Ui.background(a,0xc0183c50));FrameLayout.LayoutParams ep=new FrameLayout.LayoutParams(Ui.dp(a,48),Ui.dp(a,48),Gravity.TOP|Gravity.LEFT);ep.setMargins(Ui.dp(a,8),Ui.dp(a,8),0,0);player.addView(expand,ep);expand.setElevation(Ui.dp(a,6));
   options=Ui.column(a);options.setPadding(Ui.dp(a,14),0,Ui.dp(a,14),Ui.dp(a,12));
-  for(int i=root.getChildCount()-1;i>=0;i--){View child=root.getChildAt(i);if(child instanceof ConnectionBar){root.removeViewAt(i);root.addView(child,Math.min(2,root.getChildCount()),new LinearLayout.LayoutParams(-1,-2));}}
+  for(int i=root.getChildCount()-1;i>=0;i--){View child=root.getChildAt(i);if(child instanceof ConnectionBar){connection=child;root.removeViewAt(i);root.addView(child,Math.min(2,root.getChildCount()),new LinearLayout.LayoutParams(-1,-2));}}
   row(a,options,"المترجم  ›  "+AiPreferences.label(AiPreferences.provider(a))+" · العربية",AiSettingsActivity.class);
   row(a,options,"مناطق القراءة والبطاقات  ›",ReadingCardsActivity.class);
   row(a,options,"التوقيت وتحسين السرعة  ›",TimingActivity.class);
   row(a,options,"السجل والتصحيحات  ›",HistoryActivity.class);
   controls=new ScrollView(a);controls.setTag("session-controls");controls.setFillViewport(false);controls.addView(options);root.addView(controls,new LinearLayout.LayoutParams(-1,0,1));
-  root.addView(BottomNavigation.create(a));
+  navigation=BottomNavigation.create(a);root.addView(navigation);
   expand.setOnClickListener(v->{full=!full;layout();});
  }
  private void row(Activity a,LinearLayout parent,String title,Class<? extends Activity> page){Ui.button(a,parent,title,false,()->LiveTools.open(a,page));}
@@ -23,5 +23,5 @@ final class SessionDashboard {
  void status(View view){options.addView(view,0);}
  void reflow(){android.util.DisplayMetrics m=activity.getResources().getDisplayMetrics();compactHeight=Math.max(Ui.dp(activity,100),Math.min((int)(m.heightPixels*.36),(int)(m.widthPixels*9d/16)));layout();}
  void compact(){if(full){full=false;layout();}}
- private void layout(){expand.setText(full?"↙":"⛶");controls.setVisibility(full?View.GONE:View.VISIBLE);player.setLayoutParams(full?new LinearLayout.LayoutParams(-1,0,1):new LinearLayout.LayoutParams(-1,compactHeight));}
+ private void layout(){expand.setText(full?"↙":"⛶");controls.setVisibility(full?View.GONE:View.VISIBLE);navigation.setVisibility(full?View.GONE:View.VISIBLE);if(connection!=null)connection.setVisibility(full?View.GONE:View.VISIBLE);player.setLayoutParams(full?new LinearLayout.LayoutParams(-1,0,1):new LinearLayout.LayoutParams(-1,compactHeight));}
 }

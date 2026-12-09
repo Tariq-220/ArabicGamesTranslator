@@ -19,6 +19,7 @@
   <activity android:name=".ReadingCardsActivity" android:theme="@style/LiveToolsPanel" android:exported="false"/>
   <activity android:name=".NativeVideoActivity" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:exported="false"/>
   <activity android:name=".TimingActivity" android:theme="@style/LiveToolsPanel" android:exported="false" />
+        <activity android:name="dev.arabicgames.phone.PhoneSetup" android:exported="false"/>
         <activity android:name="dev.arabicgames.phone.MainActivity" android:theme="@style/LiveToolsPanel" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
   <activity android:name="dev.arabicgames.phone.HistoryActivity" android:theme="@style/LiveToolsPanel" android:exported="false"/>
   <activity android:name="dev.arabicgames.phone.SecondScreenActivity" android:theme="@style/LiveToolsPanel" android:exported="false"/>

@@ -10,24 +10,66 @@ import com.google.zxing.*;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
 public final class SecondScreenActivity extends Activity {
- private final Handler ui=new Handler(Looper.getMainLooper());private TextView link;private ImageView qr;private String current="";
- private final Runnable update=new Runnable(){public void run(){String url="http://"+Status.address()+":8787/screen?code="+Status.code;
-  if(!Status.code.isEmpty()&&!Status.addresses().isEmpty()&&!url.equals(current)){current=url;link.setText(url);try{BitMatrix bits=new QRCodeWriter().encode(url,BarcodeFormat.QR_CODE,420,420);Bitmap bitmap=Bitmap.createBitmap(420,420,Bitmap.Config.RGB_565);for(int y=0;y<420;y++)for(int x=0;x<420;x++)bitmap.setPixel(x,y,bits.get(x,y)?0xff000000:0xffffffff);qr.setImageBitmap(bitmap);}catch(Exception e){link.setText("تعذر إنشاء QR؛ انسخ الرابط بعد تشغيل مصدر الترجمة.");}}
+ private final Handler ui=new Handler(Looper.getMainLooper());private TextView link;private ImageView qr;private String current="";private String target;
+ private final Runnable update=new Runnable(){public void run(){
+  RelayServer relay=RelayServer.active;
+  if(qr==null)return;
+  String url=relay==null?"":"http://"+Status.address()+":"+relay.getListeningPort()+"/screen?code="+Status.code;
+  if(url.isEmpty()&&!current.isEmpty()){current="";qr.setImageDrawable(null);link.setText("بانتظار خدمة الربط…");}
+  if(!url.isEmpty()&&!Status.code.isEmpty()&&!Status.addresses().isEmpty()&&!url.equals(current)){current=url;link.setText(url);try{BitMatrix bits=new QRCodeWriter().encode(url,BarcodeFormat.QR_CODE,420,420);Bitmap bitmap=Bitmap.createBitmap(420,420,Bitmap.Config.RGB_565);for(int y=0;y<420;y++)for(int x=0;x<420;x++)bitmap.setPixel(x,y,bits.get(x,y)?0xff000000:0xffffffff);qr.setImageBitmap(bitmap);}catch(Exception e){link.setText("تعذر إنشاء QR؛ انسخ الرابط بعد تشغيل مصدر الترجمة.");}}
   ui.postDelayed(this,700);
  }};
- @Override public void onCreate(Bundle state){LiveTools.theme(this);super.onCreate(state);LinearLayout root=Ui.column(this);root.setBackgroundColor(Ui.BG);root.setPadding(20,20,20,20);
-  root.addView(Ui.text(this,"العرض على الشاشة",24));root.addView(Ui.text(this,"وصّل الشاشة بنفس الشبكة أو بنقطة اتصال الجوال. من تطبيق الشاشة اختر اكتشاف الجوال، ثم وافق على الرمز هنا أو أثناء البث. للبث في المتصفح امسح QR. لا تشارك الرابط خارج شبكتك.",14));
-  root.addView(new ConnectionBar(this));
-  Ui.button(this,root,"إدخال رمز الشاشة والاقتران",true,this::pairScreen);
-
-  Ui.button(this,root,"عنوان الربط ورمزه",false,()->new AlertDialog.Builder(this).setTitle("الربط اليدوي بالشاشة").setMessage("العناوين المحلية: "+String.join(" / ",Status.addresses())+"\nالمنفذ: 8787\nالرمز: "+Status.code+"\nإذا كان VPN يمنع الشبكة المحلية، اسمح للتطبيق بالاتصال المحلي في إعدادات VPN.").setPositiveButton("إغلاق",null).show());
-  Ui.button(this,root,"فتح خيارات الترجمة على الشاشة المتصلة",false,()->{RelayServer relay=RelayServer.active;if(relay!=null)relay.openTvPanel();});
-  startForegroundService(new Intent(this,CaptureService.class).setAction("relay"));
-  qr=new ImageView(this);root.addView(qr,new LinearLayout.LayoutParams(-1,Ui.dp(this,260)));link=Ui.text(this,"بانتظار تشغيل مصدر الترجمة…",15);link.setTextIsSelectable(true);link.setTextDirection(android.view.View.TEXT_DIRECTION_LTR);root.addView(link);
-  Ui.button(this,root,"نسخ رابط الشاشة الثانية",false,()->{if(!current.isEmpty())((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("شاشة الترجمة",current));});Ui.button(this,root,"رجوع",false,this::finish);
-  ScrollView scroll=new ScrollView(this);scroll.addView(root);Ui.page(this,scroll);
+ static Intent intent(Activity activity,String target){
+  return new Intent(activity,SecondScreenActivity.class).putExtra("display-target",target);
  }
- private void pairScreen(){EditText input=new EditText(this);input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);input.setHint("12345678");input.setTextDirection(android.view.View.TEXT_DIRECTION_LTR);input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(8)});new AlertDialog.Builder(this).setTitle("أدخل الرمز الظاهر في تطبيق الشاشة").setMessage("من الشاشة اختر عرض رمز الشاشة. يجب أن يكون الجهازان على الشبكة نفسها.").setView(input).setNegativeButton("إلغاء",null).setPositiveButton("اقتران",(d,w)->{final String value;try{value=dev.arabicgames.TvCodeClient.normalize(input.getText().toString());}catch(IllegalArgumentException e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();return;}RelayServer relay=RelayServer.active;if(relay==null){Toast.makeText(this,"انتظر تشغيل خدمة الربط ثم أعد المحاولة",Toast.LENGTH_LONG).show();return;}link.setText("جارٍ الاقتران…");new Thread(()->{java.util.Set<String> attempted=new java.util.HashSet<>();String matched=null;try{matched=dev.arabicgames.TvCodeClient.pair(value,relay.getListeningPort(),ip->{attempted.add(ip);relay.stageScreen(ip,value);});final String ip=matched;relay.confirmScreen(ip,value);ui.post(()->{if(!isDestroyed())Toast.makeText(this,"تم اقتران الشاشة: "+ip,Toast.LENGTH_LONG).show();});}catch(Exception e){ui.post(()->{if(!isDestroyed())Toast.makeText(this,"تعذر الاقتران؛ تحقق من الرمز والشبكة. طرق الربط السابقة متاحة.",Toast.LENGTH_LONG).show();});}finally{for(String ip:attempted)relay.unstageScreen(ip);}},"tv-code-client").start();}).show();}
- @Override protected void onResume(){super.onResume();ui.post(update);}
+ @Override public void onCreate(Bundle state){
+  super.onCreate(state);
+  show(state==null?getIntent().getStringExtra("display-target"):state.getString("target"));
+ }
+ @Override protected void onSaveInstanceState(Bundle state){
+  state.putString("target",target);
+  super.onSaveInstanceState(state);
+ }
+ private void show(String selected){
+  target=selected;
+  qr=null;current="";
+  LinearLayout root=PhoneSetup.page(this,"الشاشة",selected==null?"أين تعرض الترجمة؟":switch(selected){
+   case "tv"->"ربط التلفزيون";
+   case "web"->"ربط المتصفح";
+   case "pc"->"العرض من الكمبيوتر";
+   default->"العرض على الجوال";
+  },true);
+  if(selected==null){
+   PhoneSetup.choice(this,root,"Android TV أو Google TV","اقتران برمز الشاشة",()->choose("tv"));
+   PhoneSetup.choice(this,root,"شاشة عبر المتصفح","الرابط ورمز QR",()->choose("web"));
+   PhoneSetup.choice(this,root,"شاشة الجوال","عرض الترجمة فوق اللعبة",()->choose("phone"));
+   return;
+  }
+  if("tv".equals(selected)){
+   root.addView(Ui.text(this,"افتح Dex على التلفزيون واختر «عرض رمز الشاشة». وصّل الجهازين بالشبكة نفسها.",15));
+   Ui.button(this,root,"إدخال الرمز والاقتران",true,this::pairScreen);
+   root.addView(new ConnectionBar(this));
+   enableRelay();
+  }else if("web".equals(selected)){
+   root.addView(Ui.text(this,"امسح الرمز من الجهاز الآخر وهو على الشبكة نفسها.",15));
+   qr=new ImageView(this);qr.setContentDescription("رمز QR لشاشة الترجمة");
+   root.addView(qr,new LinearLayout.LayoutParams(-1,Ui.dp(this,220)));
+   link=Ui.text(this,"بانتظار خدمة الربط…",14);link.setTextIsSelectable(true);link.setTextDirection(android.view.View.TEXT_DIRECTION_LTR);root.addView(link);
+   Ui.button(this,root,"نسخ الرابط",true,()->{if(!current.isEmpty())getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("شاشة Dex",current));});
+   enableRelay();ui.removeCallbacks(update);ui.post(update);
+  }else{
+   root.addView(Ui.text(this,"pc".equals(selected)?"شغّل الترجمة في Dex على Windows. على التلفزيون اختر اكتشاف الكمبيوتر ثم اختر جهازك.":"ستظهر الترجمة فوق اللعبة في الجوال.",15));
+   if("phone".equals(selected))Ui.button(this,root,"فتح اللعبة",true,()->SourcePathsActivity.launch(this,SourcePathsActivity.selected(this)));
+  }
+  Ui.button(this,root,"تغيير طريقة العرض",false,()->show(null));
+ }
+ private void choose(String selected){
+  getSharedPreferences("reading",0).edit().putString("displayTarget",selected)
+   .putBoolean("showCaptions",selected.equals("phone")).apply();
+  show(selected);
+ }
+ private void enableRelay(){startForegroundService(new Intent(this,CaptureService.class).setAction("relay"));}
+ private void pairScreen(){EditText input=new EditText(this);input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);input.setHint("12345678");input.setTextDirection(android.view.View.TEXT_DIRECTION_LTR);input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(8)});new AlertDialog.Builder(this).setTitle("أدخل الرمز الظاهر في تطبيق الشاشة").setMessage("من الشاشة اختر عرض رمز الشاشة. يجب أن يكون الجهازان على الشبكة نفسها.").setView(input).setNegativeButton("إلغاء",null).setPositiveButton("اقتران",(d,w)->{final String value;try{value=dev.arabicgames.TvCodeClient.normalize(input.getText().toString());}catch(IllegalArgumentException e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();return;}RelayServer relay=RelayServer.active;if(relay==null){Toast.makeText(this,"انتظر تشغيل خدمة الربط ثم أعد المحاولة",Toast.LENGTH_LONG).show();return;}Toast.makeText(this,"جارٍ الاقتران…",Toast.LENGTH_SHORT).show();new Thread(()->{java.util.Set<String> attempted=new java.util.HashSet<>();String matched=null;try{matched=dev.arabicgames.TvCodeClient.pair(value,relay.getListeningPort(),ip->{attempted.add(ip);relay.stageScreen(ip,value);});final String ip=matched;relay.confirmScreen(ip,value);ui.post(()->{if(!isDestroyed())Toast.makeText(this,"تم اقتران الشاشة: "+ip,Toast.LENGTH_LONG).show();});}catch(Exception e){ui.post(()->{if(!isDestroyed())Toast.makeText(this,"تعذر الاقتران؛ تحقق من الرمز والشبكة. طرق الربط السابقة متاحة.",Toast.LENGTH_LONG).show();});}finally{for(String ip:attempted)relay.unstageScreen(ip);}},"tv-code-client").start();}).show();}
+ @Override protected void onResume(){super.onResume();ui.removeCallbacks(update);ui.post(update);}
  @Override protected void onPause(){ui.removeCallbacks(update);super.onPause();}
 }

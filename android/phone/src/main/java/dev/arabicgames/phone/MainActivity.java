@@ -60,7 +60,7 @@ public final class MainActivity extends Activity {
   dev.arabicgames.update.UpdateActivity.onLaunch(this,"Phone");CommunityCorrections.refresh(this);
   Ui.button(this,root,"إيقاف القراءة والربط",false,()->{stopService(new Intent(this,CaptureService.class));Status.running=false;Status.message="متوقف";});
   if(!getIntent().getBooleanExtra("advanced-tools",false))home=new HomeDashboard(this,root);ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(Ui.BG);scroll.addView(root);LinearLayout dock=Ui.column(this);dock.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));dock.addView(BottomNavigation.create(this));PhoneInsets.fit(dock);setContentView(dock);
-  if(home!=null&&!getIntent().getBooleanExtra(LiveTools.PANEL,false)&&!getPreferences(0).getBoolean("setupComplete",false))PhoneSetup.show(this);
+  if(home!=null&&!getIntent().getBooleanExtra(LiveTools.PANEL,false)&&!getPreferences(0).getBoolean("setupSeen",false)){getPreferences(0).edit().putBoolean("setupSeen",true).apply();PhoneSetup.show(this);}
   else if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},702);
  }
  private void prepare(){if(AiPreferences.NATIVE.equals(AiPreferences.provider(this))){LiveTools.navigate(this,LocalModelsActivity.class);return;}download.setEnabled(false);Status.message="جارٍ تنزيل نموذج الترجمة. اتصال Wi-Fi مطلوب أول مرة.";

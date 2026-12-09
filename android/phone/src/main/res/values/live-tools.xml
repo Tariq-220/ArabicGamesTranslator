@@ -10,4 +10,9 @@
   <item name="android:windowBackground">#0B1524</item>
   <item name="android:colorAccent">#46DFCD</item>
  </style>
+ <style name="LiveCardEditor" parent="android:style/Theme.Material.NoActionBar">
+  <item name="android:windowIsTranslucent">true</item>
+  <item name="android:windowBackground">#0B1524</item>
+  <item name="android:colorAccent">#46DFCD</item>
+ </style>
 </resources>

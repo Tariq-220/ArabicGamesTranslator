@@ -2,32 +2,125 @@
 package dev.arabicgames.phone;
 
 import android.app.Activity;
-import android.app.AlertDialog;
-import android.content.Context;
+import android.content.Intent;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
 
-final class PhoneSetup {
+public final class PhoneSetup extends Activity {
+    private int step;
+    private String display;
+    private LinearLayout content;
+
     static void show(Activity activity) {
-        String[] displays={"Android TV أو Google TV","شاشة ثانية عبر المتصفح","الجوال"};
-        new AlertDialog.Builder(activity).setTitle("١ من ٣ · أين تعرض الترجمة؟")
-            .setItems(displays,(dialog,index)->prepare(activity,index))
-            .setNegativeButton("لاحقًا",null).show();
+        activity.startActivity(new Intent(activity, PhoneSetup.class));
     }
 
-    private static void prepare(Activity activity,int display) {
-        String guide=display==0?"افتح Dex على التلفزيون. وصّل الجهازين بالشبكة نفسها ثم اختر اكتشاف الجوال ووافق على رمز الربط.":
-            display==1?"افتح «العرض على» من الشريط السفلي واختر الشاشة الثانية. افتح رابط العرض على جهاز متصل بالشبكة نفسها.":
-            "فعّل «الترجمة على اللعبة» في الرئيسية، ثم فعّل النص الإنجليزي داخل اللعبة.";
-        new AlertDialog.Builder(activity).setTitle("٢ من ٣ · تجهيز العرض").setMessage(guide)
-            .setPositiveButton("التالي",(d,w)->source(activity,display))
-            .setNegativeButton("رجوع",(d,w)->show(activity)).show();
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        display = getSharedPreferences("reading", 0).getString("displayTarget", "tv");
+        if (state != null) {
+            step = state.getInt("step");
+            display = state.getString("display", display);
+        }
+        render();
     }
 
-    private static void source(Activity activity,int display) {
-        String[] sources={"Xbox","PlayStation 5","الكمبيوتر أو مصدر آخر"};
-        new AlertDialog.Builder(activity).setTitle("٣ من ٣ · مصدر اللعبة").setItems(sources,(d,i)->{
-            activity.getSharedPreferences("reading",Context.MODE_PRIVATE).edit()
-                .putString("playerSource",new String[]{"xbox","ps5","other"}[i]).putInt("setupDisplay",display).apply();
-            activity.getPreferences(0).edit().putBoolean("setupComplete",true).apply();
-        }).setNegativeButton("رجوع",(d,w)->prepare(activity,display)).show();
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putInt("step", step);
+        state.putString("display", display);
+        super.onSaveInstanceState(state);
+    }
+
+    private void render() {
+        content = page(this, "إعداد Dex", switch (step) {
+            case 0 -> "أين تريد عرض الترجمة؟";
+            case 1 -> "ربط شاشة العرض";
+            case 2 -> "اختر مصدر اللعبة";
+            default -> "ابدأ جلسة الترجمة";
+        }, false);
+        if (step == 0) {
+            choice(this, content, "Android TV أو Google TV", "الربط برمز الشاشة", () -> selectDisplay("tv"));
+            choice(this, content, "شاشة عبر المتصفح", "العرض برابط أو رمز QR", () -> selectDisplay("web"));
+            choice(this, content, "شاشة الجوال", "الترجمة فوق اللعبة", () -> selectDisplay("phone"));
+        } else if (step == 1) {
+            content.addView(Ui.text(this, "وصّل الجوال والشاشة بالشبكة نفسها.", 15));
+            Ui.button(this, content, display.equals("tv") ? "فتح صفحة الاقتران" : "عرض رمز QR", true,
+                () -> startActivity(SecondScreenActivity.intent(this, display)));
+            Ui.button(this, content, "متابعة إلى المصدر", false, () -> go(2));
+        } else if (step == 2) {
+            SourcePathsActivity.choices(this, content, source -> {
+                SourcePathsActivity.select(this, source);
+                go(3);
+            });
+        } else {
+            SourcePathsActivity.details(this, content, SourcePathsActivity.selected(this));
+            Ui.button(this, content, "مناطق القراءة", false, () -> startActivity(new Intent(this, ReadingCardsActivity.class)));
+            Ui.button(this, content, "الرئيسية", false, this::finish);
+        }
+        if (step > 0) Ui.button(this, content, "رجوع", false, this::onBackPressed);
+    }
+
+    private void selectDisplay(String target) {
+        display = target;
+        getSharedPreferences("reading", 0).edit().putString("displayTarget", target)
+            .putBoolean("showCaptions", target.equals("phone")).apply();
+        go(target.equals("phone") ? 2 : 1);
+    }
+
+    private void go(int next) {
+        step = next;
+        render();
+    }
+
+    @Override public void onBackPressed() {
+        if (step == 0) finish();
+        else go(step == 2 && display.equals("phone") ? 0 : step - 1);
+    }
+
+    static LinearLayout page(Activity activity, String section, String title, boolean navigation) {
+        LinearLayout root = Ui.column(activity);
+        root.setBackgroundColor(Ui.BG);
+        int margin = Ui.dp(activity, 18);
+        root.setPadding(margin, margin, margin, margin);
+        var label = Ui.text(activity, section, 14);
+        label.setTextColor(Ui.ACCENT);
+        root.addView(label);
+        root.addView(Ui.text(activity, title, 25));
+        ScrollView scroll = new ScrollView(activity);
+        scroll.addView(root);
+        if (navigation) Ui.page(activity, scroll);
+        else {
+            PhoneInsets.fit(scroll);
+            activity.setContentView(scroll);
+        }
+        return root;
+    }
+
+    static void choice(Activity activity, LinearLayout parent, String title, String description, Runnable action) {
+        LinearLayout card = Ui.card(activity, parent, null);
+        LinearLayout row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView icon = new ImageView(activity);
+        icon.setImageResource(activity instanceof SourcePathsActivity ? R.drawable.nav_source : R.drawable.nav_cast);
+        icon.setColorFilter(Ui.ACCENT);
+        int iconSize = Ui.dp(activity, 28);
+        row.addView(icon, new LinearLayout.LayoutParams(iconSize, iconSize));
+        LinearLayout labels = Ui.column(activity);
+        labels.setPaddingRelative(Ui.dp(activity, 14), 0, 0, 0);
+        var heading = Ui.text(activity, title, 18);
+        heading.setTypeface(CaptionVisual.font(activity, "noto"), android.graphics.Typeface.BOLD);
+        labels.addView(heading);
+        var hint = Ui.text(activity, description, 13);
+        hint.setTextColor(Ui.MUTED);
+        labels.addView(hint);
+        row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+        row.addView(Ui.text(activity,"‹",22));
+        card.addView(row);
+        card.setFocusable(true);
+        card.setContentDescription(title + "، " + description);
+        card.setOnClickListener(view -> action.run());
     }
 }

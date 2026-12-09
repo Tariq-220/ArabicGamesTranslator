@@ -2,59 +2,87 @@
 package dev.arabicgames.phone;
 
 import android.app.Activity;
-import android.content.*;
-import android.media.projection.*;
-import android.net.Uri;
-import android.os.*;
-import android.view.*;
-import android.widget.*;
+import android.content.Intent;
+import android.os.Bundle;
+import android.widget.LinearLayout;
+import java.util.function.Consumer;
 
-/** Direct PS5 entry and explicit external capture alternatives. */
 public final class SourcePathsActivity extends Activity {
- private TextView feedback;
- @Override public void onCreate(Bundle saved){
-  LiveTools.theme(this);super.onCreate(saved);
-  getWindow().setStatusBarColor(Ui.BG);getWindow().setNavigationBarColor(Ui.BG);
-  LinearLayout root=Ui.column(this);root.setBackgroundColor(Ui.BG);
-  root.setPadding(Ui.dp(this,16),Ui.dp(this,16),Ui.dp(this,16),Ui.dp(this,20));
-  root.addView(Ui.text(this,"مصادر اللعبة",26));
-  LinearLayout pc=Ui.card(this,root,"الكمبيوتر — الجوال يقدر ينقفل");
-  pc.addView(Ui.text(this,"Windows 10/11 بنظام 64 بت. شغّل حزمة الكمبيوتر المرفقة، وافتح Xbox Remote Play أو PS Remote Play أو chiaki-ng، ثم اختر نافذة اللعبة في المترجم. أبقِ النافذة ظاهرة والكمبيوتر مستيقظًا طوال اللعب.",15));
-  pc.addView(Ui.text(this,"على التلفزيون: اختر اكتشاف الجوال أو الكمبيوتر، وحدد اللابتوب. العنوان اليدوي بديل عند تعذر الاكتشاف؛ المنفذ 8787 ورمز الجوال غير مستخدم. العب عبر HDMI واسمع الصوت من الشاشة. بعد وصول العربية من الكمبيوتر تقدر تقفل الجوال.",15));
-  Ui.button(this,pc,"إيقاف مصدر الجوال قبل استخدام الكمبيوتر",false,()->{
-   stopService(new Intent(this,CaptureService.class));
-   feedback.setText("تم إيقاف مصدر الجوال. حوّل ربط التلفزيون إلى عنوان الكمبيوتر وخيار مصدر كمبيوتر.");
-  });
-  Ui.button(this,pc,"تنزيل PS Remote Play للكمبيوتر — Sony",false,()->open("https://www.playstation.com/en-us/remote-play/"));
-  Ui.button(this,pc,"Xbox Remote Play الرسمي",false,()->open("https://www.xbox.com/remoteplay"));
-  Ui.button(this,pc,"chiaki-ng — بديل PS5 للكمبيوتر",false,()->open("https://github.com/chiaki-ng/chiaki-ng/releases"));
-  pc.addView(Ui.text(this,"Gemini متاح في حزمة الكمبيوتر: أدخل مفتاحك داخل البرنامج فقط، ثم فعّل استخدام Gemini. يحتاج الإنترنت وقد تترتب تكلفة أو حدود استخدام. البديل العام الحالي تجريبي وقد يتوقف.",14));
-  LinearLayout ps=Ui.card(this,root,"PS5 — الربط المباشر أو البديل الخارجي");
-  ps.addView(Ui.text(this,"الزر المباشر يسجل Sony ويكتشف PS5 ويربط رمز الجهاز داخل مترجمنا. لا يحتاج مشاركة شاشة أو تطبيق Sony الخارجي.\nالبديل الخارجي فقط — للتلفزيون واليد: ادخل بالثانوي على PS5 أولًا، وفعّل اللعب عن بُعد. سجّل بالثانوي نفسه في PS Remote Play بالجوال وانتظر الفيديو. بعدها اختر الأساسي من يد PS5، واترك الثانوي للبث. اضغط تفعيل PS5 خطوة بخطوة لترتيب الربط وبدء الترجمة.",15));
-  ps.addView(Ui.text(this,"الجوال يبقى مفتوحًا في هذا المسار. قد يمنع PS Remote Play التقاط الفيديو فتكون القراءة سوداء؛ وقتها جرّب مسار الكمبيوتر. هذا ليس اتصال PS5 أصليًا داخل تطبيقنا، ولم يُختبر على جهاز PS5 فعلي.",14));
-  Ui.button(this,ps,"تفعيل PS5 المباشر خطوة بخطوة",true,()->startActivity(new Intent(this,NativePlayStationActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)));
-  Ui.button(this,ps,"فتح / تثبيت PS Remote Play",true,this::openPlayStation);
-  Ui.button(this,ps,"بدء مشاركة شاشة PS5",false,this::requestCapture);
-  LinearLayout obs=Ui.card(this,root,"بديل OBS / بطاقة التقاط");
-  obs.addView(Ui.text(this,"على الكمبيوتر يمكن اختيار نافذة معاينة OBS. إذا توفرت بطاقة التقاط، أضفها في OBS واختر المعاينة في المترجم. لا تحتاج شراء بطاقة لتجربة Remote Play. لا يوجد تجاوز للمحتوى المحمي.",15));
-  feedback=Ui.text(this,"لا نغيّر مصدر التلفزيون تلقائيًا؛ اختر مسارًا واحدًا للتجربة.",14);root.addView(feedback);
-  Ui.button(this,root,"رجوع",false,this::finish);
-  ScrollView scroll=new ScrollView(this);scroll.addView(root);Ui.page(this,scroll);
- }
- private void open(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(ActivityNotFoundException e){feedback.setText("لا يوجد متصفح لفتح الرابط.");}}
- private void openPlayStation(){
-  Intent launch=getPackageManager().getLaunchIntentForPackage("com.playstation.remoteplay");
-  if(launch!=null){try{startActivity(launch);return;}catch(ActivityNotFoundException ignored){}}
-  open("https://play.google.com/store/apps/details?id=com.playstation.remoteplay");
- }
- private void requestCapture(){
-  if(!AiPreferences.canTranslate(this)){feedback.setText("جهّز النموذج المحلي أو اختر AI من إعدادات المحرك، ثم ارجع لمشاركة الشاشة.");return;}
-  startActivity(new Intent(this,PlayStationActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
- }
- @Override protected void onActivityResult(int request,int result,Intent data){
-  super.onActivityResult(request,result,data);if(request!=701)return;
-  if(result!=RESULT_OK||data==null){feedback.setText("لم تبدأ المشاركة؛ لم يُمنح إذن النظام.");return;}
-  startForegroundService(new Intent(this,CaptureService.class).setAction("capture").putExtra("result",result).putExtra("data",data));
-  feedback.setText("بدأت المشاركة. انتقل إلى PS Remote Play واترك شاشة اللعبة ظاهرة؛ إن كان الفيديو أسود جرّب الكمبيوتر.");
- }
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        show(null);
+    }
+
+    private void show(String option) {
+        LinearLayout content = PhoneSetup.page(this, "المصدر", option == null ? "اختر جهاز اللعب" : label(option), true);
+        if (option == null) choices(this, content, this::show);
+        else {
+            select(this, option);
+            details(this, content, option);
+            Ui.button(this, content, "تغيير المصدر", false, () -> show(null));
+        }
+    }
+
+    static String selected(Activity activity) {
+        String value = activity.getSharedPreferences("reading", 0).getString("playerSource", "xbox");
+        return "other".equals(value) ? "pc" : value;
+    }
+
+    static void select(Activity activity, String source) {
+        activity.getSharedPreferences("reading", 0).edit().putString("playerSource", source).apply();
+    }
+
+    static String label(String source) {
+        return switch (source) {
+            case "ps5" -> "PlayStation 5";
+            case "pc" -> "الكمبيوتر";
+            case "capture" -> "مشاركة الشاشة";
+            default -> "Xbox";
+        };
+    }
+
+    static void choices(Activity activity, LinearLayout content, Consumer<String> selected) {
+        PhoneSetup.choice(activity, content, "Xbox", "اللعب عن بُعد داخل Dex", () -> selected.accept("xbox"));
+        PhoneSetup.choice(activity, content, "PlayStation 5", "الربط المباشر مع الجهاز", () -> selected.accept("ps5"));
+        PhoneSetup.choice(activity, content, "الكمبيوتر", "ترجمة من Dex على Windows", () -> selected.accept("pc"));
+        PhoneSetup.choice(activity, content, "مشاركة الشاشة", "قراءة تطبيق بث مفتوح على الجوال", () -> selected.accept("capture"));
+    }
+
+    static void details(Activity activity, LinearLayout content, String source) {
+        String guide = switch (source) {
+            case "ps5" -> "فعّل اللعب عن بُعد على PS5، ثم سجّل الدخول واربط الجهاز.";
+            case "pc" -> "اختر نافذة اللعبة في Dex على Windows، ثم اختر الكمبيوتر من تطبيق الشاشة.";
+            case "capture" -> "افتح تطبيق البث، ثم اسمح لـ Dex بمشاركة الشاشة.";
+            default -> "فعّل اللعب عن بُعد في Xbox، ثم افتح البث واختر جهازك.";
+        };
+        content.addView(Ui.text(activity, guide, 15));
+        String action = switch (source) {
+            case "ps5" -> "ربط PlayStation 5";
+            case "pc" -> "إعداد شاشة العرض";
+            case "capture" -> "بدء مشاركة الشاشة";
+            default -> "فتح Xbox";
+        };
+        Ui.button(activity, content, action, true, () -> launch(activity, source));
+    }
+
+    static void launch(Activity activity, String source) {
+        if ("pc".equals(source)) {
+            activity.startActivity(SecondScreenActivity.intent(activity, "pc"));
+            return;
+        }
+        Activity player = LiveTools.player();
+        if (player != null) {
+            LiveTools.returnToPlayer(activity);
+            return;
+        }
+        Class<? extends Activity> page = switch (source) {
+            case "ps5" -> NativePlayStationActivity.class;
+            case "capture" -> PlayStationActivity.class;
+            default -> XboxActivity.class;
+        };
+        Intent intent=new Intent(activity,page);
+        if("capture".equals(source))intent.putExtra(PlayStationActivity.GENERIC_CAPTURE,true);
+        else intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+        activity.startActivity(intent);
+    }
 }

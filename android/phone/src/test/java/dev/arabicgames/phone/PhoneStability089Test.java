@@ -9,12 +9,13 @@ public class PhoneStability089Test {
  @After public void release(){PhoneVideoPreview.latest=null;ReadingCardsActivity.previewActive=false;}
  @Test public void editingAlwaysCapturesAWholePictureEvenBetweenAuxiliaryReads(){assertFalse(XboxActivity.fullFrameForCapture());ReadingCardsActivity.previewActive=true;assertTrue(XboxActivity.fullFrameForCapture());ReadingCardsActivity.previewActive=false;assertFalse(XboxActivity.fullFrameForCapture());}
  @Test public void editorRespectsAnExactPlayerHeightInsteadOfResizingIt()throws Exception{CardPreview editor=new CardPreview(context,ReadingCards.dialogue(context),Ui.ACCENT,()->{});editor.measure(View.MeasureSpec.makeMeasureSpec(720,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(300,View.MeasureSpec.EXACTLY));assertEquals(300,editor.getMeasuredHeight());editor.measure(View.MeasureSpec.makeMeasureSpec(720,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));assertEquals(405,editor.getMeasuredHeight());}
- @Test @Config(qualifiers="w412dp-h892dp-port") public void toolsPassTouchesToTheSingleEditorAndDraggingPersistsTheActualCrop()throws Exception{
+ @Test @Config(qualifiers="w412dp-h892dp-port") public void dedicatedEditorPersistsTheActualCrop()throws Exception{
   try(var xbox=Robolectric.buildActivity(XboxActivity.class).setup()){
    PhoneRepair086Test.layout(xbox.get().getWindow().getDecorView(),412,892);LiveTools.open(xbox.get(),ReadingCardsActivity.class);xbox.pause();
    try(var tools=Robolectric.buildActivity(ReadingCardsActivity.class,new Intent().putExtra(LiveTools.PANEL,true)).setup()){
-    LiveTools.size(tools.get());assertTrue((tools.get().getWindow().getAttributes().flags&WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)!=0);assertEquals(0,PhoneRepair086Test.count(tools.get().findViewById(android.R.id.content),CardPreview.class));
-    FrameLayout player=xbox.get().findViewById(android.R.id.content).findViewWithTag("live-player");CardPreview editor=player.findViewWithTag("selected-card-overlay");assertNotNull(editor);PhoneRepair086Test.layout(editor,720,405);Bitmap frame=Bitmap.createBitmap(720,405,Bitmap.Config.ARGB_8888);editor.draw(new Canvas(frame));float[] original=ReadingCards.primary(context);float x=(original[0]+original[2]/2)*720,y=(original[1]+original[3]/2)*405;
+    View content=tools.get().findViewById(android.R.id.content);
+    assertEquals(1,PhoneRepair086Test.count(content,CardPreview.class));
+    CardPreview editor=content.findViewWithTag("selected-card-overlay");assertNotNull(editor);PhoneRepair086Test.layout(editor,720,405);Bitmap frame=Bitmap.createBitmap(720,405,Bitmap.Config.ARGB_8888);editor.draw(new Canvas(frame));float[] original=ReadingCards.primary(context);float x=(original[0]+original[2]/2)*720,y=(original[1]+original[3]/2)*405;
     touch(editor,MotionEvent.ACTION_DOWN,x,y);touch(editor,MotionEvent.ACTION_MOVE,x+18,y-20);touch(editor,MotionEvent.ACTION_UP,x+18,y-20);float[] saved=ReadingCards.primary(context);assertEquals(original[0]+.025f,saved[0],.001f);assertEquals(original[1]-20f/405,saved[1],.001f);frame.recycle();
    }
   }

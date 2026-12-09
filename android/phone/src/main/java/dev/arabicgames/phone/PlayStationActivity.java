@@ -9,11 +9,23 @@ import android.widget.*;
 
 /** Explicit external Sony app workflow; never claims native PS5 login/video access. */
 public final class PlayStationActivity extends Activity {
+ static final String GENERIC_CAPTURE="generic-capture";
  private int step;private boolean onTv=true;private LinearLayout page;private TextView live,feedback;
  private final Handler ui=new Handler(Looper.getMainLooper());
  private final Runnable refresh=new Runnable(){public void run(){if(live!=null)live.setText((Status.captureActive?"قراءة الشاشة مفعّلة":"القراءة غير مفعّلة")+" · الشاشات المتصلة: "+Status.clients+"\nصور مقروءة: "+Status.framesRead+"\n"+Status.message+"\n"+Status.metrics+"\nآخر إنجليزي: "+Status.observedOcr+"\nآخر عربي: "+Status.arabic);ui.postDelayed(this,900);}};
  @Override public void onCreate(Bundle saved){super.onCreate(saved);if(saved!=null){step=saved.getInt("step");onTv=saved.getBoolean("tv",true);}getWindow().setStatusBarColor(Ui.BG);getWindow().setNavigationBarColor(Ui.BG);render();}
+ private boolean generic(){return getIntent().getBooleanExtra(GENERIC_CAPTURE,false);}
  private void render(){
+  if(generic()){
+   LinearLayout content=PhoneSetup.page(this,"المصدر","مشاركة الشاشة",true);
+   content.addView(Ui.text(this,"اختر تطبيق البث من نافذة Android، ثم ارجع إلى اللعبة.",15));
+   feedback=Ui.text(this,Status.captureActive?"القراءة تعمل":"",14);
+   content.addView(feedback);
+   Ui.button(this,content,"اختيار شاشة الالتقاط",true,this::requestCapture);
+   Ui.button(this,content,"مناطق القراءة",false,()->ReadingOptions.show(this));
+   if(Status.captureActive)Ui.button(this,content,"إيقاف القراءة",false,()->{stopService(new Intent(this,CaptureService.class));feedback.setText("أُوقفت القراءة.");});
+   return;
+  }
   LinearLayout root=Ui.column(this);root.setPadding(Ui.dp(this,16),Ui.dp(this,16),Ui.dp(this,16),Ui.dp(this,20));root.setBackgroundColor(Ui.BG);
   root.addView(Ui.text(this,"PS5 · "+(step==0?"طريقة التشغيل":"الخطوة "+(onTv?step+1:step==2?2:step==4?3:4)+" من "+(onTv?6:4)),25));page=Ui.card(this,root,new String[]{"طريقة اللعب","الثانوي على الكونسول أولًا","الثانوي نفسه في الجوال","الرجوع للأساسي من يد PS5","بدء الترجمة","حالة القراءة والترجمة"}[step]);live=null;
   if(step==0){
@@ -52,12 +64,12 @@ public final class PlayStationActivity extends Activity {
  private void openSony(){Intent launch=getPackageManager().getLaunchIntentForPackage("com.playstation.remoteplay");try{if(launch!=null)startActivity(launch);else startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://play.google.com/store/apps/details?id=com.playstation.remoteplay")));}catch(ActivityNotFoundException e){feedback.setText("ثبّت تطبيق PS Remote Play الرسمي ثم ارجع هنا.");}}
  private void requestCapture(){
   if(!AiPreferences.canTranslate(this)){feedback.setText("جهّز نموذج العربية من الرئيسية أو اختر محركًا جاهزًا أولًا.");return;}
-  if(getPackageManager().getLaunchIntentForPackage("com.playstation.remoteplay")==null){feedback.setText("ثبّت PS Remote Play الرسمي وافتح فيديو اللعبة أولًا، ثم ارجع لبدء الترجمة.");return;}
+  if(!generic()&&getPackageManager().getLaunchIntentForPackage("com.playstation.remoteplay")==null){feedback.setText("ثبّت PS Remote Play الرسمي وافتح فيديو اللعبة أولًا، ثم ارجع لبدء الترجمة.");return;}
   if(Status.captureActive){feedback.setText("القراءة مفعّلة بالفعل. ارجع للفيديو، أو أوقف القراءة أولًا لإعادة منح الإذن.");return;}
   try{MediaProjectionManager m=(MediaProjectionManager)getSystemService(MEDIA_PROJECTION_SERVICE);startActivityForResult(m.createScreenCaptureIntent(),701);}catch(Exception e){feedback.setText("تعذر طلب إذن قراءة الشاشة؛ جرّب الكمبيوتر.");}
  }
- @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request!=701)return;if(result!=RESULT_OK||data==null){feedback.setText("لم يبدأ الالتقاط؛ إذن Android مطلوب لقراءة فيديو Sony.");return;}
-  try{startForegroundService(new Intent(this,CaptureService.class).setAction("capture").putExtra("result",result).putExtra("data",data).putExtra("source","ps5"));step=5;render();openSony();}catch(Exception e){feedback.setText("تعذر بدء خدمة القراءة. أعد فتح التطبيق وامنح إذن Android مجددًا.");}
+ @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request!=701)return;if(result!=RESULT_OK||data==null){feedback.setText("لم يبدأ الالتقاط. امنح إذن مشاركة الشاشة لإكمال الإعداد.");return;}
+  try{startForegroundService(new Intent(this,CaptureService.class).setAction("capture").putExtra("result",result).putExtra("data",data).putExtra("source",generic()?"screen":"ps5"));if(generic()){feedback.setText("بدأ الالتقاط. ارجع إلى اللعبة.");return;}step=5;render();openSony();}catch(Exception e){feedback.setText("تعذر بدء خدمة القراءة. أعد فتح التطبيق وامنح إذن Android مجددًا.");}
  }
  @Override protected void onSaveInstanceState(Bundle saved){saved.putInt("step",step);saved.putBoolean("tv",onTv);super.onSaveInstanceState(saved);}
  @Override protected void onResume(){super.onResume();ui.post(refresh);}

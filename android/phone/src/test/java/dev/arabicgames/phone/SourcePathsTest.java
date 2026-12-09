@@ -17,26 +17,30 @@ public class SourcePathsTest {
    Button found=button(((ViewGroup)view).getChildAt(i),label);if(found!=null)return found;
   }return null;
  }
+ private static View item(View view,String description){
+  if(view.getContentDescription()!=null&&description.contentEquals(view.getContentDescription()))return view;
+  if(view instanceof ViewGroup group)for(int i=0;i<group.getChildCount();i++){
+   View found=item(group.getChildAt(i),description);if(found!=null)return found;
+  }
+  return null;
+ }
  @Test public void mainRoutesToAlternativeSources(){
   try(var controller=Robolectric.buildActivity(MainActivity.class,new Intent().putExtra("advanced-tools",true)).setup()){
    MainActivity a=controller.get();button(a.getWindow().getDecorView(),"PS5 / الكمبيوتر / OBS — طرق أخرى").performClick();
    Intent next=Shadows.shadowOf(a).getNextStartedActivity();assertEquals(SourcePathsActivity.class.getName(),next.getComponent().getClassName());
   }
  }
- @Test public void missingPsAppOpensOfficialStoreAndDoesNotStartCapture(){
+ @Test public void onlyTheSelectedSourceShowsItsSetupAction(){
   try(var controller=Robolectric.buildActivity(SourcePathsActivity.class).setup()){
-   SourcePathsActivity a=controller.get();button(a.getWindow().getDecorView(),"فتح / تثبيت PS Remote Play").performClick();
-   Intent next=Shadows.shadowOf(a).getNextStartedActivity();assertEquals("https://play.google.com/store/apps/details?id=com.playstation.remoteplay",next.getDataString());
-   assertNull(Shadows.shadowOf(a).getNextStartedService());
+   SourcePathsActivity activity=controller.get();
+   View root=activity.getWindow().getDecorView();
+   assertNull(button(root,"ربط PlayStation 5"));
+   View ps5=item(root,"PlayStation 5، الربط المباشر مع الجهاز");
+   assertNotNull(ps5);ps5.performClick();
+   Button pair=button(root,"ربط PlayStation 5");assertNotNull(pair);
+   assertNull(button(root,"فتح Xbox"));pair.performClick();
+   Intent next=Shadows.shadowOf(activity).getNextStartedActivity();
+   assertEquals(NativePlayStationActivity.class.getName(),next.getComponent().getClassName());
   }
- }
- @Test public void noCaptureBeforeModelOrAfterPermissionDenied(){
-  boolean previous=Status.modelReady;Status.modelReady=false;
-  try(var controller=Robolectric.buildActivity(SourcePathsActivity.class).setup()){
-   SourcePathsActivity a=controller.get();button(a.getWindow().getDecorView(),"بدء مشاركة شاشة PS5").performClick();
-   assertNull(Shadows.shadowOf(a).getNextStartedActivityForResult());
-   a.onActivityResult(701,Activity.RESULT_CANCELED,null);
-   assertNull(Shadows.shadowOf(a).getNextStartedService());
-  }finally{Status.modelReady=previous;}
  }
 }
