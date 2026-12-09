@@ -38,3 +38,14 @@ assert.equal(editorFrame.aspect, 16 / 9);
 assert.equal(draw[3], 1280);
 assert.equal(draw[4], 720);
 assert.equal(run().status, 'WAIT_FRAME');
+
+// A locked Xbox session can still read its decoded video even when WebView reports no layout box.
+rect = {width: 0, height: 0};
+assert.equal(run().status, 'WAIT_VIDEO');
+context.window.__arabicLocked = true;
+video.currentTime += .1;
+assert.equal(run().status, 'FRAME');
+assert.equal(draw[0], video);
+assert.equal(run().status, 'WAIT_FRAME');
+video.paused = true;
+assert.equal(run().status, 'WAIT_VIDEO', 'A lock must not turn a paused video into a live source.');

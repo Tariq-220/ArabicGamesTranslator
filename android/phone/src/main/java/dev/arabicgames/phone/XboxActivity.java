@@ -17,26 +17,33 @@ import java.io.*;
 public final class XboxActivity extends Activity {
  static final String EDIT_CARDS="edit-cards-in-player";
  private AreaCaptionLayer areaLayer;private final java.util.Map<String,Long> areaRevisions=new java.util.HashMap<>();
- private SessionDashboard dashboard;private FrameLayout videoHost;private LiveCardEditor cardEditor;private int originalOrientation;private double streamAspect;private WebView browser;private TextView status,caption;private Button startButton,stopButton,soundButton;
+ private SessionDashboard dashboard;private FrameLayout videoHost;private LiveCardEditor cardEditor;private int originalOrientation;private double streamAspect;private XboxWebView browser;private FrameLayout sessionContent;private TextView status,caption;private Button startButton,stopButton,soundButton;
  private ProximityDisplay proximity;
  private View darkCover;private float previousBrightness;private int previousSystemUi;
  private String script,audioScript;private boolean phoneMuted=true;
  private final dev.arabicgames.ReadingSession reading=new dev.arabicgames.ReadingSession();
- private boolean pending,resumed,destroyed,toolsOpen;private int requestId;private long audioAt,pendingAt,nextUiRefresh,pausedAt;
+ private boolean pending,resumed,destroyed,toolsOpen;private int requestId;private long audioAt,pendingAt,nextUiRefresh;
+ private boolean lockEligible;
  private final Handler ui=new Handler(Looper.getMainLooper());
  private final BroadcastReceiver screenPower=new BroadcastReceiver(){
   @Override public void onReceive(Context context,Intent intent){
-   if(Intent.ACTION_SCREEN_OFF.equals(intent.getAction())&&lockedSession()
-     &&(resumed||SystemClock.elapsedRealtime()-pausedAt<=2000)){
+   if(Intent.ACTION_SCREEN_OFF.equals(intent.getAction())&&lockedSession()){
+    ui.removeCallbacks(backgroundPause);
     pauseForBackground();
-   }else if(Intent.ACTION_SCREEN_ON.equals(intent.getAction())&&lockedWake!=null){
+   }else if(Intent.ACTION_SCREEN_ON.equals(intent.getAction())){
     releaseLockedWake();
-    if(!resumed)pauseForBackground();
+    if(browser!=null)browser.updatePlaybackVisibility();
+    if(!resumed&&!toolsOpen)pauseForBackground();
    }
   }
  };
+ private final Runnable backgroundPause=this::pauseForBackground;
  private android.os.PowerManager.WakeLock lockedWake;
- private boolean lockedSession(){return reading.requested()&&CaptureService.xboxSessionAvailable()&&getSharedPreferences("reading",0).getBoolean("screenOffXbox",false)&&!getSystemService(android.os.PowerManager.class).isInteractive();}
+ private boolean keepAtLock(){return getSharedPreferences("reading",0).getBoolean("screenOffXbox",true);}
+ private boolean lockedSession(){
+  return !destroyed&&lockEligible&&reading.requested()&&keepAtLock()
+    &&CaptureService.xboxSessionAvailable()&&!getSystemService(PowerManager.class).isInteractive();
+ }
  private final Runnable poll=new Runnable(){public void run(){
   if(destroyed)return;
   if(!resumed&&!lockedSession()&&!(toolsOpen&&Status.translatorUiVisible)){
@@ -46,7 +53,7 @@ public final class XboxActivity extends Activity {
   }
   if(pending&&SystemClock.elapsedRealtime()-pendingAt>=3000){pending=false;requestId++;PipelineMetrics.captureTimeouts.incrementAndGet();Status.message="تأخرت قراءة فيديو Xbox؛ أُعيد طلب إطار حديث.";}
   long now=SystemClock.elapsedRealtime();
-  if(Status.translatorUiVisible&&now>=nextUiRefresh){
+  if(!lockedSession()&&Status.translatorUiVisible&&now>=nextUiRefresh){
    nextUiRefresh=now+250;
    String connection=Status.clients>0?"شاشات متصلة: "+Status.clients:"لا توجد شاشة متصلة";
   status.setText(connection+" · "+(reading.requested()?CaptureService.directState():"اضغط بدء الترجمة")+"\n"+Status.message);
@@ -58,7 +65,7 @@ public final class XboxActivity extends Activity {
   }
   if(!pending&&(reading.active()&&ReadingOptions.translationEnabled(XboxActivity.this)&&CaptureService.acceptsDirect()||ReadingCardsActivity.previewActive)&&isXbox(browser.getUrl())){
    float[] captureBounds=CaptureService.dialogueBounds();
-   pending=true;pendingAt=SystemClock.elapsedRealtime();final int callbackId=++requestId,generation=reading.generation();browser.evaluateJavascript("window.__arabicCardsFull="+fullFrameForCapture()+";window.__arabicBounds="+java.util.Arrays.toString(captureBounds==null?ReadingCards.primary(XboxActivity.this):captureBounds)+";window.__arabicRegion="+JSONObject.quote(getSharedPreferences("reading",0).getString("region","subtitles"))+";\n"+script,value->{
+   pending=true;pendingAt=SystemClock.elapsedRealtime();final int callbackId=++requestId,generation=reading.generation();browser.evaluateJavascript("window.__arabicLocked="+lockedSession()+";window.__arabicCardsFull="+fullFrameForCapture()+";window.__arabicBounds="+java.util.Arrays.toString(captureBounds==null?ReadingCards.primary(XboxActivity.this):captureBounds)+";window.__arabicRegion="+JSONObject.quote(getSharedPreferences("reading",0).getString("region","subtitles"))+";\n"+script,value->{
     if(callbackId!=requestId)return;pending=false;if(destroyed||!reading.accepts(generation)&&!ReadingCardsActivity.previewActive)return;
     try{
      Object raw=new JSONTokener(value).nextValue();if(!(raw instanceof String))return;JSONObject frame=new JSONObject((String)raw);
@@ -90,24 +97,28 @@ public final class XboxActivity extends Activity {
   Button display=new Button(this);display.setText("الشاشة");display.setMinHeight(Ui.dp(this,48));display.setOnClickListener(v->openTools(SecondScreenActivity.class));heading.addView(display,new LinearLayout.LayoutParams(Ui.dp(this,88),-2));
   Button menu=new Button(this);menu.setText("⋮");menu.setTextSize(20);menu.setPadding(0,0,0,0);menu.setContentDescription("خيارات الجلسة");menu.setOnClickListener(v->menu(menu));heading.addView(menu,new LinearLayout.LayoutParams(Ui.dp(this,48),Ui.dp(this,48)));root.addView(heading);
   LinearLayout controls=new LinearLayout(this);controls.setTag("session-transport");controls.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);controls.setOrientation(LinearLayout.HORIZONTAL);
-  startButton=Ui.button(this,controls,"بدء الترجمة",true,()->{reading.start();updateButtons();Status.message="جارٍ قراءة فيديو Xbox…";});weight(startButton,1);
-  stopButton=Ui.button(this,controls,"إيقاف",false,()->{reading.stop();requestId++;pending=false;CaptureService.pauseDirect();updateButtons();Status.message="الترجمة متوقفة بطلبك.";});weight(stopButton,.65f);
+  startButton=Ui.button(this,controls,"بدء الترجمة",true,()->{reading.start();lockEligible=true;updateButtons();Status.message="جارٍ قراءة فيديو Xbox…";});weight(startButton,1);
+  stopButton=Ui.button(this,controls,"إيقاف",false,()->{reading.stop();releaseLockedWake();requestId++;pending=false;CaptureService.pauseDirect();updateButtons();Status.message="الترجمة متوقفة بطلبك.";});weight(stopButton,.65f);
   soundButton=Ui.button(this,controls,"",false,()->{phoneMuted=!phoneMuted;getPreferences(0).edit().putBoolean("phoneMuted",phoneMuted).apply();applyAudio();updateButtons();});weight(soundButton,1.4f);root.addView(controls);updateButtons();
   root.addView(new ConnectionBar(this));
   status=Ui.text(this,"اختر جهاز Xbox، ثم اضغط بدء الترجمة بعد ظهور اللعبة.",12);status.setMaxLines(3); // Details remain available from the session menu; fixed ConnectionBar stays visible.
   FrameLayout video=new FrameLayout(this);videoHost=video;root.addView(video,new LinearLayout.LayoutParams(-1,0,1));
   areaLayer=new AreaCaptionLayer(this);
-  browser=new WebView(this);browser.setBackgroundColor(Color.BLACK);WebSettings settings=browser.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);settings.setMediaPlaybackRequiresUserGesture(false);settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);settings.setSafeBrowsingEnabled(true);
+  browser=new XboxWebView(this,this::lockedSession);browser.setBackgroundColor(Color.BLACK);WebSettings settings=browser.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);settings.setMediaPlaybackRequiresUserGesture(false);settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);settings.setSafeBrowsingEnabled(true);
   CookieManager.getInstance().setAcceptCookie(true);CookieManager.getInstance().setAcceptThirdPartyCookies(browser,true);
   browser.setWebViewClient(new WebViewClient(){
    @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return !"https".equals(request.getUrl().getScheme());}
    @Override public void onPageFinished(WebView view,String url){if(!isXbox(url))Status.message="أكمل الدخول في صفحة Microsoft الرسمية.";else applyAudio();}
   });browser.setWebChromeClient(new WebChromeClient(){@Override public void onPermissionRequest(PermissionRequest request){request.deny();}});
-  video.addView(browser,new FrameLayout.LayoutParams(-1,-1));
+  video.addView(new XboxViewport(this,browser),new FrameLayout.LayoutParams(-1,-1));
   video.addView(areaLayer,new FrameLayout.LayoutParams(-1,-1));video.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol||b-t!=ob-ot)fitStream();});
   caption=Ui.text(this,"",19);caption.setGravity(Gravity.CENTER);caption.setTextDirection(View.TEXT_DIRECTION_RTL);caption.setPadding(Ui.dp(this,12),Ui.dp(this,8),Ui.dp(this,12),Ui.dp(this,8));caption.setBackground(Ui.background(this,0xee0b111c));caption.setVisibility(View.GONE);
   FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);cp.setMargins(Ui.dp(this,8),0,Ui.dp(this,8),Ui.dp(this,8));video.addView(caption,cp);
-  dashboard=new SessionDashboard(this,root,video);dashboard.status(status);PhoneInsets.fit(root);setContentView(root);
+  dashboard=new SessionDashboard(this,root,video);dashboard.status(status);
+  sessionContent=new FrameLayout(this);
+  sessionContent.setBackgroundColor(Ui.BG);
+  sessionContent.addView(root,new FrameLayout.LayoutParams(-1,-1));
+  PhoneInsets.fit(sessionContent);setContentView(sessionContent);
   try{script=asset("xbox-frame.js");audioScript=asset("phone-audio.js");}catch(Exception e){Status.message="تعذر تحميل قارئ الفيديو.";finish();return;}
   startForegroundService(new Intent(this,CaptureService.class).setAction("direct"));browser.loadUrl("https://www.xbox.com/remoteplay");
  }
@@ -127,11 +138,12 @@ public final class XboxActivity extends Activity {
  private void menu(View anchor){PopupMenu menu=new PopupMenu(this,anchor);
   menu.getMenu().add("إطفاء بحساس القرب / حماية OLED").setOnMenuItemClickListener(item->{displayOptions();return true;});
   android.view.MenuItem lock=menu.getMenu().add("متابعة الترجمة عند قفل الشاشة");
-  lock.setCheckable(true).setChecked(getSharedPreferences("reading",0).getBoolean("screenOffXbox",false));
+  lock.setCheckable(true).setChecked(keepAtLock());
   lock.setOnMenuItemClickListener(item->{
    boolean enabled=!item.isChecked();
    item.setChecked(enabled);
    getSharedPreferences("reading",0).edit().putBoolean("screenOffXbox",enabled).apply();
+   if(!enabled)releaseLockedWake();
    return true;
   });
   android.view.MenuItem dialogueOnly=menu.getMenu().add("الحوار فقط — تجاهل قوائم Xbox وأسماء الطاقم المعروفة");dialogueOnly.setCheckable(true).setChecked(getSharedPreferences("reading",0).getBoolean("dialogueOnly",true));dialogueOnly.setOnMenuItemClickListener(item->{boolean on=!item.isChecked();getSharedPreferences("reading",0).edit().putBoolean("dialogueOnly",on).apply();CaptureService.readingChanged();Status.message=on?"تنقية الحوار مفعّلة؛ قوائم Xbox لا تُرسل للمحرك.":"تنقية الحوار متوقفة؛ اختر القوائم لترجمتها.";return true;});
@@ -167,7 +179,7 @@ public final class XboxActivity extends Activity {
   if(Build.VERSION.SDK_INT>=30){android.view.WindowInsetsController bars=getWindow().getInsetsController();if(bars!=null)bars.show(android.view.WindowInsets.Type.systemBars());}else getWindow().getDecorView().setSystemUiVisibility(previousSystemUi);
  }
  private void updateButtons(){if(startButton!=null)startButton.setEnabled(!reading.requested());if(stopButton!=null)stopButton.setEnabled(reading.requested());if(soundButton!=null)soundButton.setText(phoneMuted?"صوت الجوال: مكتوم":"صوت الجوال: مسموع");}
- @Override protected void onResume(){super.onResume();releaseLockedWake();resumed=true;reading.resume();toolsOpen=false;if(reading.requested())Status.message="استؤنفت قراءة الفيديو.";if(browser!=null)browser.onResume();ui.removeCallbacks(poll);ui.post(poll);}
+ @Override protected void onResume(){super.onResume();ui.removeCallbacks(backgroundPause);releaseLockedWake();resumed=true;lockEligible=true;reading.resume();toolsOpen=false;if(reading.requested())Status.message="استؤنفت قراءة الفيديو.";if(browser!=null){browser.updatePlaybackVisibility();browser.onResume();}ui.removeCallbacks(poll);ui.post(poll);}
  void prepareTools(){toolsOpen=true;if(dashboard!=null)dashboard.compact();}
  private void openTools(Class<? extends Activity> target){
   if(target==ReadingCardsActivity.class)editCards();else LiveTools.open(this,target);
@@ -180,10 +192,9 @@ public final class XboxActivity extends Activity {
  }
  void editCards(){
   if(cardEditor!=null)return;
-  FrameLayout content=findViewById(android.R.id.content);
   cardEditor=new LiveCardEditor(this,this::closeCardEditor);
   ReadingCardsActivity.previewActive=true;
-  content.addView(cardEditor,new FrameLayout.LayoutParams(-1,-1));
+  sessionContent.addView(cardEditor,new FrameLayout.LayoutParams(-1,-1));
  }
  private void closeCardEditor(){
   if(cardEditor==null)return;
@@ -206,15 +217,17 @@ public final class XboxActivity extends Activity {
     lockedWake.acquire(4*60*60*1000L);
    }
    reading.resume();
+   browser.updatePlaybackVisibility();
    browser.onResume();
    ui.removeCallbacks(poll);
    ui.post(poll);
    return;
   }
+  lockEligible=false;
   releaseLockedWake();
   reading.pause();requestId++;pending=false;CaptureService.pauseDirect();
   ui.removeCallbacks(poll);
-  if(browser!=null)browser.onPause();
+  if(browser!=null){browser.updatePlaybackVisibility();browser.onPause();}
  }
 
  @Override protected void onNewIntent(Intent intent){
@@ -222,7 +235,16 @@ public final class XboxActivity extends Activity {
   if(intent.getBooleanExtra(EDIT_CARDS,false))editCards();
  }
  @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==LiveTools.REQUEST)toolsOpen=false;}
- @Override protected void onPause(){if(proximity!=null)proximity.stop();resumed=false;pausedAt=SystemClock.elapsedRealtime();if(!toolsOpen)pauseForBackground();super.onPause();}
+ @Override protected void onPause(){
+  if(proximity!=null)proximity.stop();
+  resumed=false;
+  if(!toolsOpen){
+   ui.removeCallbacks(backgroundPause);
+   if(lockedSession()||!keepAtLock()||!reading.requested())pauseForBackground();
+   else ui.postDelayed(backgroundPause,600);
+  }
+  super.onPause();
+ }
  @Override public void onBackPressed(){if(cardEditor!=null){closeCardEditor();return;}if(dashboard!=null&&dashboard.expanded()){dashboard.compact();return;}if(darkCover!=null){exitDarkMode();return;}if(reading.requested()){openTools(MainActivity.class);return;}if(browser.canGoBack())browser.goBack();else super.onBackPressed();}
  @Override public void onConfigurationChanged(android.content.res.Configuration config){super.onConfigurationChanged(config);if(dashboard!=null)dashboard.reflow();}
  @Override protected void onDestroy(){closeCardEditor();unregisterReceiver(screenPower);releaseLockedWake();LiveTools.detach(this);if(proximity!=null)proximity.stop();exitDarkMode();destroyed=true;ui.removeCallbacksAndMessages(null);CaptureService.pauseDirect();if(browser!=null){browser.stopLoading();browser.destroy();}super.onDestroy();}

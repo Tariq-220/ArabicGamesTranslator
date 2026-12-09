@@ -24,7 +24,7 @@ final class LiveCardEditor extends LinearLayout {
         setOrientation(VERTICAL);
         setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         setBackgroundColor(Ui.BG);
-        PhoneInsets.fit(this);
+
 
         LinearLayout toolbar = new LinearLayout(activity);
         addView(toolbar);
@@ -70,7 +70,19 @@ final class LiveCardEditor extends LinearLayout {
         picture.removeAllViews();
         picture.addView(editor,new FrameLayout.LayoutParams(-1,-1));
         fields.removeAllViews();
-        if(!"dialogue".equals(card.optString("kind"))){
+        if("dialogue".equals(card.optString("kind"))){
+            fields.addView(Ui.text(activity,"اسحب المربع لتغيير موضعه، واسحب زاويته لتغيير حجمه.",14));
+            android.content.SharedPreferences preferences=activity.getSharedPreferences("reading",0);
+            Switch recovery=new Switch(activity);
+            recovery.setText("استعادة الحوار إذا خرج عن مربع القراءة");
+            recovery.setTextColor(Ui.TEXT);
+            recovery.setChecked(preferences.getBoolean("dialogueRecovery",true));
+            recovery.setOnCheckedChangeListener((button,on)->{
+                preferences.edit().putBoolean("dialogueRecovery",on).apply();
+                CaptureService.readingChanged();
+            });
+            fields.addView(recovery);
+        }else{
             Switch enabled=new Switch(activity);
             enabled.setText("تفعيل البطاقة");
             enabled.setTextColor(Ui.TEXT);
