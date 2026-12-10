@@ -25,11 +25,14 @@ final class RelayServer extends NanoHTTPD {
  private final Map<String,JSONObject> areaState=new LinkedHashMap<>();private final Map<String,Long> areaUntil=new HashMap<>();
  private final Map<String,String> linkedScreens=new HashMap<>(),stagedScreens=new HashMap<>();private final Map<String,Long> stagedUntil=new HashMap<>();
  synchronized void linkScreen(String ip,String tvCode){if((linkedScreens.size()<8||linkedScreens.containsKey(ip))&&dev.arabicgames.Pairing.privateIpv4(ip)&&tvCode.matches("[0-9]{8}"))linkedScreens.put(ip,tvCode);}
+ synchronized String onlyLinkedScreenCode(){
+  return linkedScreens.size()==1?linkedScreens.values().iterator().next():"";
+ }
  synchronized void unlinkScreen(String ip){linkedScreens.remove(ip);}
  synchronized void stageScreen(String ip,String code){if(dev.arabicgames.Pairing.privateIpv4(ip)&&(stagedScreens.size()<8||stagedScreens.containsKey(ip))){stagedScreens.put(ip,code);stagedUntil.put(ip,System.nanoTime()/1_000_000+8000);}}
  synchronized void unstageScreen(String ip){stagedScreens.remove(ip);stagedUntil.remove(ip);}
  synchronized void confirmScreen(String ip,String code){linkScreen(ip,code);if(context!=null&&linkedScreens.containsKey(ip))context.getSharedPreferences("relay",0).edit().putString("linked-screens",new JSONObject(linkedScreens).toString()).apply();}
- private String lastText;private long lastUntil,revision;
+ private String lastText;private long lastUntil,revision=System.currentTimeMillis()*1000L;
  private final Map<String,Long> pollingSeen=new ConcurrentHashMap<>();
  private final Set<Stream> streams = ConcurrentHashMap.newKeySet();
  private final Map<String,Stream> receivers=new ConcurrentHashMap<>();

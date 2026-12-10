@@ -18,7 +18,7 @@ final class DialogueStore {
  private long revision,nextId;private boolean writing;
  DialogueStore(File file){this(file,(target,json)->{File temp=new File(target.getPath()+".tmp");java.nio.file.Files.write(temp.toPath(),json.getBytes(StandardCharsets.UTF_8));java.nio.file.Files.move(temp.toPath(),target.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);});}
  DialogueStore(File file,Sink sink){this.sink=sink;this.file=file;this.memory=new DialogueMemory(new File(file.getPath()+".memory.jsonl"),writer);this.persistentReviewed=new ReviewedPairs(new File(file.getPath()+".reviewed.json"));try{if(file.exists()&&file.length()<4_000_000){JSONArray stored=new JSONArray(new String(java.nio.file.Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8));for(int i=Math.max(0,stored.length()-200);i<stored.length();i++){JSONObject entry=stored.getJSONObject(i);lines.add(entry);nextId=Math.max(nextId,entry.optLong("id"));}}}catch(Exception ignored){lines.clear();}
-  if(!new File(file.getPath()+".memory.jsonl").exists())for(JSONObject entry:lines){
+  for(JSONObject entry:lines){
    if(entry.optBoolean("reported")||entry.optInt("rating")<0){forget(entry);continue;}
    if(entry.optBoolean("reviewed"))continue;
    String source=entry.optString("source"),arabic=entry.optString("arabic");
@@ -27,7 +27,7 @@ final class DialogueStore {
  }
  String remembered(String game,String source){return memory.get(game,source);}
  private void remember(String game,String source,String arabic,String engine,String warning){
-  if(DialogueMemory.isDeepL(engine)&&warning.isEmpty())memory.remember(game,source,arabic);
+  if(warning.isEmpty()&&(DialogueMemory.isDeepL(engine)||(!engine.startsWith("ذاكرة")&&!engine.startsWith("ترجمة محفوظة")&&memory.get(game,source)==null)))memory.remember(game,source,arabic);
  }
  synchronized void add(String game,String mode,String source,String arabic,String engine){add(game,mode,source,arabic,engine,0,0,0);}
  synchronized void add(String game,String mode,String source,String arabic,String engine,long readMs,long translationMs,long totalMs){add(game,mode,source,arabic,engine,readMs,translationMs,totalMs,-1,0);}

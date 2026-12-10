@@ -53,7 +53,8 @@ public final class XboxActivity extends Activity {
   }
   if(pending&&SystemClock.elapsedRealtime()-pendingAt>=3000){pending=false;requestId++;PipelineMetrics.captureTimeouts.incrementAndGet();Status.message="تأخرت قراءة فيديو Xbox؛ أُعيد طلب إطار حديث.";}
   long now=SystemClock.elapsedRealtime();
-  if(!lockedSession()&&Status.translatorUiVisible&&now>=nextUiRefresh){
+  boolean locked=lockedSession();
+  if(!locked&&Status.translatorUiVisible&&now>=nextUiRefresh){
    nextUiRefresh=now+250;
    String connection=Status.clients>0?"شاشات متصلة: "+Status.clients:"لا توجد شاشة متصلة";
   status.setText(connection+" · "+(reading.requested()?CaptureService.directState():"اضغط بدء الترجمة")+"\n"+Status.message);
@@ -63,9 +64,9 @@ public final class XboxActivity extends Activity {
   caption.setVisibility(!ReadingOptions.showCaptions(XboxActivity.this)||arabic.isEmpty()||placed!=null&&!placed.optBoolean("clear")?View.GONE:View.VISIBLE);
    if(now-audioAt>700){applyAudio();audioAt=now;}
   }
-  if(!pending&&(reading.active()&&ReadingOptions.translationEnabled(XboxActivity.this)&&CaptureService.acceptsDirect()||ReadingCardsActivity.previewActive)&&isXbox(browser.getUrl())){
+  if(!pending&&(reading.active()&&ReadingOptions.translationEnabled(XboxActivity.this)&&CaptureService.acceptsDirect()||!locked&&ReadingCardsActivity.previewActive)&&isXbox(browser.getUrl())){
    float[] captureBounds=CaptureService.dialogueBounds();
-   pending=true;pendingAt=SystemClock.elapsedRealtime();final int callbackId=++requestId,generation=reading.generation();browser.evaluateJavascript("window.__arabicLocked="+lockedSession()+";window.__arabicCardsFull="+fullFrameForCapture()+";window.__arabicBounds="+java.util.Arrays.toString(captureBounds==null?ReadingCards.primary(XboxActivity.this):captureBounds)+";window.__arabicRegion="+JSONObject.quote(getSharedPreferences("reading",0).getString("region","subtitles"))+";\n"+script,value->{
+   pending=true;pendingAt=SystemClock.elapsedRealtime();final int callbackId=++requestId,generation=reading.generation();browser.evaluateJavascript("window.__arabicLocked="+locked+";window.__arabicCardsFull="+(locked?CaptureService.needsAuxiliaryFrame():fullFrameForCapture())+";window.__arabicBounds="+java.util.Arrays.toString(captureBounds==null?ReadingCards.primary(XboxActivity.this):captureBounds)+";window.__arabicRegion="+JSONObject.quote(getSharedPreferences("reading",0).getString("region","subtitles"))+";\n"+script,value->{
     if(callbackId!=requestId)return;pending=false;if(destroyed||!reading.accepts(generation)&&!ReadingCardsActivity.previewActive)return;
     try{
      Object raw=new JSONTokener(value).nextValue();if(!(raw instanceof String))return;JSONObject frame=new JSONObject((String)raw);
@@ -90,7 +91,7 @@ public final class XboxActivity extends Activity {
     }catch(Exception e){Status.message="لم تصل صورة فيديو صالحة. افتح تفاصيل الترجمة من القائمة.";}
    });
   }
-  ui.postDelayed(this,pending||!reading.active()&&!ReadingCardsActivity.previewActive?200:ReadingOptions.frameMs(XboxActivity.this));
+  ui.postDelayed(this,reading.active()?ReadingOptions.frameMs(XboxActivity.this):ReadingCardsActivity.previewActive&&!locked?125:200);
  }};
  private static float[] frameRegion(JSONObject frame){org.json.JSONArray bounds=frame.optJSONArray("dialogueBounds");if(bounds==null||bounds.length()!=4)return null;float[] out=new float[4];for(int i=0;i<4;i++){out[i]=(float)bounds.optDouble(i,Float.NaN);if(!Float.isFinite(out[i])||out[i]<0||out[i]>1)return null;}return out[2]>.01&&out[3]>.01&&out[0]+out[2]<=1.001&&out[1]+out[3]<=1.001?out:null;}
  static boolean fullFrameForCapture(){return ReadingCardsActivity.previewActive||CaptureService.needsAuxiliaryFrame();}

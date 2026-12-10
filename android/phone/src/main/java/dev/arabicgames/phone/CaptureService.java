@@ -284,12 +284,13 @@ public final class CaptureService extends Service {
       CardDiagnostics.state("dialogue","لا توجد ترجمة مراجعة لهذا السطر");
       busy.set(false);return;
      }
-     if(!gate.accept(text,now,DialogueRegion.settle(text,isLocal()?LocalTiming.settle(this):ReadingOptions.settleMs(this)))){CardDiagnostics.state("dialogue","بانتظار استقرار الحوار");PipelineLog.event("dialogue","settling","بانتظار ثبات النص قبل إرساله",text);busy.set(false);return;}
-     Status.source=text;
      if(getSharedPreferences("reading",0).getBoolean("history",true)){
       String remembered=DialogueStore.get(this).remembered(AiPreferences.game(this),text);
-      if(remembered!=null){publishReady(text,remembered,now,readDone,generation,"ذاكرة الجهاز · DeepL");return;}
+      if(remembered!=null){Status.source=text;publishReady(text,remembered,now,readDone,generation,"ذاكرة الجهاز");return;}
      }
+     int settle=isLocal()?LocalTiming.settle(this):ReadingOptions.settleMs(this);
+     if(!gate.accept(text,now,DialogueRegion.settle(text,settle))){CardDiagnostics.state("dialogue","بانتظار استقرار الحوار");PipelineLog.event("dialogue","settling","بانتظار ثبات النص قبل إرساله",text);busy.set(false);return;}
+     Status.source=text;
      CardDiagnostics.state("dialogue","جارٍ الترجمة");String known=gate.cached(text);
      if(known!=null){publishReady(text,known,now,readDone,generation,"ذاكرة الترجمة — "+(engine!=null&&engine.cloud()?engine.label():"محلي"));return;}
      if(engine!=null&&(engine.cloud()||AiPreferences.NATIVE.equals(engine.provider)||AiPreferences.LOCAL.equals(engine.provider))){
@@ -298,7 +299,7 @@ public final class CaptureService extends Service {
      translator.translate(text).addOnSuccessListener(arabic->publish(text,arabic,now,readDone,SystemClock.elapsedRealtime(),generation,"النموذج المحلي"))
       .addOnFailureListener(e->{PipelineMetrics.failures.incrementAndGet();gate.retry();Status.message="تعذرت ترجمة هذا السطر محليًا؛ ستُعاد المحاولة.";busy.set(false);});
  }
- private void publishReady(String source,String arabic,long captured,long readDone,int generation,String origin){if(localQueue.working()){if(localQueue.offer(source,generation,captured,readDone,arabic,origin))PipelineMetrics.queued.incrementAndGet();busy.set(false);drainLocalQueue();}else publish(source,arabic,captured,readDone,readDone,generation,origin);}
+ private void publishReady(String source,String arabic,long captured,long readDone,int generation,String origin){localQueue.reset();publish(source,arabic,captured,readDone,readDone,generation,origin);}
  private void drainLocalQueue(){
   if(closed)return;DialogueWorkQueue.Job job=localQueue.take();if(job==null)return;LocalModels.Session local=localSession;AiPreferences.Config selected=engine;java.util.List<String> context;synchronized(history){context=new java.util.ArrayList<>(history);}
   aiWorker.execute(()->{try{boolean nativeModel=AiPreferences.NATIVE.equals(selected.provider);if(job.ready==null&&nativeModel&&local==null||closed||job.generation!=epoch)return;long sent=SystemClock.elapsedRealtime();PipelineLog.event("dialogue","request","أُرسل الحوار إلى المحرك",job.source);String arabic=job.ready!=null?job.ready:nativeModel?local.translate(job.source):selected.cloud()?dialogueTransport.translate(selected,job.source,context):com.google.android.gms.tasks.Tasks.await(translator.translate(job.source),8,java.util.concurrent.TimeUnit.SECONDS);long finished=SystemClock.elapsedRealtime();ui.post(()->{
