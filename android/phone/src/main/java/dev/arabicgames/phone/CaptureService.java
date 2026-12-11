@@ -9,7 +9,7 @@ import android.media.*;
 import android.media.projection.*;
 import android.os.*;
 import android.util.DisplayMetrics;
-import com.google.mlkit.vision.common.InputImage;
+
 import com.google.mlkit.vision.text.*;
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 import com.google.mlkit.nl.translate.*;
@@ -139,8 +139,10 @@ public final class CaptureService extends Service {
   }catch(Exception e){if(cropped!=null)cropped.recycle();busy.set(false);Status.message="تعذر التقاط إطار. تحقق من أن البث ظاهر والجوال في الوضع الأفقي.";}
   finally{if(image!=null)image.close();}
  }
+ private volatile boolean paddleDialogue;
  private void initEngine(){
-  primaryRegion=ReadingCards.primary(this);
+  org.json.JSONObject primary=ReadingCards.dialogue(this);
+  primaryRegion=ReadingCards.bounds(primary,"source");paddleDialogue=OcrReaders.paddle(primary);
   if(engine==null)loadTranslationSettings();
   if(thread==null){thread=new HandlerThread("latest-game-frame");thread.start();frames=new Handler(thread.getLooper());}
   if(recognizer!=null){ensureModel();return;}
@@ -152,7 +154,7 @@ public final class CaptureService extends Service {
  }
  static boolean screenTest(){CaptureService s=current;if(s==null||s.closed||s.server==null)return false;String text="اختبار إرسال من الجوال إلى الشاشة — "+(SystemClock.elapsedRealtime()/1000%10000);Status.arabic=text;Status.message="أُرسل اختبار الربط؛ قراءة اللعبة إن كانت تعمل تستمر.";s.server.subtitle(text,10000);final int generation=s.epoch;s.ui.postDelayed(()->{if(!s.closed&&s.epoch==generation&&Status.arabic.equals(text)){Status.arabic="";s.server.clear();}},10000);return true;}
  static void retryModel(){CaptureService s=current;if(s!=null)s.ensureModel();}
- static void readingCardsChanged(){CaptureService s=current;if(s==null)return;float[] geometry=ReadingCards.primary(s);if(!java.util.Arrays.equals(geometry,s.primaryRegion)){s.primaryRegion=geometry;readingChanged();}else if(s.areas!=null)s.areas.reload();}
+ static void readingCardsChanged(){CaptureService s=current;if(s==null)return;org.json.JSONObject primary=ReadingCards.dialogue(s);float[] geometry=ReadingCards.bounds(primary,"source");boolean paddle=OcrReaders.paddle(primary);if(paddle!=s.paddleDialogue||!java.util.Arrays.equals(geometry,s.primaryRegion)){s.primaryRegion=geometry;s.paddleDialogue=paddle;readingChanged();}else if(s.areas!=null)s.areas.reload();}
  static void readingChanged(){CaptureService s=current;if(s==null)return;if(s.areas!=null)s.areas.reload();s.epoch++;s.resetDialogueRecovery();s.presentedSource=s.presentedArabic="";s.localQueue.reset();s.gate.resetMemory();s.lease.clear();synchronized(s.history){s.history.clear();}Status.arabic="";if(s.server!=null)s.server.clear();}
  static void translationChanged(){CaptureService s=current;if(s==null||s.closed)return;
   s.epoch++;s.resetDialogueRecovery();s.presentedSource=s.presentedArabic="";s.localQueue.reset();if(s.localSession!=null){s.localSession.close();s.localSession=null;}s.modelDownloading=false;s.modelGeneration++;s.localLoadEpoch=-1;s.gate.resetMemory();s.lease.clear();synchronized(s.history){s.history.clear();}s.cloudRetryAfter=0;s.cloudFailures=0;s.ready=false;
@@ -241,7 +243,7 @@ public final class CaptureService extends Service {
    if(!ReadingOptions.translationEnabled(this)||apiTestActive||projection!=null&&Status.translatorUiVisible){bitmap.recycle();busy.set(false);return;}
    lastLocalOcr=SystemClock.elapsedRealtime();Status.framesRead++;PipelineMetrics.ocr.incrementAndGet();
    try{
-    recognizer.process(InputImage.fromBitmap(bitmap,0))
+    OcrReaders.read(this,"dialogue",paddleDialogue,recognizer,bitmap)
      .addOnSuccessListener(command->{Handler handler=frames;if(handler==null||!handler.post(command))command.run();},result->{
       int bitmapWidth=bitmap.getWidth(),bitmapHeight=bitmap.getHeight();
       bitmap.recycle();

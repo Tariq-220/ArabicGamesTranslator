@@ -39,6 +39,7 @@ final class ReadingCardPanel extends LinearLayout {
  private void render(){if(detail==null||card()==null)return;loading=true;detail.removeAllViews();JSONObject c=card();int color=ReadingCards.COLORS[selected%ReadingCards.COLORS.length];GradientDrawable border=Ui.background(activity,Ui.CARD);border.setStroke(Ui.dp(activity,2),color);detail.setBackground(border);detail.setPadding(12,12,12,12);
   TextView name=Ui.text(activity,"البطاقة المحددة: "+c.optString("name"),18);name.setTextColor(color);detail.addView(name);diagnostics=Ui.text(activity,CardDiagnostics.summary(c.optString("id")),13);diagnostics.setTag("card-diagnostics");detail.addView(diagnostics);Switch enabled=new Switch(activity);enabled.setText("dialogue".equals(c.optString("kind"))?"الحوار مفعّل · التوقيت من ضوابط القراءة":"تفعيل هذه البطاقة فقط");enabled.setTextColor(Ui.TEXT);enabled.setChecked("dialogue".equals(c.optString("kind"))||c.optBoolean("enabled"));enabled.setEnabled(!"dialogue".equals(c.optString("kind")));enabled.setOnCheckedChangeListener((b,on)->put(c,"enabled",on));detail.addView(enabled);
   CardPreview preview=new CardPreview(activity,c,color,()->{ReadingCards.save(activity,cards);render();});preview.output=editingOutput;installPreview(preview);
+  OcrReaders.picker(activity,detail,c,()->ReadingCards.save(activity,cards));
   if("phone".equals(c.optString("kind")))phoneScenePicker();
   if("map".equals(c.optString("kind")))MapCardPolicy.picker(activity,detail,c,()->ReadingCards.save(activity,cards));
   boolean labels=LabelPlacement.applies(c.optString("kind"));

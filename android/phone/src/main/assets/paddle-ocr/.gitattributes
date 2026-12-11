@@ -1,0 +1,3 @@
+# Keep the upstream space token at the end of this dictionary.
+english.txt -whitespace
+*.onnx binary

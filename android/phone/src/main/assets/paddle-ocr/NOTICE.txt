@@ -1,0 +1,7 @@
+PP-OCRv4 mobile models from PaddleOCR, distributed as unmodified ONNX exports by RapidOCR.
+Licensed under Apache-2.0. https://github.com/PaddlePaddle/PaddleOCR
+Source: https://www.modelscope.cn/models/RapidAI/RapidOCR/tree/v3.10.0
+detection.onnx  d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9
+english.onnx    e8770c967605983d1570cdf5352041dfb68fa0c21664f49f47b155abd3e0e318
+english.txt     5662df9d2d03f0e8ca0d3b0649d6acbab904b6a14b3d3521463c71c37c668ce3
+ONNX Runtime is distributed under the MIT license. https://github.com/microsoft/onnxruntime
