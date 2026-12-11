@@ -9,6 +9,22 @@ final class DialogueWorkQueue {
  synchronized boolean offer(String s,int generation,long captured,long readDone){return offer(s,generation,captured,readDone,null,null);}
  synchronized boolean offer(String s,int generation,long captured,long readDone,String ready,String origin){if(running!=null&&!running.cancelled&&running.generation==generation&&same(running.source,s))return false;for(Job job:pending)if(job.generation==generation&&same(job.source,s))return false;if(pending.size()>=2){Job skipped=pending.removeFirst();PipelineLog.event("dialogue","queue_superseded","تُرك سطر قديم في الانتظار لصالح حوار أحدث",skipped.source);PipelineMetrics.superseded.incrementAndGet();}pending.addLast(new Job(s,generation,captured,readDone,ready,origin));return true;}
  synchronized Job take(){if(running!=null||pending.isEmpty())return null;return running=pending.removeFirst();}
+ synchronized Job takeForLive(long now){
+  if(running!=null)return null;
+  while(!pending.isEmpty()){
+   Job oldest=pending.peekFirst();
+   long age=now-oldest.readDone;
+   if(age<2600&&(pending.size()==1||age<650))return take();
+   pending.removeFirst();
+   PipelineMetrics.superseded.incrementAndGet();
+  }
+  return null;
+ }
+ synchronized boolean mayPresent(Job job,long now){
+  if(!current(job))return false;
+  Job next=pending.peekLast();
+  return next==null||next.readDone<=job.readDone||now-job.readDone<1800;
+ }
  synchronized boolean working(){return running!=null||!pending.isEmpty();}
  synchronized boolean current(Job job){return running==job&&!job.cancelled;}
  synchronized void finish(Job job){if(running==job)running=null;}

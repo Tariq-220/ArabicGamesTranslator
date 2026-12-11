@@ -41,8 +41,8 @@ final class LabelPlacement {
         }
         RectF onLeft = available(left, top, width, height, frameWidth, obstacles, null);
         RectF onRight = available(right, top, width, height, frameWidth, obstacles, null);
-        if ("left".equals(side)) return onLeft;
-        if ("right".equals(side)) return onRight;
+        if ("left".equals(side)) return onLeft != null ? onLeft : onRight;
+        if ("right".equals(side)) return onRight != null ? onRight : onLeft;
         return onRight == null || onLeft != null && source.left > frameWidth - source.right
                 ? onLeft : onRight;
     }
@@ -59,9 +59,9 @@ final class LabelPlacement {
 
     static void picker(Context context, LinearLayout parent, JSONObject card, Runnable save) {
         choice(context, parent, card, save, "موضع الترجمة", "labelPlacement",
-                new String[]{"beside", "overlay"}, new String[]{"بجانب النص · دون خلفية", "فوق النص · خلفية خفيفة"});
+                new String[]{"beside", "overlay"}, new String[]{"بجانب النص · دون خلفية", "فوق النص · بلون الخلفية"});
         choice(context, parent, card, save, "جهة الترجمة بجانب النص", "labelSide",
-                new String[]{"auto", "right", "left"}, new String[]{"تلقائي حسب المساحة", "يمين النص", "يسار النص"});
+                new String[]{"auto", "right", "left"}, new String[]{"تلقائي حسب المساحة", "فضّل يمين النص", "فضّل يسار النص"});
         choice(context, parent, card, save, "حجم الترجمة", "matchSize",
                 new String[]{"true", "false"}, new String[]{"مثل حجم نص اللعبة", "حجم مخصص"});
         ReadingCardsActivity.number(parent, "حجم الخط المخصص", card.optInt("fontSize", 28), 8, 96, 1, value -> {

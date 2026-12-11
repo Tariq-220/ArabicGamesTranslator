@@ -76,6 +76,10 @@ public final class XboxActivity extends Activity {
      switch(frame.getString("status")){
       case "FRAME":
        videoMissingAt=0;
+       if(locked&&SystemClock.elapsedRealtime()-pendingAt>950){
+        PipelineMetrics.captureTimeouts.incrementAndGet();
+        return;
+       }
        double aspect=frame.optDouble("aspect",0);
        if(aspect>=.5&&aspect<=3&&aspect!=streamAspect){streamAspect=aspect;fitStream();}
        String encoded=frame.getString("image");int comma=encoded.indexOf(',');if(comma>0&&encoded.length()<800000){byte[] bytes=Base64.decode(encoded.substring(comma+1),Base64.DEFAULT);if(reading.active()&&CaptureService.acceptsDirect())CaptureService.directJpeg(bytes,frame.optBoolean("full",false),0,frameRegion(frame));else if(frame.optBoolean("full",false))PhoneVideoPreview.jpeg(bytes);}break;
