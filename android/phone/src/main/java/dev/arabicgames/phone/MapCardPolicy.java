@@ -12,9 +12,9 @@ final class MapCardPolicy {
       ||rows.stream().filter(row->row.source.matches("(?i)(?:sell value|specialist|style|features|rating|value)")).count()>=2;
  }
  static boolean proof(List<PhoneAreas.Row> rows){
-  long fields=rows.stream().filter(r->READY.containsKey(r.source.trim().toUpperCase(Locale.ROOT))).count();
+  long fields=rows.stream().filter(r->READY.containsKey(r.source.trim().toUpperCase(Locale.ROOT))||r.source.trim().equalsIgnoreCase("specialist")).count();
   boolean prose=rows.stream().anyMatch(r->r.source.matches(".*[a-z]{2,}.*")&&r.source.split("\\s+").length>=4);
-  return prose&&(fields>=2||rows.stream().anyMatch(title->
+  return fields>=2&&hasDescription(rows)||prose&&(rows.stream().anyMatch(title->
    title.source.matches("[A-Z][A-Z0-9 '\\-]{5,}")&&dark(title)&&rows.stream().anyMatch(body->
     body!=title&&dark(body)&&body.box.top>=title.box.top&&body.box.top-title.box.bottom<.24
     &&Math.abs(body.box.left-title.box.left)<.15&&body.source.split("\\s+").length>=4)));

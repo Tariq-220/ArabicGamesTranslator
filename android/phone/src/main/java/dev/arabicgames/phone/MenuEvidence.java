@@ -21,7 +21,8 @@ final class MenuEvidence {
         List<PhoneAreas.Row> story = new ArrayList<>();
         for (PhoneAreas.Row row : input) {
             RectF box = screenBox.apply(row);
-            String text = row.source.trim();
+            String text = canonical(row.source);
+            if (!text.equals(row.source.trim())) row.source = text;
             if (box.centerX() < .30f && box.centerY() >= .18f && box.centerY() < .77f
                     && PAUSE_ITEM.matcher(text).matches()) sidebar.add(row);
             if (box.centerY() < .13f && MAP_TAB.matcher(text).matches()) tabs.add(row);
@@ -38,6 +39,17 @@ final class MenuEvidence {
             tabs.addAll(story);
         }
         return tabs;
+    }
+
+    static String canonical(String text) {
+        String value=text.trim();
+        return switch(value.toLowerCase(java.util.Locale.ROOT)) {
+            case "photo studi" -> "Photo Studio";
+            case "setting", "setting s" -> "Settings";
+            case "progres" -> "Progress";
+            case "set destinatio" -> "Set Destination";
+            default -> value;
+        };
     }
 
     private static boolean aligned(List<PhoneAreas.Row> rows, Function<PhoneAreas.Row, RectF> screenBox) {

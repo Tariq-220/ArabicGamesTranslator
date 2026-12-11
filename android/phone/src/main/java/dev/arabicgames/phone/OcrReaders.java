@@ -53,15 +53,15 @@ final class OcrReaders {
                 throw new IllegalStateException("PaddleOCR could not read the frame", failure);
             }
         }).continueWithTask(Runnable::run, task -> {
-            if (!task.isSuccessful()) return mlRead(id, ml, frame, start, true);
-            CardDiagnostics.reader(id, "PaddleOCR", SystemClock.elapsedRealtime() - start);
+            if (!task.isSuccessful()) return mlRead(id, ml, frame, SystemClock.elapsedRealtime(), true);
+            CardDiagnostics.reader(id, "PaddleOCR", "PaddleOCR", SystemClock.elapsedRealtime() - start);
             return task;
         });
     }
 
     private static Task<Text> mlRead(String id, TextRecognizer ml, Bitmap frame, long start, boolean fallback) {
         return ml.process(InputImage.fromBitmap(frame, 0)).continueWith(Runnable::run, task -> {
-            CardDiagnostics.reader(id, fallback ? "ML Kit · تعذر تشغيل PaddleOCR" : "ML Kit",
+            CardDiagnostics.reader(id, "ML Kit", fallback ? "PaddleOCR" : "ML Kit",
                     SystemClock.elapsedRealtime() - start);
             return task.getResult();
         });

@@ -27,8 +27,23 @@ public final class CaptureService extends Service {
  private volatile boolean recoverDialogue;private volatile float[] recoveredRegion;
  @Override public void onCreate(){super.onCreate();PipelineLog.bind(this);}
  static float[] dialogueBounds(){CaptureService s=current;if(s==null)return null;float[] tracked=s.recoveredRegion;return tracked!=null?tracked.clone():s.recoverDialogue?DialogueRegion.RECOVERY.clone():s.primaryRegion==null?ReadingCards.primary(s):s.primaryRegion.clone();}
+ private long nextRecoveryProbe;
+ static float[] dialogueBoundsForFrame(){
+  CaptureService service=current;
+  if(service==null)return null;
+  return service.boundsForReading();
+ }
+ private synchronized float[] boundsForReading(){
+  float[] tracked=recoveredRegion;
+  if(tracked!=null)return tracked.clone();
+  float[] primary=primaryRegion==null?ReadingCards.primary(this):primaryRegion.clone();
+  long now=SystemClock.elapsedRealtime();
+  if(!recoverDialogue||now<nextRecoveryProbe)return primary;
+  nextRecoveryProbe=now+1050;
+  return DialogueRegion.RECOVERY.clone();
+ }
  private boolean recoveryRegion(float[] region){return DialogueRegion.recovery(region)&&!java.util.Arrays.equals(region,primaryRegion);}
- private void resetDialogueRecovery(){recoverDialogue=false;recoveredRegion=null;}
+ private void resetDialogueRecovery(){recoverDialogue=false;recoveredRegion=null;nextRecoveryProbe=0;}
  private void noteEmptyDialogue(long now){if(now-lastText>=1500&&!DialogueProfile.rdr2(AiPreferences.game(this))&&getSharedPreferences("reading",0).getBoolean("dialogueRecovery",true)){recoverDialogue=true;recoveredRegion=null;}}
 
  static volatile CaptureService current;private static volatile boolean apiTestActive;
@@ -131,7 +146,7 @@ public final class CaptureService extends Service {
    sampled=now;int generation=epoch;
    Image.Plane p=image.getPlanes()[0];ByteBuffer buffer=p.getBuffer();int paddedWidth=p.getRowStride()/p.getPixelStride();
    Bitmap full=Bitmap.createBitmap(paddedWidth,image.getHeight(),Bitmap.Config.ARGB_8888);full.copyPixelsFromBuffer(buffer);
-   float[] region=dialogueBounds();if(region==null)region=ReadingCards.primary(this);if(areas!=null)areas.offer(full);int y=(int)(image.getHeight()*region[1]);int left=(int)(image.getWidth()*region[0]);
+   float[] region=boundsForReading();if(areas!=null)areas.offer(full);int y=(int)(image.getHeight()*region[1]);int left=(int)(image.getWidth()*region[0]);
    cropped=Bitmap.createBitmap(full,left,y,Math.max(1,(int)(image.getWidth()*region[2])),Math.max(1,(int)(image.getHeight()*region[3])));
    if(cropped!=full)full.recycle();
    Bitmap bitmap=cropped;cropped=null;
@@ -200,7 +215,7 @@ public final class CaptureService extends Service {
   CaptureService s=current;if(apiTestActive||s==null||s.closed||!s.directActive||!"ps5".equals(s.directSource)||!s.ready||!s.localOcrAllowed()||w<2||h<2||w>3840||h>2160||stride<w*4||stride%4!=0||((long)stride*h)>buffer.capacity()||!s.busy.compareAndSet(false,true))return;
   int generation=s.epoch;long now=SystemClock.elapsedRealtime();Bitmap full=null,crop=null;
   try{
-   float[] region=dialogueBounds();
+   float[] region=s.boundsForReading();
    int x=Math.min(w-1,(int)(w*region[0])),y=Math.min(h-1,(int)(h*region[1]));
    int cw=Math.max(1,Math.min(w-x,(int)(w*region[2]))),ch=Math.max(1,Math.min(h-y,(int)(h*region[3])));
    java.nio.ByteBuffer pixels=buffer.duplicate();pixels.clear();
@@ -233,31 +248,47 @@ public final class CaptureService extends Service {
     if(s.closed||generation!=s.epoch){s.busy.set(false);return;}
     full=BitmapFactory.decodeByteArray(jpeg,0,jpeg.length);if(full==null)throw new IllegalArgumentException("Bad frame");
     if(rotation!=0){Matrix m=new Matrix();m.postRotate(rotation);Bitmap rotated=Bitmap.createBitmap(full,0,0,full.getWidth(),full.getHeight(),m,true);if(rotated!=full)full.recycle();full=rotated;}
-    if(cropFull){PhoneVideoPreview.publishBitmap(full);if(s.areas!=null)s.areas.offer(full);}float[] region=capturedRegion==null?ReadingCards.primary(s):capturedRegion;
-    crop=cropFull?Bitmap.createBitmap(full,(int)(full.getWidth()*region[0]),(int)(full.getHeight()*region[1]),Math.max(1,(int)(full.getWidth()*region[2])),Math.max(1,(int)(full.getHeight()*region[3]))):full;
-    if(crop!=full)full.recycle();full=null;Bitmap image=crop;crop=null;s.processBitmap(image,now,generation,region);
+    if(cropFull)PhoneVideoPreview.publishBitmap(full);
+    float[] region=capturedRegion==null?ReadingCards.primary(s):capturedRegion;
+    boolean needsArea=cropFull&&s.areas!=null&&s.areas.needsFrame();
+    crop=cropFull?Bitmap.createBitmap(full,(int)(full.getWidth()*region[0]),(int)(full.getHeight()*region[1]),
+        Math.max(1,(int)(full.getWidth()*region[2])),Math.max(1,(int)(full.getHeight()*region[3]))):full;
+    if(needsArea&&crop==full)crop=full.copy(Bitmap.Config.ARGB_8888,false);
+    Bitmap auxiliary=needsArea?full:null;
+    if(!needsArea&&crop!=full)full.recycle();
+    full=null;Bitmap image=crop;crop=null;s.processBitmap(image,now,generation,region,auxiliary);
    }catch(Exception e){if(crop!=null)crop.recycle();if(full!=null)full.recycle();s.busy.set(false);Status.message="تعذرت قراءة إطار Xbox.";}
   });
  }
  private void processBitmap(Bitmap bitmap,long now,int generation,float[] region){
-   if(!ReadingOptions.translationEnabled(this)||apiTestActive||projection!=null&&Status.translatorUiVisible){bitmap.recycle();busy.set(false);return;}
+  processBitmap(bitmap,now,generation,region,null);
+ }
+ private void processBitmap(Bitmap bitmap,long now,int generation,float[] region,Bitmap auxiliary){
+   if(!ReadingOptions.translationEnabled(this)||apiTestActive||projection!=null&&Status.translatorUiVisible){bitmap.recycle();recycleAuxiliary(auxiliary);busy.set(false);return;}
    lastLocalOcr=SystemClock.elapsedRealtime();Status.framesRead++;PipelineMetrics.ocr.incrementAndGet();
    try{
     OcrReaders.read(this,"dialogue",paddleDialogue,recognizer,bitmap)
      .addOnSuccessListener(command->{Handler handler=frames;if(handler==null||!handler.post(command))command.run();},result->{
       int bitmapWidth=bitmap.getWidth(),bitmapHeight=bitmap.getHeight();
       bitmap.recycle();
-      if(closed||generation!=epoch){busy.set(false);return;}
+      if(closed||generation!=epoch){recycleAuxiliary(auxiliary);busy.set(false);return;}
       try{
        DialogueRegion.Selection selection=selectDialogue(result,bitmapWidth,bitmapHeight,region);
        processRecognized(result.getText(),selection,bitmapWidth,bitmapHeight,region,now,generation);
       }catch(RuntimeException error){frameReadFailed(generation);}
-     }).addOnFailureListener(error->{bitmap.recycle();frameReadFailed(generation);});
+      finally { afterDialogueFrame(auxiliary,generation); }
+     }).addOnFailureListener(error->{bitmap.recycle();recycleAuxiliary(auxiliary);frameReadFailed(generation);});
    }catch(RuntimeException error){
-    bitmap.recycle();
+    bitmap.recycle();recycleAuxiliary(auxiliary);
     frameReadFailed(generation);
    }
  }
+ private void afterDialogueFrame(Bitmap frame,int generation){
+  if(frame==null)return;
+  try{if(!closed&&generation==epoch&&areas!=null)areas.offer(frame);}
+  finally{frame.recycle();}
+ }
+ private static void recycleAuxiliary(Bitmap bitmap){if(bitmap!=null)bitmap.recycle();}
  private void frameReadFailed(int generation){
   busy.set(false);
   if(closed||generation!=epoch)return;
@@ -279,6 +310,7 @@ public final class CaptureService extends Service {
       busy.set(false);return;
      }
      lastText=readDone;
+     if(!recoveryRegion(region))recoverDialogue=false;
      if(gate.alreadyShown(text)){CardDiagnostics.state("dialogue","الحوار نفسه معروض؛ لا نكرر طلب المحرك");if(lease.renew(text,readDone)){Status.arabic=lease.text();if(server!=null)server.subtitle(lease.text(),5000);}busy.set(false);return;}
      String reviewed=reviewedArea(text);
      if(reviewed!=null){Status.source=text;publishReady(text,reviewed,now,readDone,generation,"ترجمة محفوظة — دون طلب محرك");return;}

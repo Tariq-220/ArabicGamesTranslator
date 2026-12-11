@@ -68,7 +68,7 @@ public final class XboxActivity extends Activity {
    if(now-audioAt>700){applyAudio();audioAt=now;}
   }
   if(!pending&&(reading.active()&&ReadingOptions.translationEnabled(XboxActivity.this)&&CaptureService.acceptsDirect()||!locked&&ReadingCardsActivity.previewActive)&&isXbox(browser.getUrl())){
-   float[] captureBounds=CaptureService.dialogueBounds();
+   float[] captureBounds=CaptureService.dialogueBoundsForFrame();
    pending=true;pendingAt=SystemClock.elapsedRealtime();final int callbackId=++requestId,generation=reading.generation();browser.evaluateJavascript("window.__arabicLocked="+locked+";window.__arabicCardsFull="+(locked?CaptureService.needsAuxiliaryFrame():fullFrameForCapture())+";window.__arabicBounds="+java.util.Arrays.toString(captureBounds==null?ReadingCards.primary(XboxActivity.this):captureBounds)+";window.__arabicRegion="+JSONObject.quote(getSharedPreferences("reading",0).getString("region","subtitles"))+";\n"+script,value->{
     if(callbackId!=requestId)return;pending=false;if(destroyed||!reading.accepts(generation)&&!ReadingCardsActivity.previewActive)return;
     try{

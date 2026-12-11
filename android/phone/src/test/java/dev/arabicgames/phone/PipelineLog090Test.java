@@ -6,5 +6,16 @@ public class PipelineLog090Test{
  @Test public void repeatingFramesAreCollapsedEvenWhenStageEventsAreInterleaved()throws Exception{PipelineLog log=new PipelineLog(file(),()->true);for(int i=0;i<30;i++){log.record("dialogue","ocr_count","قراءة","","",null);log.record("dialogue","ocr_selection","نص مرفوض","BACK","",null);log.record("dialogue","card_state","خارج المنطقة","","",null);}assertEquals(3,log.snapshot().length());assertEquals(30,log.snapshot().getJSONObject(1).getInt("repeats"));}
  @Test public void disablingHistoryAlsoDisablesDiagnosticTextStorage()throws Exception{PipelineLog log=new PipelineLog(file(),()->false);log.record("dialogue","ocr","قراءة","private line","",null);assertEquals(0,log.snapshot().length());}
  @Test public void slowDiagnosticDiskCannotBlockFrameProcessing()throws Exception{CountDownLatch started=new CountDownLatch(1),release=new CountDownLatch(1);PipelineLog log=new PipelineLog(file(),()->true,(file,text)->{started.countDown();try{release.await(3,TimeUnit.SECONDS);}catch(InterruptedException e){throw new IOException(e);}});log.record("dialogue","ocr","قراءة","first","",null);ExecutorService worker=Executors.newSingleThreadExecutor();try{Future<?> flush=worker.submit(()->{try{log.flush();}catch(Exception e){throw new RuntimeException(e);}});assertTrue(started.await(2,TimeUnit.SECONDS));Future<?> read=workerFor(log);read.get(500,TimeUnit.MILLISECONDS);release.countDown();flush.get(3,TimeUnit.SECONDS);}finally{release.countDown();worker.shutdownNow();}}
+ @Test public void exportsSeparateReaderMeasurementsAndRecordsFallback()throws Exception{
+  PipelineLog log=new PipelineLog(file(),()->true);
+  log.record("menu","ocr_count","قراءة","","",new JSONObject().put("ocr_requested","PaddleOCR").put("ocr_reader","PaddleOCR").put("ocr_ms",430));
+  log.record("menu","ocr_count","قراءة","","",new JSONObject().put("ocr_requested","PaddleOCR").put("ocr_reader","ML Kit").put("ocr_ms",89));
+  JSONArray events=log.snapshot();
+  assertEquals(2,events.length());
+  assertEquals("PaddleOCR",events.getJSONObject(0).getString("ocr_reader"));
+  assertEquals("PaddleOCR",events.getJSONObject(1).getString("ocr_requested"));
+  assertEquals("ML Kit",events.getJSONObject(1).getString("ocr_reader"));
+  assertEquals(89,events.getJSONObject(1).getInt("ocr_ms"));
+ }
  static Future<?> workerFor(PipelineLog log){CompletableFuture<Void> f=new CompletableFuture<>();Thread t=new Thread(()->{try{log.record("dialogue","selected","قراءة","second","",null);f.complete(null);}catch(Throwable e){f.completeExceptionally(e);}});t.setDaemon(true);t.start();return f;}
 }
