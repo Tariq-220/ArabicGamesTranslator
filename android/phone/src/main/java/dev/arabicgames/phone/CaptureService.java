@@ -284,7 +284,7 @@ public final class CaptureService extends Service {
       CardDiagnostics.state("dialogue","لا توجد ترجمة مراجعة لهذا السطر");
       busy.set(false);return;
      }
-     if(getSharedPreferences("reading",0).getBoolean("history",true)){
+     if(AiPreferences.preferSaved(this)&&getSharedPreferences("reading",0).getBoolean("history",true)){
       String remembered=DialogueStore.get(this).remembered(AiPreferences.game(this),text);
       if(remembered!=null){Status.source=text;publishReady(text,remembered,now,readDone,generation,"ذاكرة الجهاز");return;}
      }
@@ -315,7 +315,7 @@ public final class CaptureService extends Service {
  private java.util.concurrent.CompletableFuture<java.util.List<String>> translateAreaBatch(java.util.List<String> texts){
   var result=new java.util.concurrent.CompletableFuture<java.util.List<String>>();AiPreferences.Config selected=engine;
   if(closed||!ready||selected==null||!AiPreferences.DEEPL.equals(selected.provider)){result.completeExceptionally(new IllegalStateException("Engine not ready"));return result;}
-  areaWorker.execute(()->{try{if(closed)throw new IllegalStateException("Closed");var translated=new java.util.ArrayList<String>();var missing=new java.util.ArrayList<String>();var indexes=new java.util.ArrayList<Integer>();for(int i=0;i<texts.size();i++){String known=reviewedArea(texts.get(i));translated.add(known==null?"":known);if(known==null){missing.add(texts.get(i));indexes.add(i);}}if(!missing.isEmpty()&&!AiPreferences.memoryOnly(this)){var values=AiClient.sendManyIndependent(selected,missing,AiClient.endpoint(selected));for(int i=0;i<values.size();i++)if(!values.get(i).isEmpty())translated.set(indexes.get(i),CaptionPolicy.repetition(missing.get(i),CaptionPolicy.localize(missing.get(i),FormalArabic.normalize(values.get(i)))));}result.complete(translated);}catch(Exception error){result.completeExceptionally(error);}});return result;
+  areaWorker.execute(()->{try{if(closed)throw new IllegalStateException("Closed");var translated=new java.util.ArrayList<String>();var missing=new java.util.ArrayList<String>();var indexes=new java.util.ArrayList<Integer>();for(int i=0;i<texts.size();i++){String known=knownArea(texts.get(i));translated.add(known==null?"":known);if(known==null){missing.add(texts.get(i));indexes.add(i);}}if(!missing.isEmpty()&&!AiPreferences.memoryOnly(this)){var values=AiClient.sendManyIndependent(selected,missing,AiClient.endpoint(selected));for(int i=0;i<values.size();i++)if(!values.get(i).isEmpty())translated.set(indexes.get(i),CaptionPolicy.repetition(missing.get(i),CaptionPolicy.localize(missing.get(i),FormalArabic.normalize(values.get(i)))));}result.complete(translated);}catch(Exception error){result.completeExceptionally(error);}});return result;
  }
  private String reviewedArea(String text){String known=DialogueStore.get(this).reviewed(AiPreferences.game(this),text);if(known==null)known=FormalArabic.ready(text);if(known==null)known=CommunityCorrections.find(this,AiPreferences.game(this),text);
   if(known==null&&GameNames.same(pack.game,AiPreferences.game(this))){
@@ -323,9 +323,15 @@ public final class CaptureService extends Service {
    if(packed!=null&&!FormalArabic.needsRephrase(text,packed))known=packed;
   }
   return known;}
+ private String knownArea(String text){
+  String reviewed=reviewedArea(text);
+  if(reviewed!=null||AiPreferences.memoryOnly(this)||!AiPreferences.preferSaved(this)
+      ||!getSharedPreferences("reading",0).getBoolean("history",true))return reviewed;
+  return DialogueStore.get(this).remembered(AiPreferences.game(this),text);
+ }
  private java.util.concurrent.CompletableFuture<String> translateArea(String text){
   java.util.concurrent.CompletableFuture<String> result=new java.util.concurrent.CompletableFuture<>();
-  String known=reviewedArea(text);if(known!=null||AiPreferences.memoryOnly(this)){result.complete(known==null?"":known);return result;}
+  String known=knownArea(text);if(known!=null||AiPreferences.memoryOnly(this)){result.complete(known==null?"":known);return result;}
   AiPreferences.Config selected=engine;if(closed||!ready||selected==null){result.completeExceptionally(new IllegalStateException("Engine not ready"));return result;}
   if(!selected.cloud()&&!AiPreferences.NATIVE.equals(selected.provider)){
    translator.translate(text).addOnSuccessListener(result::complete).addOnFailureListener(result::completeExceptionally);return result;

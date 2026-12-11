@@ -47,6 +47,7 @@ public final class SecondScreenActivity extends Activity {
    return;
   }
   if("tv".equals(selected)){
+   installTv(this,root);
    root.addView(Ui.text(this,"افتح Dex على التلفزيون واختر «عرض رمز الشاشة». وصّل الجهازين بالشبكة نفسها.",15));
    Ui.button(this,root,"إدخال الرمز والاقتران",true,this::pairScreen);
    Ui.button(this,root,"إصلاح الاتصال",false,()->repair(true));
@@ -66,6 +67,18 @@ public final class SecondScreenActivity extends Activity {
    if("phone".equals(selected))Ui.button(this,root,"فتح اللعبة",true,()->SourcePathsActivity.launch(this,SourcePathsActivity.selected(this)));
   }
   Ui.button(this,root,"تغيير طريقة العرض",false,()->show(null));
+ }
+ static final String TV_APK="https://github.com/Tariq-220/ArabicGamesTranslator/releases/download/tv-v0.4.18-preview/Dex-TV-0.4.18-Preview.apk";
+ static void installTv(Activity activity,LinearLayout parent){
+  parent.addView(Ui.text(activity,"على Android TV أو Google TV افتح Downloader، ثم الصق رابط ملف Dex وثبّته.",14));
+  Ui.button(activity,parent,"نسخ رابط APK للتلفزيون",false,()->{
+   activity.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Dex TV",TV_APK));
+   Toast.makeText(activity,"نُسخ رابط APK",Toast.LENGTH_SHORT).show();
+  });
+  Ui.button(activity,parent,"فتح رابط تحميل Dex TV",false,()->{
+   try{activity.startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(TV_APK)));}
+   catch(ActivityNotFoundException ignored){Toast.makeText(activity,"انسخ الرابط وافتحه عبر Downloader على التلفزيون",Toast.LENGTH_LONG).show();}
+  });
  }
  private void choose(String selected){
   getSharedPreferences("reading",0).edit().putString("displayTarget",selected)

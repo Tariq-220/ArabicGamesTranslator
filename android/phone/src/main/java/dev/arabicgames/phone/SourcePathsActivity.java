@@ -49,13 +49,21 @@ public final class SourcePathsActivity extends Activity {
     }
 
     static void details(Activity activity, LinearLayout content, String source) {
-        String guide = switch (source) {
-            case "ps5" -> "فعّل اللعب عن بُعد على PS5، ثم سجّل الدخول واربط الجهاز.";
-            case "pc" -> "اختر نافذة اللعبة في Dex على Windows، ثم اختر الكمبيوتر من تطبيق الشاشة.";
-            case "capture" -> "افتح تطبيق البث، ثم اسمح لـ Dex بمشاركة الشاشة.";
-            default -> "فعّل اللعب عن بُعد في Xbox، ثم افتح البث واختر جهازك.";
+        String[] steps = switch (source) {
+            case "ps5" -> new String[]{
+                "في PS5 افتح الإعدادات ← النظام ← اللعب عن بُعد، ثم فعّله.",
+                "وصّل الهاتف وPS5 بالشبكة نفسها. داخل Dex سجّل الدخول إلى PlayStation، ثم اختر جهازك.",
+                "افتح ربط جهاز في إعدادات اللعب عن بُعد على PS5، وأدخل الرمز في Dex. بعد ظهور اللعبة ابدأ الترجمة."
+            };
+            case "xbox" -> new String[]{
+                "في Xbox افتح الإعدادات ← الأجهزة والاتصالات ← الميزات البعيدة، وفعّلها.",
+                "افتح Xbox في Dex وسجّل الدخول بحساب Microsoft المرتبط بالجهاز.",
+                "اختر جهاز Xbox وشغّل البث، ثم اضغط بدء الترجمة بعد ظهور اللعبة."
+            };
+            case "pc" -> new String[]{"اختر نافذة اللعبة في Dex على Windows، ثم اكتشف الكمبيوتر من تطبيق الشاشة."};
+            default -> new String[]{"افتح تطبيق البث، ثم اسمح لـ Dex بمشاركة الشاشة."};
         };
-        content.addView(Ui.text(activity, guide, 15));
+        for (String instruction : steps) content.addView(Ui.text(activity, instruction, 15));
         String action = switch (source) {
             case "ps5" -> "ربط PlayStation 5";
             case "pc" -> "إعداد شاشة العرض";

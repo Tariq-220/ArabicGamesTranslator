@@ -47,6 +47,7 @@ public final class PhoneSetup extends Activity {
             choice(this, content, "شاشة الجوال", "الترجمة فوق اللعبة", () -> selectDisplay("phone"));
         } else if (step == 1) {
             content.addView(Ui.text(this, "وصّل الجوال والشاشة بالشبكة نفسها.", 15));
+            if(display.equals("tv"))SecondScreenActivity.installTv(this,content);
             Ui.button(this, content, display.equals("tv") ? "فتح صفحة الاقتران" : "عرض رمز QR", true,
                 () -> startActivity(SecondScreenActivity.intent(this, display)));
             Ui.button(this, content, "متابعة إلى المصدر", false, () -> go(2));

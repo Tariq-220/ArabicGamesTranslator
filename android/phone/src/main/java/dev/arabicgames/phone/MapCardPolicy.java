@@ -7,6 +7,10 @@ final class MapCardPolicy {
  static boolean isControl(String text){
   return text.trim().matches("(?i)(?:recenter|2d view|add marker|set destination|close menu|exit|back|send|scroll)(?:[.!])?");
  }
+ static boolean hasDescription(List<PhoneAreas.Row> rows){
+  return rows.stream().anyMatch(row->row.source.matches(".*[a-z]{2,}.*")&&row.source.split("\\s+").length>=3)
+      ||rows.stream().filter(row->row.source.matches("(?i)(?:sell value|specialist|style|features|rating|value)")).count()>=2;
+ }
  static boolean proof(List<PhoneAreas.Row> rows){
   long fields=rows.stream().filter(r->READY.containsKey(r.source.trim().toUpperCase(Locale.ROOT))).count();
   boolean prose=rows.stream().anyMatch(r->r.source.matches(".*[a-z]{2,}.*")&&r.source.split("\\s+").length>=4);

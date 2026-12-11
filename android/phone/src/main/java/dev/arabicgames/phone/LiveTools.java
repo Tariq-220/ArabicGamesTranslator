@@ -17,7 +17,7 @@ final class LiveTools {
  static void open(Activity source,Class<? extends Activity> target){
   Activity active=player();if(source==active&&source instanceof XboxActivity)((XboxActivity)source).prepareTools();
   if(source==active&&source instanceof NativeVideoActivity)((NativeVideoActivity)source).prepareTools();
-  Intent intent=new Intent(source,target).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);if((active!=null||source.getIntent().getBooleanExtra(PANEL,false))&&target!=SourcePathsActivity.class&&target!=SecondScreenActivity.class)intent.putExtra(PANEL,true);
+  Intent intent=new Intent(source,target).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);if(active!=null||source.getIntent().getBooleanExtra(PANEL,false))intent.putExtra(PANEL,true);
   source.startActivityForResult(intent,REQUEST);
  }
  static void navigate(Activity source,Class<? extends Activity> target){

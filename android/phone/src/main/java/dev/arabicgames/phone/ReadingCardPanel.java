@@ -39,6 +39,7 @@ final class ReadingCardPanel extends LinearLayout {
  private void render(){if(detail==null||card()==null)return;loading=true;detail.removeAllViews();JSONObject c=card();int color=ReadingCards.COLORS[selected%ReadingCards.COLORS.length];GradientDrawable border=Ui.background(activity,Ui.CARD);border.setStroke(Ui.dp(activity,2),color);detail.setBackground(border);detail.setPadding(12,12,12,12);
   TextView name=Ui.text(activity,"البطاقة المحددة: "+c.optString("name"),18);name.setTextColor(color);detail.addView(name);diagnostics=Ui.text(activity,CardDiagnostics.summary(c.optString("id")),13);diagnostics.setTag("card-diagnostics");detail.addView(diagnostics);Switch enabled=new Switch(activity);enabled.setText("dialogue".equals(c.optString("kind"))?"الحوار مفعّل · التوقيت من ضوابط القراءة":"تفعيل هذه البطاقة فقط");enabled.setTextColor(Ui.TEXT);enabled.setChecked("dialogue".equals(c.optString("kind"))||c.optBoolean("enabled"));enabled.setEnabled(!"dialogue".equals(c.optString("kind")));enabled.setOnCheckedChangeListener((b,on)->put(c,"enabled",on));detail.addView(enabled);
   CardPreview preview=new CardPreview(activity,c,color,()->{ReadingCards.save(activity,cards);render();});preview.output=editingOutput;installPreview(preview);
+  if("phone".equals(c.optString("kind")))phoneScenePicker();
   if("map".equals(c.optString("kind")))MapCardPolicy.picker(activity,detail,c,()->ReadingCards.save(activity,cards));
   boolean labels=LabelPlacement.applies(c.optString("kind"));
   geometry(c,"source","① من أين نقرأ؟ · النسب المئوية");if(!labels){geometry(c,"output","② حجم وموضع مربع الترجمة · النسب المئوية");
@@ -58,6 +59,33 @@ final class ReadingCardPanel extends LinearLayout {
   if(!"dialogue".equals(c.optString("kind")))Ui.button(activity,detail,"حذف البطاقة المحددة",false,()->{cards.remove(selected);selected=Math.max(0,selected-1);refreshPicker();render();ReadingCards.save(activity,cards);});
   Ui.button(activity,detail,"إضافة بطاقة من القوالب",false,()->{try{JSONArray defaults=ReadingCards.defaults(activity);String[] names=new String[defaults.length()-1];for(int i=1;i<defaults.length();i++)names[i-1]=defaults.getJSONObject(i).getString("name");new AlertDialog.Builder(activity).setTitle("قوالب دون تكرار البطاقات").setItems(names,(d,i)->{try{JSONObject chosen=defaults.getJSONObject(i+1);for(int n=0;n<cards.length();n++)if(chosen.getString("id").equals(cards.getJSONObject(n).optString("id"))){selected=n;refreshPicker();render();return;}cards.put(chosen);selected=cards.length()-1;refreshPicker();render();}catch(JSONException ignored){}}).show();}catch(JSONException ignored){}});
   loading=false;
+ }
+ private void phoneScenePicker(){
+  java.util.List<String> ids=new java.util.ArrayList<>(), labels=new java.util.ArrayList<>();
+  ids.add("auto");labels.add("تلقائي · منع التداخل");
+  for(int i=0;i<cards.length();i++){
+   JSONObject entry=cards.optJSONObject(i);
+   if(entry!=null&&entry.optString("kind").equals("phone")){
+    ids.add(entry.optString("id"));labels.add(entry.optString("name"));
+   }
+  }
+  detail.addView(Ui.text(activity,"بطاقة الجوال المستخدمة في المشهد",14));
+  Spinner scenes=new Spinner(activity);
+  scenes.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,labels));
+  scenes.setSelection(Math.max(0,ids.indexOf(ReadingCards.phoneScene(activity))));
+  scenes.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+   public void onNothingSelected(AdapterView<?> view){}
+   public void onItemSelected(AdapterView<?> view,View row,int position,long item){
+    if(ids.get(position).equals(ReadingCards.phoneScene(activity)))return;
+    if(position>0)for(int i=0;i<cards.length();i++){
+     JSONObject entry=cards.optJSONObject(i);
+     if(entry!=null&&ids.get(position).equals(entry.optString("id")))try{entry.put("enabled",true);}catch(JSONException ignored){}
+    }
+    activity.getSharedPreferences("reading",0).edit().putString("phoneCardScene",ids.get(position)).apply();
+    ReadingCards.save(activity,cards);
+   }
+  });
+  detail.addView(scenes);
  }
  private void geometry(JSONObject c,String key,String title){LinearLayout fields=Ui.fold(activity,detail,title+"  ▾");float[] b=ReadingCards.bounds(c,key);String[] labels={"اليسار %","الأعلى %","العرض %","الارتفاع %"};for(int i=0;i<4;i++){final int index=i;ReadingCardsActivity.numeric(fields,labels[i],b[i]*100,i<2?0:3,i<2?97:100,.1,true,value->{float[] current=ReadingCards.bounds(c,key);current[index]=(float)(value/100);current[0]=Math.max(0,Math.min(current[0],1-current[2]));current[1]=Math.max(0,Math.min(current[1],1-current[3]));try{c.put(key,ReadingCards.box(current[0],current[1],current[0]+current[2],current[1]+current[3]));}catch(JSONException ignored){}});}}
  void onActivityResult(int request,int result,android.content.Intent data){if(request!=906||result!=Activity.RESULT_OK||data==null)return;try(java.io.InputStream in=activity.getContentResolver().openInputStream(data.getData())){java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();byte[] buffer=new byte[4096];int n;while((n=in.read(buffer))!=-1){if(out.size()+n>64000)throw new java.io.IOException();out.write(buffer,0,n);}int count=WindowsLayout.apply(activity,out.toString("UTF-8"));cards=ReadingCards.load(activity);selected=0;refreshPicker();render();android.widget.Toast.makeText(activity,"استُوردت "+count+" بطاقات بخطها ومواضعها؛ حُفظت نسخة من إعداداتك السابقة",android.widget.Toast.LENGTH_LONG).show();}catch(Exception e){android.widget.Toast.makeText(activity,"تعذر استيراد التخطيط؛ استخدم ملف تصدير مناطق القراءة من ويندوز",android.widget.Toast.LENGTH_LONG).show();}}

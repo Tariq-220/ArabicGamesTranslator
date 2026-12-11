@@ -44,6 +44,9 @@ public final class XboxActivity extends Activity {
   return !destroyed&&lockEligible&&reading.requested()&&keepAtLock()
     &&CaptureService.xboxSessionAvailable()&&!getSystemService(PowerManager.class).isInteractive();
  }
+ private boolean keepRendererVisible(){
+  return lockedSession()||!destroyed&&toolsOpen&&reading.requested()&&Status.translatorUiVisible;
+ }
  private final Runnable poll=new Runnable(){public void run(){
   if(destroyed)return;
   if(!resumed&&!lockedSession()&&!(toolsOpen&&Status.translatorUiVisible)){
@@ -115,7 +118,7 @@ public final class XboxActivity extends Activity {
   status=Ui.text(this,"اختر جهاز Xbox، ثم اضغط بدء الترجمة بعد ظهور اللعبة.",12);status.setMaxLines(3); // Details remain available from the session menu; fixed ConnectionBar stays visible.
   FrameLayout video=new FrameLayout(this);videoHost=video;root.addView(video,new LinearLayout.LayoutParams(-1,0,1));
   areaLayer=new AreaCaptionLayer(this);
-  browser=new XboxWebView(this,this::lockedSession);browser.setBackgroundColor(Color.BLACK);WebSettings settings=browser.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);settings.setMediaPlaybackRequiresUserGesture(false);settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);settings.setSafeBrowsingEnabled(true);
+  browser=new XboxWebView(this,this::keepRendererVisible);browser.setBackgroundColor(Color.BLACK);WebSettings settings=browser.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);settings.setMediaPlaybackRequiresUserGesture(false);settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);settings.setSafeBrowsingEnabled(true);
   CookieManager.getInstance().setAcceptCookie(true);CookieManager.getInstance().setAcceptThirdPartyCookies(browser,true);
   browser.setWebViewClient(new WebViewClient(){
    @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return !"https".equals(request.getUrl().getScheme());}
@@ -213,7 +216,7 @@ public final class XboxActivity extends Activity {
   cardEditor=null;
   ReadingCardsActivity.previewActive=false;
  }
- void resumeFromTools(){if(destroyed||!toolsOpen)return;reading.resume();if(browser!=null)browser.onResume();ui.removeCallbacks(poll);ui.post(poll);}
+ void resumeFromTools(){if(destroyed||!toolsOpen)return;reading.resume();if(browser!=null){browser.updatePlaybackVisibility();browser.onResume();}ui.removeCallbacks(poll);ui.post(poll);}
  private void releaseLockedWake(){
   if(lockedWake==null)return;
   if(lockedWake.isHeld())lockedWake.release();

@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package dev.arabicgames.phone;
+
+import android.graphics.RectF;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
+import java.util.regex.Pattern;
+
+/** The supported layouts require matching UI anchors in their screen positions. */
+final class MenuEvidence {
+    private static final Pattern PAUSE_ITEM = Pattern.compile(
+            "(?:map|game|store|help|photo studio|settings)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern MAP_TAB = Pattern.compile(
+            "(?:map|brief|progress|jason [&+] lucia)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern STORY_HEADER = Pattern.compile("(?:story|optional)", Pattern.CASE_INSENSITIVE);
+
+    static List<PhoneAreas.Row> select(List<PhoneAreas.Row> input, Function<PhoneAreas.Row, RectF> screenBox) {
+        List<PhoneAreas.Row> sidebar = new ArrayList<>();
+        List<PhoneAreas.Row> tabs = new ArrayList<>();
+        List<PhoneAreas.Row> story = new ArrayList<>();
+        for (PhoneAreas.Row row : input) {
+            RectF box = screenBox.apply(row);
+            String text = row.source.trim();
+            if (box.centerX() < .30f && box.centerY() >= .18f && box.centerY() < .77f
+                    && PAUSE_ITEM.matcher(text).matches()) sidebar.add(row);
+            if (box.centerY() < .13f && MAP_TAB.matcher(text).matches()) tabs.add(row);
+            if (box.left < .30f && box.right < .37f && box.centerY() >= .035f && box.centerY() < .72f
+                    && row.source.split("\\s+").length <= 8) story.add(row);
+        }
+        long uniqueSidebar = sidebar.stream().map(row -> row.source.trim().toLowerCase(java.util.Locale.ROOT))
+                .distinct().count();
+        if (uniqueSidebar >= 3 && aligned(sidebar, screenBox)) return sidebar;
+        long uniqueTabs = tabs.stream().map(row -> row.source.trim().toLowerCase(java.util.Locale.ROOT))
+                .distinct().count();
+        if (uniqueTabs < 2) return List.of();
+        if (story.stream().anyMatch(row -> STORY_HEADER.matcher(row.source.trim()).matches())) {
+            tabs.addAll(story);
+        }
+        return tabs;
+    }
+
+    private static boolean aligned(List<PhoneAreas.Row> rows, Function<PhoneAreas.Row, RectF> screenBox) {
+        double min = rows.stream().mapToDouble(row -> screenBox.apply(row).left).min().orElse(0);
+        double max = rows.stream().mapToDouble(row -> screenBox.apply(row).left).max().orElse(1);
+        return max - min <= .065;
+    }
+}
