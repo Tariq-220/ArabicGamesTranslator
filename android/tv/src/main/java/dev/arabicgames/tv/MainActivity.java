@@ -34,7 +34,7 @@ public final class MainActivity extends Activity {
  private TvView.TvInputCallback videoCallbacks;
  private AreaCaptionLayer areaLayer;
  private View earlyCover;
- private TvView tv;private LinearLayout panel,connectionPanel;private ScrollView panelWindow;
+ private TvView tv;private LinearLayout panel,connectionPanel;private ScrollView panelWindow;private View panelGlow;
  private TextView subtitle,status,received,hdmiStatus;private Button menuHandle;private int swallowedKey=-1;private android.window.OnBackInvokedCallback backCallback;
  private EditText host,code;private Spinner input;private CheckBox desktop,audio;
  private AudioManager audioManager;private AudioFocusRequest audioFocus;
@@ -81,18 +81,51 @@ public final class MainActivity extends Activity {
   TextView hint=label("OK يفتح اللوحة · رجوع يخفيها · الأحمر يختبر العربية",11);hint.setTextColor(0xffa9b8ca);connectionPanel.addView(hint);
   button(connectionPanel,"خروج من التطبيق",this::finish);
   button(panel,"حجم وخلفية الترجمة",this::subtitleSettings);
+  panelGlow=new View(this);panelGlow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+  root.addView(panelGlow,new FrameLayout.LayoutParams(0,0,Gravity.TOP|Gravity.LEFT));
   panelWindow=new PanelScroll(this);panelWindow.addView(panel);int w=Math.min(dp(370),(int)(getResources().getDisplayMetrics().widthPixels*.45));FrameLayout.LayoutParams pp=new FrameLayout.LayoutParams(w,-2,Gravity.TOP|Gravity.LEFT);pp.setMargins(dp(16),dp(16),dp(16),dp(16));root.addView(panelWindow,pp);
+  panelWindow.addOnLayoutChangeListener((view,left,top,right,bottom,ol,ot,orr,ob)->{
+   if(left==ol&&top==ot&&right==orr&&bottom==ob)return;
+   FrameLayout.LayoutParams glow=new FrameLayout.LayoutParams(right-left,bottom-top,Gravity.TOP|Gravity.LEFT);
+   glow.leftMargin=left;glow.topMargin=top;panelGlow.setLayoutParams(glow);
+  });
   // Primary TV actions remain visible above the optional setup panel.
-  TextView title=(TextView)panel.getChildAt(0);panel.removeAllViews();panel.addView(title);panel.addView(status);panel.addView(hdmiStatus);panel.addView(received);
+  TextView title=(TextView)panel.getChildAt(0);panel.removeAllViews();
+  LinearLayout toolbar=new LinearLayout(this);toolbar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);toolbar.setGravity(Gravity.CENTER_VERTICAL);
+  Button updates=button(toolbar,"↓",()->startActivity(new android.content.Intent(this,dev.arabicgames.update.UpdateActivity.class)));
+  updates.setContentDescription("التحديثات");updates.setTag("tv-update-icon");updates.setPadding(0,0,0,0);
+  updates.setLayoutParams(new LinearLayout.LayoutParams(dp(42),dp(40)));
+  title.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+  toolbar.addView(title,new LinearLayout.LayoutParams(0,-2,1));panel.addView(toolbar);
+  TextView keys=label("الأسهم عند إخفاء القائمة · ↑↓ الموضع · →← حجم الخط",12);
+  keys.setTextColor(0xffc7dbef);keys.setPadding(0,dp(3),0,dp(8));panel.addView(keys);
+  panel.addView(status);panel.addView(hdmiStatus);panel.addView(received);
   screenCode=label("رمز الشاشة: اضغط عرض الرمز للربط من الجوال أو الكمبيوتر",14);screenCode.setTag("screen-code");screenCode.setTextDirection(View.TEXT_DIRECTION_LTR);screenCode.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);panel.addView(screenCode);
   LinearLayout pairingActions=actionRow();button(pairingActions,"عرض رمز الشاشة",this::showScreenCode).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));Button discover=button(pairingActions,"اكتشاف الجوال أو الكمبيوتر",this::discoverDesktop);discover.setTag("discover-primary");discover.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));panel.addView(pairingActions);
   LinearLayout repairs=actionRow();button(repairs,"إصلاح الاتصال",this::repairConnection).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));Button black=button(repairs,"إصلاح صورة HDMI السوداء",()->{videoRetries=0;repairVideo();});black.setTag("black-screen-primary");black.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));panel.addView(repairs);
   panel.addView(input);LinearLayout display=actionRow();button(display,"عرض اللعبة عبر HDMI",()->{if(tune())hidePanel();}).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));button(display,"إصلاح ظهور الترجمة",this::repairDisplay).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));panel.addView(display);
   panel.addView(actions);
   LinearLayout settings=column();settings.setTag("tv-settings");settings.setVisibility(View.GONE);settings.addView(connectionPanel);connectionPanel.setVisibility(View.GONE);settings.addView(audio);
-  button(settings,"عنوان ورمز يدوي — البديل السابق",()->connectionPanel.setVisibility(connectionPanel.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));button(settings,"التحديثات — فحص وتنزيل",()->startActivity(new android.content.Intent(this,dev.arabicgames.update.UpdateActivity.class)));
+  button(settings,"عنوان ورمز يدوي — البديل السابق",()->connectionPanel.setVisibility(connectionPanel.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
   LinearLayout controls=actionRow();button(controls,"حجم وخلفية الترجمة",this::subtitleSettings).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));button(controls,"الإعدادات: الربط والخط والصوت",()->settings.setVisibility(settings.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE)).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));panel.addView(controls);panel.addView(settings);button(settings,"استعادة حجم وموضع الترجمة من المصدر",this::restoreCaptionControls);
-  TextView keys=label("بعد إخفاء القائمة\n↑ رفع الترجمة · ↓ خفضها\n→ تكبير الخط · ← تصغيره\nOK أو رجوع لفتح القائمة",13);keys.setTextColor(0xffd6b55d);panel.addView(keys);
+  CheckBox glass=new CheckBox(this);glass.setText("واجهة زجاجية");
+  glass.setChecked(getPreferences(0).getBoolean("glassPanel",true));settings.addView(glass);
+  SeekBar intensity=new SeekBar(this);intensity.setContentDescription("شدة التأثير الزجاجي");intensity.setMax(100);
+  intensity.setProgress(getPreferences(0).getInt("glassStrength",60));settings.addView(intensity);
+  intensity.setEnabled(glass.isChecked());
+  glass.setOnCheckedChangeListener((view,enabled)->{
+   intensity.setEnabled(enabled);
+   getPreferences(0).edit().putBoolean("glassPanel",enabled).apply();applyPanelGlass();
+  });
+  intensity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+   @Override public void onStartTrackingTouch(SeekBar bar){}
+   @Override public void onStopTrackingTouch(SeekBar bar){}
+   @Override public void onProgressChanged(SeekBar bar,int progress,boolean user){
+    if(!user)return;
+    getPreferences(0).edit().putInt("glassStrength",progress).apply();applyPanelGlass();
+   }
+  });
+  applyPanelGlass();
   menuHandle=new Button(this);menuHandle.setText("إعدادات الترجمة ⋮");menuHandle.setTextSize(12);menuHandle.setTag("menu-handle");menuHandle.setOnClickListener(v->showPanel());menuHandle.setVisibility(View.GONE);
   FrameLayout.LayoutParams handle=new FrameLayout.LayoutParams(dp(170),dp(44),Gravity.TOP|Gravity.RIGHT);handle.setMargins(dp(12),dp(12),dp(12),dp(12));root.addView(menuHandle,handle);
   setContentView(root);root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol||b-t!=ob-ot)applySubtitleStyle();});showPanel();dev.arabicgames.update.UpdateActivity.onLaunch(this,"TV");
@@ -277,8 +310,12 @@ public final class MainActivity extends Activity {
   testLocal("اختبار الإصلاح — الترجمة العربية تظهر هنا");
   if(LanEndpoint.valid(host.getText().toString().trim())&&(desktop.isChecked()||Pairing.validCode(code.getText().toString().trim())))connect();else discoverDesktop();
  }
- private void hidePanel(){panelWindow.setVisibility(View.GONE);menuHandle.setVisibility(View.GONE);View root=(View)panelWindow.getParent();root.setFocusableInTouchMode(true);root.setDefaultFocusHighlightEnabled(false);root.requestFocus();}
- private void showPanel(){panelWindow.setVisibility(View.VISIBLE);panelWindow.bringToFront();if(menuHandle!=null)menuHandle.setVisibility(View.GONE);panelWindow.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);View primary=panel.findViewWithTag("discover-primary");if(primary!=null&&primary.getVisibility()==View.VISIBLE){primary.requestFocus();return;}for(int n=0;n<panel.getChildCount();n++){View v=panel.getChildAt(n);if(v instanceof Button&&v.getVisibility()==View.VISIBLE){v.requestFocus();break;}}}
+ private void applyPanelGlass(){
+  PanelGlass.apply(panel,panelGlow,getPreferences(0).getBoolean("glassPanel",true),
+      getPreferences(0).getInt("glassStrength",60));
+ }
+ private void hidePanel(){panelWindow.setVisibility(View.GONE);panelGlow.setVisibility(View.GONE);menuHandle.setVisibility(View.GONE);View root=(View)panelWindow.getParent();root.setFocusableInTouchMode(true);root.setDefaultFocusHighlightEnabled(false);root.requestFocus();}
+ private void showPanel(){panelGlow.setVisibility(View.VISIBLE);panelWindow.setVisibility(View.VISIBLE);panelWindow.bringToFront();if(menuHandle!=null)menuHandle.setVisibility(View.GONE);panelWindow.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);View primary=panel.findViewWithTag("discover-primary");if(primary!=null&&primary.getVisibility()==View.VISIBLE){primary.requestFocus();return;}for(int n=0;n<panel.getChildCount();n++){View v=panel.getChildAt(n);if(v instanceof Button&&v.getVisibility()==View.VISIBLE){v.requestFocus();break;}}}
  private void restoreCaptionControls(){
   getPreferences(0).edit().putBoolean("localCaptionStyle",false).putBoolean("localCaptionPosition",false)
       .putBoolean("localCaptionLineSpacing",false).remove("remoteFontOverride").remove("subtitleSize")

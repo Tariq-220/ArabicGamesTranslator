@@ -70,6 +70,10 @@ public final class SecondScreenActivity extends Activity {
  }
  static final String TV_APK="https://github.com/Tariq-220/ArabicGamesTranslator/releases/download/tv-v0.4.19-preview/Dex-TV-0.4.19-Preview.apk";
  static void installTv(Activity activity,LinearLayout parent){
+  if(!activity.getPackageName().endsWith(".preview")){
+   parent.addView(Ui.text(activity,"افتح Dex على Android TV أو Google TV. من أيقونة التحديثات افحص الإصدار الرسمي قبل الاقتران.",14));
+   return;
+  }
   parent.addView(Ui.text(activity,"على Android TV أو Google TV افتح Downloader، ثم الصق رابط ملف Dex وثبّته.",14));
   Ui.button(activity,parent,"نسخ رابط APK للتلفزيون",false,()->{
    activity.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Dex TV",TV_APK));

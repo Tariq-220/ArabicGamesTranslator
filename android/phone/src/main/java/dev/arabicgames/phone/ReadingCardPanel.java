@@ -42,8 +42,24 @@ final class ReadingCardPanel extends LinearLayout {
   OcrReaders.picker(activity,detail,c,()->ReadingCards.save(activity,cards));
   if("phone".equals(c.optString("kind")))phoneScenePicker();
   if("map".equals(c.optString("kind")))MapCardPolicy.picker(activity,detail,c,()->ReadingCards.save(activity,cards));
+  if("tip".equals(c.optString("kind"))){
+   detail.addView(Ui.text(activity,"موضع ترجمة التلميح",15));
+   Spinner placement=new Spinner(activity);
+   placement.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,
+       new String[]{"تحت التلميح","فوق التلميح"}));
+   placement.setSelection(GameTip.above(c)?1:0);
+   placement.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+    @Override public void onNothingSelected(AdapterView<?> parent){}
+    @Override public void onItemSelected(AdapterView<?> parent,View view,int position,long id){
+     if(GameTip.above(c)==(position==1))return;
+     try{c.put("tipPlacement",position==1?"above":"below");ReadingCards.save(activity,cards);}
+     catch(JSONException ignored){}
+    }
+   });
+   detail.addView(placement);
+  }
   boolean labels=LabelPlacement.applies(c.optString("kind"));
-  geometry(c,"source","① من أين نقرأ؟ · النسب المئوية");if(!labels){geometry(c,"output","② حجم وموضع مربع الترجمة · النسب المئوية");
+  geometry(c,"source","① من أين نقرأ؟ · النسب المئوية");if(!labels&&!"tip".equals(c.optString("kind"))){geometry(c,"output","② حجم وموضع مربع الترجمة · النسب المئوية");
   LinearLayout resize=new LinearLayout(activity);Ui.button(activity,resize,"تكبير مربع الترجمة +",false,()->{ReadingCards.resizeOutput(c,1.2);render();}).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));Ui.button(activity,resize,"تصغير −",false,()->{ReadingCards.resizeOutput(c,1/1.2);render();}).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));detail.addView(resize);}
   if("dialogue".equals(c.optString("kind"))){Switch recovery=new Switch(activity);recovery.setText("استعادة الحوار تلقائيًا إذا خرج عن المربع");recovery.setTextColor(Ui.TEXT);recovery.setChecked(activity.getSharedPreferences("reading",0).getBoolean("dialogueRecovery",true));recovery.setOnCheckedChangeListener((b,on)->{activity.getSharedPreferences("reading",0).edit().putBoolean("dialogueRecovery",on).apply();CaptureService.readingChanged();});detail.addView(recovery);}if("dialogue".equals(c.optString("kind")))Ui.button(activity,detail,"توقيت الحوار وتحسين السرعة  ›",false,()->LiveTools.navigate(activity,TimingActivity.class));
   LinearLayout shape=Ui.fold(activity,detail,"الشكل والخط  ▾");shape.setVisibility(View.VISIBLE);LinearLayout timing=Ui.fold(activity,detail,"توقيت هذه البطاقة  ▾");LinearLayout advanced=labels?null:Ui.fold(activity,detail,"خيارات الإطار المتقدمة  ▾");
@@ -99,7 +115,7 @@ final class ReadingCardPanel extends LinearLayout {
   Button source=Ui.button(activity,tools,"القراءة",false,()->{editingOutput=false;preview.output=false;preview.invalidate();});
   Button output=Ui.button(activity,tools,"الظهور",false,()->{editingOutput=true;preview.output=true;preview.invalidate();});
   for(Button button:new Button[]{source,output})button.setLayoutParams(new LinearLayout.LayoutParams(0,Ui.dp(activity,48),1));
-  if(LabelPlacement.applies(card().optString("kind")))output.setVisibility(View.GONE);
+  if(LabelPlacement.applies(card().optString("kind"))||"tip".equals(card().optString("kind")))output.setVisibility(View.GONE);
   previewHost.addView(tools,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
   FrameLayout.LayoutParams picture=(FrameLayout.LayoutParams)preview.getLayoutParams();
   picture.bottomMargin=Ui.dp(activity,48);
