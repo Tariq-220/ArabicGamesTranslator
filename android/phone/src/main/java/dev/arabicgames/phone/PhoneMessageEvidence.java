@@ -20,8 +20,15 @@ final class PhoneMessageEvidence {
  }
  static boolean notification(List<PhoneAreas.Row> rows){
   if(rows.isEmpty()||rows.size()>16)return false;List<PhoneAreas.Row> sorted=new ArrayList<>(rows);sorted.sort(Comparator.comparingDouble(r->r.box.top));PhoneAreas.Row first=sorted.get(0);String title=first.source.trim();if(sorted.size()==1)return title.matches("(?i)(?:Map updated|Mission passed|Transaction complete)[.!]?")&&CaptionPolicy.surface(first.background);
-  if(!CaptionPolicy.heading(title)||title.matches("(?i)(?:Hey|Hi|Hello|Okay|OK|Yes|No|Wait|Done|Thanks|Sorry|New messages?)"))return false;
-  return CaptionPolicy.surface(first.background)&&sorted.stream().skip(1).anyMatch(r->CaptionPolicy.surface(r.background)&&CaptionPolicy.body(r.source)&&r.source.split("\\s+").length>=3);
+  if(MapCardPolicy.missionHeading(title)||!CaptionPolicy.heading(title)
+      ||title.matches("(?i)(?:Hey|Hi|Hello|Okay|OK|Yes|No|Wait|Done|Thanks|Sorry|New messages?|Story|Optional)"))return false;
+  if(!CaptionPolicy.surface(first.background))return false;
+  List<PhoneAreas.Row> body=sorted.stream().skip(1).filter(r->CaptionPolicy.surface(r.background)
+      &&CaptionPolicy.body(r.source)&&r.source.split("\\s+").length>=3).collect(java.util.stream.Collectors.toList());
+  if(body.isEmpty())return false;
+  PhoneAreas.Row line=body.get(0);
+  if(line.box.top-first.box.bottom>Math.max(first.box.height(),line.box.height())*5.5f)return false;
+  return CaptionPolicy.name(title)!=null||body.size()>=2&&sorted.size()<=5;
  }
  static RectF layout(List<PhoneAreas.Row> rows){PhoneAreas.Row header=contact(rows);if(header==null)return null;RectF box=new RectF(header.box);for(PhoneAreas.Row r:rows)box.union(r.box);if(header.box.top<.22&&box.width()>=.6)return null;box.inset(-.025f,-.025f);box.intersect(0,0,1,1);return box;}
 }

@@ -2,6 +2,17 @@
 package dev.arabicgames.phone;
 /** An identical recent utterance can confirm a damaged label, never a different known speaker. */
 final class DialogueContinuity {
+ static String uniqueLines(String text){
+  if(!text.contains("\n"))return text;
+  java.util.Set<String> seen=new java.util.HashSet<>();
+  java.util.List<String> lines=new java.util.ArrayList<>();
+  for(String line:text.split("\n")){
+   String key=line.toLowerCase(java.util.Locale.ROOT).replaceAll("[\\p{M}\\p{P}]","")
+       .replaceAll("\\s+"," ").trim()+(line.matches(".*[؟?].*")?"?":"");
+   if(!key.isEmpty()&&seen.add(key))lines.add(line);
+  }
+  return String.join("\n",lines);
+ }
  private String previous="";private long seen;private int epoch=-1;
  String filter(String text,long now,int generation){if(generation!=epoch||text.isEmpty()){previous="";epoch=generation;}if(!previous.isEmpty()&&now-seen<=2000&&!text.contains("\n")&&!previous.contains("\n")){
   int a=previous.indexOf(':'),b=text.indexOf(':');if(a>0&&a<45){String author=previous.substring(0,a),oldBody=previous.substring(a+1).trim(),label=b>0&&b<45?text.substring(0,b).trim():"",body=b>0&&b<45?text.substring(b+1).trim():text;

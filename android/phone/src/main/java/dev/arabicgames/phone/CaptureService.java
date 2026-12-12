@@ -47,7 +47,7 @@ public final class CaptureService extends Service {
  private void noteEmptyDialogue(long now){if(now-lastText>=1500&&!DialogueProfile.rdr2(AiPreferences.game(this))&&getSharedPreferences("reading",0).getBoolean("dialogueRecovery",true)){recoverDialogue=true;recoveredRegion=null;}}
 
  static volatile CaptureService current;private static volatile boolean apiTestActive;
- static void suspendForApiTest(boolean active){apiTestActive=active;CaptureService s=current;if(active&&s!=null){s.epoch++;s.resetDialogueRecovery();s.presentedSource=s.presentedArabic="";s.localQueue.reset();s.gate.absent();}}
+ static void suspendForApiTest(boolean active){apiTestActive=active;CaptureService s=current;if(active&&s!=null){s.epoch++;s.resetDialogueRecovery();s.localQueue.reset();s.gate.absent();}}
  private volatile boolean directActive;
  private volatile ArabicPack pack=ArabicPack.empty();
  static void refreshPack(){CaptureService s=current;if(s!=null)s.loadPack();}
@@ -69,7 +69,7 @@ public final class CaptureService extends Service {
  private final java.util.ArrayDeque<String> history=new java.util.ArrayDeque<>();
  private final java.util.concurrent.ExecutorService aiWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
  private long cloudRetryAfter;private int cloudFailures;
- private long lastPresentedAt;private String presentedSource="",presentedArabic="";
+ private long lastPresentedAt;
  private final dev.arabicgames.SubtitleLease lease=new dev.arabicgames.SubtitleLease();
  private volatile boolean closed,ready;private boolean modelDownloading;private long sampled,lastText,started;
  private int width,height,density;private volatile int epoch;
@@ -93,13 +93,13 @@ public final class CaptureService extends Service {
    if("ps5-pause".equals(intent.getAction())){directActive=false;epoch++;localQueue.reset();gate.absent();Status.source="";Status.arabic="";if(server!=null)server.clear();Status.message="توقفت الترجمة؛ فيديو PS5 مستمر.";return START_NOT_STICKY;}
    if("ps5".equals(intent.getAction())) {
     if(projection!=null){Status.message="أوقف مشاركة الشاشة أولًا قبل تشغيل PS5 المباشر.";return START_NOT_STICKY;}
-    dev.arabicgames.update.UpdateActivity.setPlaySessionActive(true);directSource="ps5";epoch++;resetDialogueRecovery();PipelineLog.event("dialogue","session_start","بدأت جلسة القراءة","");presentedSource=presentedArabic="";gate.absent();Status.framesRead=0;Status.observedOcr="";Status.source="";Status.arabic="";directActive=true;initEngine();Status.running=true;started=SystemClock.elapsedRealtime();lastText=started;
+    dev.arabicgames.update.UpdateActivity.setPlaySessionActive(true);directSource="ps5";epoch++;resetDialogueRecovery();PipelineLog.event("dialogue","session_start","بدأت جلسة القراءة","");gate.absent();Status.framesRead=0;Status.observedOcr="";Status.source="";Status.arabic="";directActive=true;initEngine();Status.running=true;started=SystemClock.elapsedRealtime();lastText=started;
     if(wake==null){wake=((PowerManager)getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"ArabicGames:PS5");wake.acquire(4*60*60*1000L);}Ps5Session.start(this);return START_NOT_STICKY;
    }
    if("direct".equals(intent.getAction())) {
     Ps5Session.stop();dev.arabicgames.update.UpdateActivity.setPlaySessionActive(true);directSource="xbox";
     if(projection!=null){Status.message="أوقف مشاركة الشاشة أولًا قبل فتح وضع Xbox المباشر.";return START_NOT_STICKY;}
-    epoch++;resetDialogueRecovery();PipelineLog.event("dialogue","session_start","بدأت جلسة القراءة","");presentedSource=presentedArabic="";gate.absent();Status.framesRead=0;Status.observedOcr="";Status.source="";Status.arabic="";directActive=true;initEngine();Status.running=true;started=SystemClock.elapsedRealtime();lastText=started;return START_NOT_STICKY;
+    epoch++;resetDialogueRecovery();PipelineLog.event("dialogue","session_start","بدأت جلسة القراءة","");gate.absent();Status.framesRead=0;Status.observedOcr="";Status.source="";Status.arabic="";directActive=true;initEngine();Status.running=true;started=SystemClock.elapsedRealtime();lastText=started;return START_NOT_STICKY;
    }
    if(projection!=null)return START_NOT_STICKY;
    if(!"capture".equals(intent.getAction()))return START_NOT_STICKY;
@@ -130,7 +130,7 @@ public final class CaptureService extends Service {
  private void resize(int fullWidth,int fullHeight){
   if(closed||projection==null||fullWidth<1||fullHeight<1)return;
   float scale=Math.min(1f,1280f/Math.max(fullWidth,fullHeight));int w=Math.max(2,(int)(fullWidth*scale));int h=Math.max(2,(int)(fullHeight*scale));
-  if(w==width&&h==height)return;width=w;height=h;epoch++;resetDialogueRecovery();PipelineLog.event("dialogue","session_start","بدأت جلسة القراءة","");presentedSource=presentedArabic="";gate.absent();
+  if(w==width&&h==height)return;width=w;height=h;epoch++;resetDialogueRecovery();PipelineLog.event("dialogue","session_start","بدأت جلسة القراءة","");gate.absent();
   ImageReader next=ImageReader.newInstance(w,h,PixelFormat.RGBA_8888,2);
   try {
    if(display==null)display=projection.createVirtualDisplay("ArabicGameReader",w,h,density,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,next.getSurface(),null,frames);
@@ -170,9 +170,9 @@ public final class CaptureService extends Service {
  static boolean screenTest(){CaptureService s=current;if(s==null||s.closed||s.server==null)return false;String text="اختبار إرسال من الجوال إلى الشاشة — "+(SystemClock.elapsedRealtime()/1000%10000);Status.arabic=text;Status.message="أُرسل اختبار الربط؛ قراءة اللعبة إن كانت تعمل تستمر.";s.server.subtitle(text,10000);final int generation=s.epoch;s.ui.postDelayed(()->{if(!s.closed&&s.epoch==generation&&Status.arabic.equals(text)){Status.arabic="";s.server.clear();}},10000);return true;}
  static void retryModel(){CaptureService s=current;if(s!=null)s.ensureModel();}
  static void readingCardsChanged(){CaptureService s=current;if(s==null)return;org.json.JSONObject primary=ReadingCards.dialogue(s);float[] geometry=ReadingCards.bounds(primary,"source");boolean paddle=OcrReaders.paddle(primary);if(paddle!=s.paddleDialogue||!java.util.Arrays.equals(geometry,s.primaryRegion)){s.primaryRegion=geometry;s.paddleDialogue=paddle;readingChanged();}else if(s.areas!=null)s.areas.reload();}
- static void readingChanged(){CaptureService s=current;if(s==null)return;if(s.areas!=null)s.areas.reload();s.epoch++;s.resetDialogueRecovery();s.presentedSource=s.presentedArabic="";s.localQueue.reset();s.gate.resetMemory();s.lease.clear();synchronized(s.history){s.history.clear();}Status.arabic="";if(s.server!=null)s.server.clear();}
+ static void readingChanged(){CaptureService s=current;if(s==null)return;if(s.areas!=null)s.areas.reload();s.epoch++;s.resetDialogueRecovery();s.localQueue.reset();s.gate.resetMemory();s.lease.clear();synchronized(s.history){s.history.clear();}Status.arabic="";if(s.server!=null)s.server.clear();}
  static void translationChanged(){CaptureService s=current;if(s==null||s.closed)return;
-  s.epoch++;s.resetDialogueRecovery();s.presentedSource=s.presentedArabic="";s.localQueue.reset();if(s.localSession!=null){s.localSession.close();s.localSession=null;}s.modelDownloading=false;s.modelGeneration++;s.localLoadEpoch=-1;s.gate.resetMemory();s.lease.clear();synchronized(s.history){s.history.clear();}s.cloudRetryAfter=0;s.cloudFailures=0;s.ready=false;
+  s.epoch++;s.resetDialogueRecovery();s.localQueue.reset();if(s.localSession!=null){s.localSession.close();s.localSession=null;}s.modelDownloading=false;s.modelGeneration++;s.localLoadEpoch=-1;s.gate.resetMemory();s.lease.clear();synchronized(s.history){s.history.clear();}s.cloudRetryAfter=0;s.cloudFailures=0;s.ready=false;
   if(s.areas!=null)s.areas.reload();Status.arabic="";Status.cloudMetrics="آخر طلب AI: لم يكتمل طلب بالمحرك الجديد بعد.";if(s.server!=null)s.server.clear();s.loadTranslationSettings();s.ensureModel();
  }
  private void loadTranslationSettings(){try{engine=AiPreferences.read(this);}catch(Exception e){engine=new AiPreferences.Config(AiPreferences.provider(this),"","","",AiPreferences.cloud(this));Status.message="تعذر قراءة مفتاح AI. افتح إعدادات المحرك وأعد إدخاله.";}}
@@ -191,7 +191,7 @@ public final class CaptureService extends Service {
    .addOnSuccessListener(v->{if(closed||modelGeneration!=downloadingGeneration)return;modelDownloading=false;ready=true;Status.modelReady=true;Status.message="النموذج جاهز للجلسة. شغّل قراءة الفيديو بعد ظهور اللعبة.";})
    .addOnFailureListener(e->{if(closed||modelGeneration!=downloadingGeneration)return;modelDownloading=false;ready=false;Status.message="تعذر تجهيز النموذج للجلسة. افحص تنزيله من الصفحة الرئيسية ثم أعد فتح Xbox المباشر.";});
  }
- static void pauseDirect(){CaptureService s=current;if(s!=null&&s.directActive){s.epoch++;s.resetDialogueRecovery();s.presentedSource=s.presentedArabic="";s.localQueue.reset();s.gate.absent();s.lease.clear();Status.arabic="";if(s.server!=null)s.server.clear();}}
+ static void pauseDirect(){CaptureService s=current;if(s!=null&&s.directActive){s.epoch++;s.resetDialogueRecovery();s.localQueue.reset();s.gate.absent();s.lease.clear();Status.arabic="";if(s.server!=null)s.server.clear();}}
  static void xboxVideoUnavailable(){
   CaptureService s=current;
   if(s!=null&&"xbox".equals(s.directSource)){
@@ -302,7 +302,7 @@ public final class CaptureService extends Service {
      CardDiagnostics.read("dialogue",selection.rawLines);long readDone=SystemClock.elapsedRealtime();String observed=ReadingRegion.sourceLimit(SubtitleGate.normalize(selection.text));Status.observedOcr=observed;Status.rawOcr=ReadingRegion.sourceLimit(raw);
      try{org.json.JSONObject details=new org.json.JSONObject().put("raw_lines",selection.rawLines).put("selected_lines",selection.accepted).put("reason",selection.reason).put("accepted_text",observed).put("width",bitmapWidth).put("height",bitmapHeight).put("recovery",recoveryRegion(region)).put("capture_region",new org.json.JSONArray(region)).put("stored_region",new org.json.JSONArray(primaryRegion==null?region:primaryRegion)).put("read_ms",readDone-now);PipelineLog.event("dialogue","ocr_selection",observed.isEmpty()?"قُرئ نص ولم يُقبل كحوار: "+DialogueRegion.reason(selection.reason):"قُبل الحوار من الصورة",raw,"",details);}catch(org.json.JSONException ignored){}
      String cleaned=getSharedPreferences("reading",0).getBoolean("dialogueOnly",true)?CaptionNoise.clean(this,observed,AiPreferences.game(this)):observed;
-     String text=dialogueContinuity.filter(DialogueProfile.english(cleaned,AiPreferences.game(this)),readDone,generation);
+     String text=dialogueContinuity.filter(DialogueContinuity.uniqueLines(DialogueProfile.english(cleaned,AiPreferences.game(this))),readDone,generation);
      if(!text.isEmpty()&&recoveryRegion(region)){float[] located=DialogueRegion.tracked(selection,bitmapWidth,bitmapHeight,region);if(located!=null){recoveredRegion=located;recoverDialogue=false;PipelineLog.event("dialogue","region_recovered","استُعيد موضع الحوار تلقائيًا لهذه الجلسة",text);}}
      if(text.isEmpty()){noteEmptyDialogue(readDone);CardDiagnostics.state("dialogue",selection.rawLines==0?"لم يقرأ نصًا؛ تُفحص منطقة الحوار":"لم يُقبل الحوار: "+DialogueRegion.reason(selection.reason));if(!observed.isEmpty()&&cleaned.isEmpty())PipelineLog.event("dialogue","filtered_ui","استُبعد النص بمرشح القوائم",observed);PipelineMetrics.empty.incrementAndGet();if(!observed.isEmpty()&&cleaned.isEmpty())PipelineMetrics.filtered.incrementAndGet();
       if(readDone-lastText>ReadingOptions.goneMs(this)&&readDone-lastPresentedAt>=700){gate.absent();lease.clear();if(!Status.arabic.isEmpty()){Status.arabic="";if(server!=null)server.clear();}}
@@ -383,15 +383,16 @@ public final class CaptureService extends Service {
   if(!origin.startsWith("تصحيحك المعتمد"))arabic=CommunityCorrections.improve(this,AiPreferences.game(this),text,DialogueProfile.arabic(text,arabic,AiPreferences.game(this)));
   arabic=CaptionPolicy.repetition(text,CaptionPolicy.localize(text,FormalArabic.normalize(arabic)));
   try{
-   if(closed||generation!=epoch)return;
-   String previous=presentedArabic;long previousAt=lastPresentedAt;boolean stack=!previous.isEmpty()&&translated-previousAt<700&&!CaptionPolicy.key(presentedSource).equals(CaptionPolicy.key(text))&&!CaptionPolicy.sharesTurn(presentedSource,text);
-   final String latest=arabic,display=stack?previous+"\n"+arabic:arabic;final long presentation=SystemClock.elapsedRealtime();lastPresentedAt=presentation;presentedSource=text;presentedArabic=arabic;
+   if(closed||generation!=epoch||areas!=null&&areas.blocksDialogue())return;
+   arabic=DialogueContinuity.uniqueLines(arabic);
+   String display=arabic;
+   lastPresentedAt=SystemClock.elapsedRealtime();
    CardDiagnostics.state("dialogue","تُعرض الترجمة");PipelineMetrics.published.incrementAndGet();try{PipelineLog.event("dialogue","displayed","أُرسلت الترجمة للمعاينة والشاشة",text,arabic,new org.json.JSONObject().put("read_ms",readDone-captured).put("queue_ms",queueMs).put("inference_ms",inferenceMs).put("total_ms",translated-captured));}catch(org.json.JSONException ignored){}gate.remember(text,arabic);gate.shown(text);lease.store(text,display,translated);Status.arabic=display;
    if(getSharedPreferences("reading",0).getBoolean("history",true))DialogueStore.get(this).add(engine==null?"":engine.game,getSharedPreferences("reading",0).getString("region","subtitles"),text,arabic,origin,readDone-captured,translated-readDone,translated-captured,inferenceMs,queueMs);
    String context=text+" → "+arabic;synchronized(history){if(history.isEmpty()||!history.peekLast().equals(context)){history.addLast(context);while(history.size()>3)history.removeFirst();}}
    Status.metrics="المصدر: "+origin+" | قراءة: "+(readDone-captured)+" ms | ترجمة: "+(translated-readDone)+" ms | تجهيز السطر: "+(translated-captured)+" ms (لا يشمل بث Xbox / PS5 أو عرض TV)";
    Status.message="ترجمة نشطة — "+origin;if(server!=null){server.subtitle(display,5000);Status.clients=server.clients();}
-   if(stack)ui.postDelayed(()->{if(!closed&&generation==epoch&&lastPresentedAt==presentation&&Status.arabic.equals(display)){Status.arabic=latest;lease.store(text,latest,presentation);if(server!=null)server.subtitle(latest,2200);}},Math.max(100,700-(translated-previousAt)));
+
   }finally{if(releaseFrame)busy.set(false);}
  }
  @Override public void onDestroy(){dev.arabicgames.update.UpdateActivity.setPlaySessionActive(false);Ps5Session.stop();directActive=false;closed=true;if(areas!=null)areas.close();areaWorker.shutdownNow();Status.source="";Status.arabic="";localQueue.reset();epoch++;ready=false;Status.running=false;Status.captureActive=false;Status.clients=0;Status.code="";ui.removeCallbacks(testLoop);

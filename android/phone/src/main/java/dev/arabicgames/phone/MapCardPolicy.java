@@ -1,11 +1,54 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package dev.arabicgames.phone;
+import android.graphics.RectF;
 import java.util.*;
+import java.util.function.Function;
 final class MapCardPolicy {
+ private static final Set<String> MAP_CONTROLS=Set.of("recenter","2d view","add marker","set destination","close menu");
+ static boolean scene(List<PhoneAreas.Row> rows,Function<PhoneAreas.Row,RectF> position){
+  Set<String> sidebar=new HashSet<>(),tabs=new HashSet<>(),buttons=new HashSet<>();
+  for(PhoneAreas.Row row:rows){
+   String text=CaptionPolicy.key(MenuEvidence.canonical(row.source));RectF box=position.apply(row);
+   if(box.centerX()<.29f&&box.centerY()<.70f&&Set.of("story","optional").contains(text))sidebar.add(text);
+   if(box.centerY()<.15f&&Set.of("map","brief","progress").contains(text))tabs.add(text);
+   if(box.centerX()>.65f&&box.centerY()>.62f&&MAP_CONTROLS.contains(text))buttons.add(text);
+  }
+  return sidebar.size()==2||tabs.size()>=2&&(tabs.contains("brief")||tabs.contains("progress"))||buttons.size()>=2;
+ }
+ static boolean missionHeading(String source){
+  return missionTranslation(source)!=null;
+ }
+ static List<PhoneAreas.Row> missionPanel(List<PhoneAreas.Row> input){
+  List<PhoneAreas.Row> rows=new ArrayList<>(input);
+  rows.sort(Comparator.comparingDouble(row->row.box.top));
+  for(PhoneAreas.Row title:rows){
+   if(!missionHeading(title.source))continue;
+   List<PhoneAreas.Row> panel=new ArrayList<>();panel.add(title);
+   PhoneAreas.Row previous=title;
+   for(PhoneAreas.Row row:rows){
+    if(row.box.top<=previous.box.top||missionHeading(row.source))continue;
+    if(row.box.top-previous.box.bottom>Math.max(.035f,previous.box.height()*2f))break;
+    if(Math.abs(row.box.left-title.box.left)>.12f||row.source.split("\\s+").length<3)continue;
+    panel.add(row);previous=row;
+   }
+   if(panel.size()>=2&&proof(panel))return panel;
+  }
+  return input;
+ }
+ private static String missionTranslation(String source){
+  return switch(CaptionPolicy.key(source)){
+   case "unfinished business" -> "أعمال غير منتهية";
+   case "meet with abe" -> "لقاء آيب";
+   case "wait at the cafe" -> "انتظر في المقهى";
+   case "help free the orca" -> "ساعد في تحرير الحوت القاتل";
+   case "check in with kenton" -> "تواصل مع كينتون";
+   default -> null;
+  };
+ }
  static final Map<String,String> READY=new LinkedHashMap<>();static{String[] en={"GOAL","FEATURES","SECURITY","TAKE VALUE","KEY VALUABLES","CASH DRAWER","VAULT","SELL VALUE","REGISTRATION FEE","PARKING SPOTS","STYLE","HIGH","MEDIUM","LOW","FORMAL","CASUAL","SPORT","LUXURY","NOLA - OCEAN BEACH","SABER SHIPPING FACILITY","ALL KEY VALUABLES FOUND","ROCKRIDGE LAB","TAKE OUT KITTY LITTER","SAVE FOR THE FUTURE","RECENTER","2D VIEW","ADD MARKER","SET DESTINATION","CLOSE MENU","BACK","SEND","SCROLL"};String[] ar={"الهدف","المزايا","الحراسة","قيمة الغنيمة","المقتنيات الثمينة","صندوق النقود","الخزنة","قيمة البيع","رسوم التسجيل","مواقف المركبات","الطراز","مرتفعة","متوسطة","منخفضة","رسمي","غير رسمي","رياضي","فاخر","نولا – شاطئ المحيط","منشأة سيبر للشحن","تم العثور على جميع المقتنيات الثمينة","مختبر روكريدج","التخلّص من «كيتي ليتر»","ادّخر للمستقبل","إعادة التمركز","عرض ثنائي الأبعاد","إضافة علامة","تعيين الوجهة","إغلاق القائمة","رجوع","إرسال","تمرير"};for(int i=0;i<en.length;i++)READY.put(en[i],ar[i]);}
- static String ready(String text){String key=text.trim().toUpperCase(Locale.ROOT).replace('–','-');if(READY.containsKey(key))return READY.get(key);if(key.matches("[0-9$£€%,./ ?+–—-]+"))return "\u2066"+text.trim()+"\u2069";return null;}
+ static String ready(String text){String key=text.trim().toUpperCase(Locale.ROOT).replace('–','-');if(READY.containsKey(key))return READY.get(key);if(key.matches("[0-9$£€%,./ ?+–—-]+"))return "\u2066"+text.trim()+"\u2069";return missionTranslation(text);}
  static boolean isControl(String text){
-  return text.trim().matches("(?i)(?:recenter|2d view|add marker|set destination|close menu|exit|back|send|scroll)(?:[.!])?");
+  return text.trim().matches("(?i)(?:recenter|2d view|add marker|set destination|close menu|exit|back|send|scroll|invite lucia)(?:[.!])?");
  }
  static boolean hasDescription(List<PhoneAreas.Row> rows){
   return rows.stream().anyMatch(row->row.source.matches(".*[a-z]{2,}.*")&&row.source.split("\\s+").length>=3)
