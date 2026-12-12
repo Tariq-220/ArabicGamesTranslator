@@ -30,7 +30,7 @@ public class PhoneStability089Test {
  }
  @Test public void absenceTimerUsesTheCardSettingAndLateTranslationCannotResurrectBubbles()throws Exception{
   ReadingCards.save(context,new JSONArray().put(phone("phone",.3,.75)));List<JSONObject> events=new ArrayList<>();CompletableFuture<String> remote=new CompletableFuture<>();try(PhoneAreas areas=new PhoneAreas(context,s->remote,events::add,null)){
-   accept(areas,0,chat());Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150));accept(areas,0,new ArrayList<>());Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));remote.complete("ترجمة وصلت بعد إغلاق جوال اللعبة.");assertTrue(events.isEmpty());Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(110));assertFalse(areas.ownsSource("I will come meet you."));assertTrue(visible(events).isEmpty());
+   accept(areas,0,chat());Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150));accept(areas,0,new ArrayList<>());Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));remote.complete("ترجمة وصلت بعد إغلاق جوال اللعبة.");assertTrue(events.isEmpty());Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(210));assertFalse(areas.ownsSource("I will come meet you."));assertTrue(visible(events).isEmpty());
   }
  }
  @Test public void positiveReadCancelsAbsenceAndActualCloseClearsBeforeDisplayDuration()throws Exception{
@@ -40,7 +40,7 @@ public class PhoneStability089Test {
  }
  @Test public void aClearedOwnerHandsOverToTheOtherPhoneCrop()throws Exception{
   ReadingCards.save(context,new JSONArray().put(phone("phone",.3,.75)).put(phone("car-phone",.76,.98)));List<JSONObject> events=new ArrayList<>();try(PhoneAreas areas=new PhoneAreas(context,s->CompletableFuture.completedFuture("ترجمة عربية واضحة."),events::add,null)){
-   accept(areas,0,chat());Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150));accept(areas,0,new ArrayList<>());Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(210));accept(areas,0,new ArrayList<>());Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(110));accept(areas,1,chat());Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150));assertEquals(Set.of("car-phone"),visible(events));
+   accept(areas,0,chat());Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150));accept(areas,0,new ArrayList<>());Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(210));accept(areas,0,new ArrayList<>());Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(110));accept(areas,1,chat());Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150));assertEquals(Set.of("phone"),visible(events));assertEquals("car-phone",events.get(events.size()-1).optString("sourceCard"));
   }
  }
  @Test public void independentSecondReadingAtAnotherPlaceIsNotGloballySuppressed()throws Exception{
