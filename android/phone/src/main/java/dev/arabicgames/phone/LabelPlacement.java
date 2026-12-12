@@ -21,12 +21,41 @@ final class LabelPlacement {
         return "overlay".equals(card.optString("labelPlacement"));
     }
 
+    static boolean horizontalControls(List<RectF> sources, float frameHeight) {
+        int aligned = 0;
+        for (RectF source : sources) {
+            if (source.centerY() < frameHeight * .78f) continue;
+            int count = 0;
+            for (RectF other : sources) {
+                if (Math.abs(source.centerY() - other.centerY()) <= Math.max(source.height(), other.height()) * .7f)
+                    count++;
+            }
+            aligned = Math.max(aligned, count);
+        }
+        return aligned >= 2 && aligned * 2 > sources.size();
+    }
+
+    static float horizontalSlot(RectF source, List<RectF> sources, float frameWidth) {
+        float width = frameWidth;
+        for (RectF other : sources) {
+            if (source == other || Math.abs(source.centerY()-other.centerY()) > Math.max(source.height(),other.height())) continue;
+            width = Math.min(width, Math.abs(other.centerX()-source.centerX())-4);
+        }
+        return Math.max(0,width);
+    }
+
     // All inputs are pixel coordinates in the original frame.
     static RectF fit(RectF source, float width, float height, float frameWidth, float frameHeight,
                      boolean overlay, String side, List<RectF> obstacles) {
         if (height > frameHeight || width > frameWidth) return null;
         float top = Math.max(0, Math.min(frameHeight - height, source.centerY() - height / 2));
         float gap = Math.max(3, source.height() * .23f);
+        if ("above".equals(side)) {
+            float above = source.top - gap - height;
+            if (above < 0) return null;
+            float centered = Math.max(0, Math.min(frameWidth - width, source.centerX() - width / 2));
+            return available(centered, above, width, height, frameWidth, obstacles, null);
+        }
         float left = source.left - gap - width, right = source.right + gap;
         if (overlay) {
             float min = 0, max = frameWidth;

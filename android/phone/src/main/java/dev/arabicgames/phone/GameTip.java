@@ -31,7 +31,7 @@ final class GameTip {
                 if (line.box.top - previous.box.bottom > height * 1.15f) break;
                 if (line.box.centerY() <= previous.box.centerY()
                         || Math.abs(line.box.left - anchor.box.left) > .085
-                        || !line.background.substring(0, 3).equals(anchor.background.substring(0, 3))) continue;
+                        || !similarColor(line.background, anchor.background)) continue;
                 words.append(' ').append(line.source);
                 bounds.union(line.box);
                 previous = line;
@@ -40,10 +40,31 @@ final class GameTip {
             String text = words.toString();
             if ((count >= 2 && text.length() >= 26 || known(text) != null)
                     && bounds.width() > .15 && bounds.height() < .64 && text.length() <= 300) {
-                return new PhoneAreas.Row(text, bounds, anchor.background, anchor.foreground, false);
+                PhoneAreas.Row panel = new PhoneAreas.Row(text, bounds, anchor.background, anchor.foreground, false);
+                panel.sourceGlyphHeight = anchor.sourceGlyphHeight;
+                return panel;
             }
         }
         return null;
+    }
+
+    private static boolean similarColor(String a, String b) {
+        try {
+            int x = Integer.parseInt(a.substring(1),16), y = Integer.parseInt(b.substring(1),16);
+            return Math.abs((x>>16)-(y>>16))<38 && Math.abs(((x>>8)&255)-((y>>8)&255))<38
+                    && Math.abs((x&255)-(y&255))<38;
+        } catch (RuntimeException invalid) { return a.equals(b); }
+    }
+
+    static String darkBackdrop(String source) {
+        try {
+            int rgb=Integer.parseInt(source.substring(1),16);
+            double light=(rgb>>16)*.299+((rgb>>8)&255)*.587+(rgb&255)*.114;
+            if(light<=44)return source;
+            double scale=44/light;
+            return String.format(Locale.ROOT,"#%02X%02X%02X",(int)((rgb>>16)*scale),
+                (int)(((rgb>>8)&255)*scale),(int)((rgb&255)*scale));
+        } catch(RuntimeException invalid) { return "#181826"; }
     }
 
     static String known(String source) {

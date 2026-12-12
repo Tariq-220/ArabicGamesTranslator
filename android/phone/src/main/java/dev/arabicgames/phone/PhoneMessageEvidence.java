@@ -4,6 +4,12 @@ import android.graphics.RectF;
 import java.util.*;
 /** Geometry and separate messages can confirm dim phone pages; wallpaper brightness cannot veto them. */
 final class PhoneMessageEvidence {
+ static boolean clipped(List<RectF> rows){
+  if(rows.isEmpty())return false;
+  long left=rows.stream().filter(row->row.left<=.027f).count();
+  long right=rows.stream().filter(row->row.right>=.973f).count();
+  return Math.max(left,right)*2>=rows.size();
+ }
  static PhoneAreas.Row contact(List<PhoneAreas.Row> rows){for(PhoneAreas.Row r:rows.subList(0,Math.min(6,rows.size())))if(!r.source.contains(":")&&CaptionPolicy.name(r.source)!=null)return r;return null;}
  static boolean coherent(List<PhoneAreas.Row> rows,int width,int height){
   PhoneAreas.Row header=contact(rows);if(header==null)return false;float center=header.box.centerX();double radius=Math.max(.16,Math.min(.43,header.box.height()*height/Math.max(1.,width)*11));

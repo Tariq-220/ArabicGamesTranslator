@@ -45,6 +45,8 @@ final class MenuEvidence {
         String value=text.trim();
         return switch(value.toLowerCase(java.util.Locale.ROOT)) {
             case "photo studi" -> "Photo Studio";
+            case "selec", "selei" -> "Select";
+            case "bick" -> "Back";
             case "setting", "setting s" -> "Settings";
             case "progres" -> "Progress";
             case "set destinatio" -> "Set Destination";
