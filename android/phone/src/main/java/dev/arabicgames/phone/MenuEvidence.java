@@ -50,7 +50,8 @@ final class MenuEvidence {
     static String canonical(String text) {
         String value=text.trim();
         return switch(value.toLowerCase(java.util.Locale.ROOT)) {
-            case "photo studi" -> "Photo Studio";
+            case "photo studi", "photo studic" -> "Photo Studio";
+            case "20 view", "2dview" -> "2D View";
             case "selec", "selei" -> "Select";
             case "bick" -> "Back";
             case "setting", "setting s" -> "Settings";

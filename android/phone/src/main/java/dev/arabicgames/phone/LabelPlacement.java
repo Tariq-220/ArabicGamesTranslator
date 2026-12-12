@@ -50,11 +50,11 @@ final class LabelPlacement {
         if (height > frameHeight || width > frameWidth) return null;
         float top = Math.max(0, Math.min(frameHeight - height, source.centerY() - height / 2));
         float gap = Math.max(3, source.height() * .23f);
-        if ("above".equals(side)) {
-            float above = source.top - gap - height;
-            if (above < 0) return null;
+        if ("above".equals(side)||"below".equals(side)) {
+            float adjacent = "above".equals(side)?source.top-gap-height:source.bottom+gap;
+            if (adjacent < 0||adjacent+height>frameHeight) return null;
             float centered = Math.max(0, Math.min(frameWidth - width, source.centerX() - width / 2));
-            return available(centered, above, width, height, frameWidth, obstacles, null);
+            return available(centered, adjacent, width, height, frameWidth, obstacles, null);
         }
         float left = source.left - gap - width, right = source.right + gap;
         if (overlay) {

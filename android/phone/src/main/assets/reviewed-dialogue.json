@@ -1,6 +1,6 @@
 {
   "format": "arabic-games-reviewed-v1",
-  "revision": 12,
+  "revision": 13,
   "source": "en",
   "target": "ar",
   "entries": [
@@ -2201,6 +2201,398 @@
       "arabic": "اسمع، ما رأيكم أن ننقل كل هذه الأغراض إلى مركز الشرطة؟",
       "reviewed": true,
       "reason": "Exact English subtitle and visible scene reviewed in user video_20261119_213738.mp4; no fuzzy matching to incomplete OCR."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Look for drug containers, smoke, and cooking equipment.",
+      "arabic": "ابحث عن حاويات المخدرات والدخان ومعدات التصنيع.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Kitty Litter is taking out Tyrone's customers, and he wants all the synthetics labs producing it destroyed.",
+      "arabic": "تقضي مخدرات «كيتي ليتر» على زبائن تايرون، ويريد تدمير كل المختبرات التي تنتجها.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Head to Abe's office to finalize the details of your legal deal. Once you sign, there's no going back.",
+      "arabic": "توجّه إلى مكتب آيب لوضع اللمسات الأخيرة على اتفاقك القانوني. بعد التوقيع، لن يكون هناك مجال للتراجع.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "The hard drive deal is being finalized. Use the time to tie up loose ends, or move ahead with Abe's offer.",
+      "arabic": "يجري وضع اللمسات الأخيرة على صفقة القرص الصلب. استغل الوقت لتسوية الأمور العالقة، أو امضِ قدمًا في قبول عرض آيب.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Sink the 8-ball",
+      "arabic": "أدخل الكرة السوداء رقم ٨ في الجيب.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Giorgio: I need my people around me, people I can trust.",
+      "arabic": "جورجيو: أحتاج إلى رجالي من حولي، إلى أشخاص أثق بهم.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Giorgio: I need my people around me, people l can trust.",
+      "arabic": "جورجيو: أحتاج إلى رجالي من حولي، إلى أشخاص أثق بهم.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Giorgio:I need my people around me, people l can trust.",
+      "arabic": "جورجيو: أحتاج إلى رجالي من حولي، إلى أشخاص أثق بهم.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Giorgio: They don't get down, you understand?",
+      "arabic": "جورجيو: إنهم لا يستسلمون، أتفهم؟",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Giorgio: They mop you off the floor in little pieces!",
+      "arabic": "جورجيو: سيجمعون أشلاءك عن الأرض!",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Giorgio: They mop you off the floor in ittle pieces!",
+      "arabic": "جورجيو: سيجمعون أشلاءك عن الأرض!",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Giorgio: Giorgio Gallo doesn't die! You die!",
+      "arabic": "جورجيو: جورجيو غالو لا يموت! أنتِ من ستموتين!",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Giorgio: Giorgio Galo doesn't die! You die!",
+      "arabic": "جورجيو: جورجيو غالو لا يموت! أنتِ من ستموتين!",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Giorgio: No, no, cazzo! Don't fuckin' touch the car!",
+      "arabic": "جورجيو: لا، لا، اللعنة! لا تلمس السيارة!",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Giorgio: The ink is dry with Abe.",
+      "arabic": "جورجيو: أُبرم الاتفاق مع آيب.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Giorgio: All the wheels are, how you say,",
+      "arabic": "جورجيو: كل شيء، كيف أقولها؟",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Giorgio: in motion.",
+      "arabic": "جورجيو: بدأ يتحرّك.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Giorgio: Dardan has to pot this black ball with this white ball here.",
+      "arabic": "جورجيو: على داردان إدخال الكرة السوداء في الجيب باستخدام هذه الكرة البيضاء.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Giorgio: He has to make the white ball hit the rails,",
+      "arabic": "جورجيو: عليه أن يجعل الكرة البيضاء ترتدّ عن حواف الطاولة،",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Giorgio: Dig himself out.",
+      "arabic": "جورجيو: لينجو من هذا المأزق.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Giorgio: Pack your bags, and come and find me, no?",
+      "arabic": "جورجيو: احزم حقائبك وتعال لمقابلتي، اتفقنا؟",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Giorgio: Pack your bags, and come and find mne, no?",
+      "arabic": "جورجيو: احزم حقائبك وتعال لمقابلتي، اتفقنا؟",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Giorgio: and voila!",
+      "arabic": "جورجيو: وهكذا تنجح الضربة!",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Giorgio: But his strike must be perfetto!",
+      "arabic": "جورجيو: لكن يجب أن تكون ضربته مثالية!",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Brian used to send the Dodo down to Southwind for repairs.",
+      "arabic": "جيسون: كان براين يرسل طائرة «دودو» إلى «ساوثويند» لصيانتها.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: It was at this airfield. Always had planes lying around.",
+      "arabic": "جيسون: كان هناك مهبط للطائرات. وكانت تجد فيه طائرات مركونة على الدوام.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: It was at this airfield. Always had planes ying around.",
+      "arabic": "جيسون: كان هناك مهبط للطائرات. وكانت تجد فيه طائرات مركونة على الدوام.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: No, but, trust me, it's a slippery slope.",
+      "arabic": "جيسون: لا، لكن صدّقيني، قد يبدأ الأمر بشيء بسيط ثم يتمادى.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: No, but, trust me, it'sa slippery slope.",
+      "arabic": "جيسون: لا، لكن صدّقيني، قد يبدأ الأمر بشيء بسيط ثم يتمادى.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: We're gonna get to Cal, jump on that boat and disappear.",
+      "arabic": "جيسون: سنلحق بكال، ونركب القارب ونختفي.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: VWe're gonna get to Cal, jump on that boat and disappear.",
+      "arabic": "جيسون: سنلحق بكال، ونركب القارب ونختفي.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: We're gonna get to Cal. jump on that boat and disappear.",
+      "arabic": "جيسون: سنلحق بكال، ونركب القارب ونختفي.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: We'll start a conversation, once we're far enough away.",
+      "arabic": "جيسون: سنتفاوض معهم بعد أن نبتعد بما يكفي.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: We'll starta conversation, once we're far enough away.",
+      "arabic": "جيسون: سنتفاوض معهم بعد أن نبتعد بما يكفي.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: He said he'd be ready with the boat.",
+      "arabic": "جيسون: قال إنه سيجهّز القارب وينتظرنا.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "6 Jason: He said he'd be ready with the boat.",
+      "arabic": "جيسون: قال إنه سيجهّز القارب وينتظرنا.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Tommy will grow a third arm goin' in there.",
+      "arabic": "جيسون: ستنبت لتومي ذراع ثالثة إذا نزل في تلك المياه.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Hey, need some help!",
+      "arabic": "لوسيا: أحتاج إلى مساعدة هنا!",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Get a deal for both of us. And get Tommy back.",
+      "arabic": "لوسيا: نتوصّل إلى اتفاق يشملنا نحن الاثنين، ونستعيد تومي.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Least we maxed out our Family Savings.",
+      "arabic": "لوسيا: على الأقل رفعنا مدخرات العائلة إلى أقصى حد.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: He'll just have a good life with everything he needs, that's all.",
+      "arabic": "لوسيا: سيعيش حياة طيبة ويتوفّر له كل ما يحتاج إليه، هذا كل ما أريده.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: He'll just have a good life with everything he needs, that's alI.",
+      "arabic": "لوسيا: سيعيش حياة طيبة ويتوفّر له كل ما يحتاج إليه، هذا كل ما أريده.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: He'll just have a good life with everything he needs, that's al.",
+      "arabic": "لوسيا: سيعيش حياة طيبة ويتوفّر له كل ما يحتاج إليه، هذا كل ما أريده.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Pretty much done it all at this point. I don't think we left anybody hanging.",
+      "arabic": "لوسيا: أنجزنا كل شيء تقريبًا. لا أظن أننا تركنا أحدًا ينتظرنا.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: The road.",
+      "arabic": "لوسيا: انتبه للطريق.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "BV6 23 Lucia: The road.",
+      "arabic": "لوسيا: انتبه للطريق.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "BVE 2Lucia: The road.",
+      "arabic": "لوسيا: انتبه للطريق.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Elevator's probably in pieces.",
+      "arabic": "لوسيا: الأغلب أن المصعد تحطّم.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Elevator's probably in pieces. Yeah, you're right.",
+      "arabic": "لوسيا: الأغلب أن المصعد تحطّم.\nنعم، معك حق.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Elevator's probably in pleces. Yeah, you're right.",
+      "arabic": "لوسيا: الأغلب أن المصعد تحطّم.\nنعم، معك حق.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Guard: Unknown Language: Keep this one busy!",
+      "arabic": "الحارس: أشغل هذا الرجل!",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Guard: Unknown Language: Up there, it's the other one!",
+      "arabic": "الحارس: هناك في الأعلى! إنه الآخر!",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Guard: Unknown Language: Focus on the guy!",
+      "arabic": "الحارس: ركّزوا على الرجل!",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Guard: Ah, shoot him first! She can watch.",
+      "arabic": "الحارس: أطلقوا النار عليه أولًا، ودعوها تشاهد.",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Guard: You made it a long way, my friend!",
+      "arabic": "الحارس: لقد وصلت بعيدًا يا صديقي!",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Guard: You made ita long way, my friend!",
+      "arabic": "الحارس: لقد وصلت بعيدًا يا صديقي!",
+      "reviewed": true,
+      "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
     }
   ],
   "ignored_sources": [

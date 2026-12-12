@@ -11,7 +11,18 @@ final class CaptionNoise {
  private static boolean interfaceLine(String line){String k=key(line);return k.matches("photo (?:studio|mode)(?: [a-z])? select.*")||k.matches("(?:press\\s*[a-z]|hold(?: [a-z])? and press\\s*[a-z])\\s*to (?:fight|heal)")||k.matches("(?:lt|rt|lb|rb|[!|0-9 ]+|hat|w-14 rifle|girardi es9|military pistol|damage|accuracy|handling|range|rv park|lapwing|oth|dodo|brian's|brians|res|resto|boat works(?: &)? )")||k.equals("boat works")||k.equals("boat works &");}
  static String clean(Context c,String text,String game){boolean photo=text.toLowerCase(Locale.ROOT).contains("photo mode select");boolean dashboard=text.toLowerCase(Locale.ROOT).contains("xbox insider hub")||text.toLowerCase(Locale.ROOT).contains("optimised for xbox");StringBuilder out=new StringBuilder();for(String raw:text.split("\\n")){String line=raw.trim(),k=key(line);if(photo&&k.matches("(?:gress|[49]er|ine|ial club|tings|progress|player|online|social club|settings)"))continue;if(line.isEmpty()||interfaceLine(line)||UI.contains(k)||credits(c).contains(k)||k.matches("photo mode select.*")||line.matches("[\\d\\s).]+")||line.matches("(?i)(?:NZ\\$|US\\$|\\$)\\s*[\\d.,]+")||k.matches("[0-9]+ gold bars"))continue;if(dashboard&&k.matches("(?:[a-z0-9 ]{0,25}game pass|apparel, and action threaded acr|aspects of jason and lucia.s stor)"))continue;if(out.length()>0)out.append('\n');out.append(line);}
   String result=out.toString();
-  if(GameNames.key(game).equals("gta6")){String[] lines=result.split("\\n");if(lines.length>1){StringBuilder dialogue=new StringBuilder();for(String line:lines){if(line.matches("(?i)(?:Search the camp for Donnie|Find a way into the shack|Save Donnie|Head for the plane|Get in the sea plane|Escape the camp|Fly back to Brian.s marina)"))continue;if(dialogue.length()>0)dialogue.append('\n');dialogue.append(line);}if(dialogue.length()>0)result=dialogue.toString();}
+  if(GameNames.key(game).equals("gta6")){
+   boolean stallion=result.matches("(?is).*\\bJason.s ['’]?68 Stallion\\b.*");
+   if(stallion||result.equalsIgnoreCase("MODS")||result.equalsIgnoreCase("KZ-59 ASSAULT RIFLE")){
+    StringBuilder spoken=new StringBuilder();
+    for(String line:result.split("\\n")){
+     if(line.matches("(?i)(?:Jason.s ['’]?68 Stallion|MODS|KZ-59 ASSAULT RIFLE)")
+         ||stallion&&line.matches("(?i)(?:access|va|[sc]ell?\\s+va[a-z]{2,6})"))continue;
+     if(spoken.length()>0)spoken.append('\n');spoken.append(line);
+    }
+    result=spoken.toString();
+   }
+   String[] lines=result.split("\\n");if(lines.length>1){StringBuilder dialogue=new StringBuilder();for(String line:lines){if(line.matches("(?i)(?:Search the camp for Donnie|Find a way into the shack|Save Donnie|Head for the plane|Get in the sea plane|Escape the camp|Fly back to Brian.s marina)"))continue;if(dialogue.length()>0)dialogue.append('\n');dialogue.append(line);}if(dialogue.length()>0)result=dialogue.toString();}
    result=result.replace("Iwant you", "I want you").replace("Let'sjust", "Let's just").replace("whyre", "why're").replace("saweverything", "saw everything");}
 if(GameNames.key(game).equals("gta6"))result=result.replace("this quy?","this guy?").replace("prison quard","prison guard").replace("the timne to make","the time to make").replace("Idon't like to do this","I don't like to do this").replace("Il just go out on my own.","I'll just go out on my own.");return result;
  }
