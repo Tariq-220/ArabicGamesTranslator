@@ -514,6 +514,11 @@ final class PhoneAreas implements AutoCloseable {
    case "progress": return "التقدم";
    case "story": return "القصة";
    case "optional": return "اختياري";
+   case "unfinished business": return "أعمال غير منتهية";
+   case "meet with abe": return "لقاء آيب";
+   case "wait at the cafe": return "انتظر في المقهى";
+   case "help free the orca": return "ساعد في تحرير الحوت القاتل";
+   case "check in with kenton": return "تواصل مع كينتون";
    default: return MapCardPolicy.ready(source);
   }
  }

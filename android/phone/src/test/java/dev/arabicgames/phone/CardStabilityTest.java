@@ -32,4 +32,14 @@ public class CardStabilityTest {
         assertFalse(PhoneMessageEvidence.clipped(List.of(new RectF(.08f,.1f,.92f,.2f),
                 new RectF(.08f,.4f,.90f,.5f))));
     }
+
+    @Test public void mapStoryListCanRenderWithoutReadingTheTabStrip() {
+        List<PhoneAreas.Row> rows=List.of(item("STORY",.18f),item("Meet with Abe",.24f),
+                item("OPTIONAL",.32f),item("Wait at the Cafe",.39f));
+        assertEquals(rows,MenuEvidence.select(rows,row -> row.box));
+    }
+
+    private static PhoneAreas.Row item(String source,float y){
+        return new PhoneAreas.Row(source,new RectF(.11f,y,.23f,y+.02f),"#17182D","#FFFFFF",false);
+    }
 }

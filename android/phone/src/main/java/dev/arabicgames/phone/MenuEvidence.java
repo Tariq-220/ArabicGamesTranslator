@@ -34,8 +34,14 @@ final class MenuEvidence {
         if (uniqueSidebar >= 3 && aligned(sidebar, screenBox)) return sidebar;
         long uniqueTabs = tabs.stream().map(row -> row.source.trim().toLowerCase(java.util.Locale.ROOT))
                 .distinct().count();
+        long storyHeaders = story.stream().map(row -> row.source.trim().toLowerCase(java.util.Locale.ROOT))
+                .filter(text -> STORY_HEADER.matcher(text).matches()).distinct().count();
+        if (storyHeaders >= 2 && story.size() >= 4) {
+            tabs.addAll(story);
+            return tabs;
+        }
         if (uniqueTabs < 2) return List.of();
-        if (story.stream().anyMatch(row -> STORY_HEADER.matcher(row.source.trim()).matches())) {
+        if (storyHeaders > 0) {
             tabs.addAll(story);
         }
         return tabs;
