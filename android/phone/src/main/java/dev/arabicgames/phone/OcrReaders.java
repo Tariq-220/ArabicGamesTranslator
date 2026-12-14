@@ -59,6 +59,10 @@ final class OcrReaders {
         });
     }
 
+    static Task<Text> readLiveCard(String id, boolean requestedPaddle, TextRecognizer ml, Bitmap frame) {
+        return mlRead(id, ml, frame, SystemClock.elapsedRealtime(), requestedPaddle);
+    }
+
     private static Task<Text> mlRead(String id, TextRecognizer ml, Bitmap frame, long start, boolean fallback) {
         return ml.process(InputImage.fromBitmap(frame, 0)).continueWith(Runnable::run, task -> {
             CardDiagnostics.reader(id, "ML Kit", fallback ? "PaddleOCR" : "ML Kit",
@@ -72,7 +76,7 @@ final class OcrReaders {
         Spinner spinner = new Spinner(activity);
         spinner.setContentDescription("قارئ النص لهذه البطاقة");
         spinner.setAdapter(new ArrayAdapter<>(activity, android.R.layout.simple_spinner_dropdown_item,
-                new String[]{"قارئ الهاتف (ML Kit)", "PaddleOCR · إنجليزي تجريبي"}));
+                new String[]{"قارئ الهاتف (ML Kit)", "PaddleOCR · تجريبي؛ تستخدم بطاقات البث ML Kit"}));
         spinner.setSelection(paddle(card) ? 1 : 0);
         spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onNothingSelected(AdapterView<?> view) {}

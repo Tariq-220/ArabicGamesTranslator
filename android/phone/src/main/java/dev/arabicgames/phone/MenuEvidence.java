@@ -14,7 +14,7 @@ final class MenuEvidence {
     private static final Pattern PAUSE_ITEM = Pattern.compile(
             "(?:map|game|store|help|photo studio|settings)", Pattern.CASE_INSENSITIVE);
     private static final Pattern MAP_TAB = Pattern.compile(
-            "(?:map|brief|progress|jason [&+] lucia)", Pattern.CASE_INSENSITIVE);
+            "(?:map|brief|progress|jason (?:[&+]|and) lucia)", Pattern.CASE_INSENSITIVE);
     private static final Pattern STORY_HEADER = Pattern.compile("(?:story|optional)", Pattern.CASE_INSENSITIVE);
     private static final Set<String> CHEAT_TABS=Set.of("player","combat","spawn vehicle","environment","screen filters");
     private static final Set<String> PROGRESS_CARDS=Set.of("statistics","vehicles","weapons","animals","cheats");
@@ -45,6 +45,7 @@ final class MenuEvidence {
     static List<PhoneAreas.Row> splitTabs(List<PhoneAreas.Row> rows,Function<PhoneAreas.Row,RectF> position){
         List<PhoneAreas.Row> separated=new ArrayList<>();
         for(var row:rows){
+            row.source=canonical(row.source);
             var matches=TAB_WORDS.matcher(row.source);
             if(position.apply(row).centerY()>.15f||key(row.source).contains("cheats")||!matches.find()){
                 separated.add(row);
@@ -101,6 +102,7 @@ final class MenuEvidence {
         List<PhoneAreas.Row> sidebar = new ArrayList<>();
         List<PhoneAreas.Row> tabs = new ArrayList<>();
         List<PhoneAreas.Row> story = new ArrayList<>();
+        boolean mapSidebar=false;
         for (PhoneAreas.Row row : input) {
             RectF box = screenBox.apply(row);
             String text = canonical(row.source);
@@ -108,6 +110,8 @@ final class MenuEvidence {
             if (box.centerX() < .30f && box.centerY() >= .18f && box.centerY() < .77f
                     && PAUSE_ITEM.matcher(text).matches()) sidebar.add(row);
             if (box.centerY() < .13f && MAP_TAB.matcher(text).matches()) tabs.add(row);
+            if(box.centerX()<.28f&&box.centerY()<.18f
+                    &&Set.of("robberies","activities").contains(key(text)))mapSidebar=true;
             if (box.left < .30f && box.right < .37f && box.centerY() >= .035f && box.centerY() < .72f
                     && row.source.split("\\s+").length <= 8) story.add(row);
         }
@@ -116,10 +120,12 @@ final class MenuEvidence {
         if (uniqueSidebar >= 3 && aligned(sidebar, screenBox)) return sidebar;
         long uniqueTabs = tabs.stream().map(row -> row.source.trim().toLowerCase(java.util.Locale.ROOT))
                 .distinct().count();
-        if(tabs.stream().anyMatch(row->key(row.source).equals("progress"))){
-            List<PhoneAreas.Row> cards=new ArrayList<>();
-            for(var row:input)if(screenBox.apply(row).centerY()>.62f&&PROGRESS_CARDS.contains(key(row.source)))cards.add(row);
-            if(cards.size()>=2){tabs.addAll(cards);return tabs;}
+        if(mapSidebar&&story.size()>=2){tabs.addAll(story);return tabs;}
+        List<PhoneAreas.Row> cards=new ArrayList<>();
+        for(var row:input)if(screenBox.apply(row).centerY()>.62f&&PROGRESS_CARDS.contains(key(row.source)))cards.add(row);
+        if(cards.size()>=3||cards.size()>=2&&tabs.stream().anyMatch(row->key(row.source).equals("progress"))){
+            tabs.addAll(cards);
+            return tabs;
         }
         long storyHeaders = story.stream().map(row -> row.source.trim().toLowerCase(java.util.Locale.ROOT))
                 .filter(text -> STORY_HEADER.matcher(text).matches()).distinct().count();
@@ -143,6 +149,12 @@ final class MenuEvidence {
             case "bick" -> "Back";
             case "setting", "setting s" -> "Settings";
             case "progres" -> "Progress";
+            case "stats" -> "Statistics";
+            case "mapbrief" -> "Map Brief";
+            case "jason&lucia", "jason and lucia" -> "Jason & Lucia";
+            case "addmarker" -> "Add Marker";
+            case "closedmenu", "closemenu" -> "Close Menu";
+            case "setdestination" -> "Set Destination";
             case "set destinatio" -> "Set Destination";
             default -> value;
         };

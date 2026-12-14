@@ -199,7 +199,26 @@ public final class CaptureService extends Service {
    if(s.areas!=null)s.areas.sourceUnavailable();
   }
  }
- static boolean needsAuxiliaryFrame(){CaptureService s=current;return s!=null&&s.areas!=null&&s.areas.needsFrame();}
+ private volatile long lastXboxArea;
+ static boolean xboxAreaDue(long now,long previous,boolean warm){return now-previous>=(warm?650:310);}
+ private boolean xboxAreaDue(long now){
+  return xboxAreaDue(now,lastXboxArea,ReadingOptions.thermalStatus(this)>=PowerManager.THERMAL_STATUS_MODERATE);
+ }
+ static boolean needsAuxiliaryFrame(){
+  CaptureService s=current;
+  return s!=null&&s.areas!=null&&(s.areas.needsVisualFrame()||s.xboxAreaDue(SystemClock.elapsedRealtime())&&s.areas.needsFrame());
+ }
+ private boolean readXboxArea(Bitmap frame,long now){
+  if(areas==null)return false;
+  areas.verifyFrame(frame);
+  if(!xboxAreaDue(now))return false;
+  AtomicBoolean released=new AtomicBoolean();
+  Runnable release=()->{if(released.compareAndSet(false,true))busy.set(false);};
+  if(!areas.offer(frame,()->{frames.removeCallbacks(release);release.run();}))return false;
+  lastXboxArea=now;
+  if(!released.get())frames.postDelayed(release,625);
+  return true;
+ }
  static boolean receivingFrames(){
   CaptureService service=current;
   return service!=null&&!service.closed&&service.lastLocalOcr>0&&SystemClock.elapsedRealtime()-service.lastLocalOcr<3000;
@@ -253,10 +272,9 @@ public final class CaptureService extends Service {
     if(rotation!=0){Matrix m=new Matrix();m.postRotate(rotation);Bitmap rotated=Bitmap.createBitmap(full,0,0,full.getWidth(),full.getHeight(),m,true);if(rotated!=full)full.recycle();full=rotated;}
     if(cropFull&&updatePreview)PhoneVideoPreview.publishBitmap(full);
     float[] region=capturedRegion==null?ReadingCards.primary(s):capturedRegion;
-    boolean needsArea=cropFull&&s.areas!=null&&s.areas.needsFrame();
+    if(cropFull&&s.readXboxArea(full,now)){full.recycle();return;}
     crop=cropFull?Bitmap.createBitmap(full,(int)(full.getWidth()*region[0]),(int)(full.getHeight()*region[1]),
         Math.max(1,(int)(full.getWidth()*region[2])),Math.max(1,(int)(full.getHeight()*region[3]))):full;
-    if(needsArea)s.areas.offer(full);
     if(crop!=full)full.recycle();
     full=null;Bitmap image=crop;crop=null;s.processBitmap(image,now,generation,region);
    }catch(Exception e){if(crop!=null)crop.recycle();if(full!=null)full.recycle();s.busy.set(false);Status.message="تعذرت قراءة إطار Xbox.";}
@@ -375,7 +393,7 @@ public final class CaptureService extends Service {
   if(!origin.startsWith("تصحيحك المعتمد"))arabic=CommunityCorrections.improve(this,AiPreferences.game(this),text,DialogueProfile.arabic(text,arabic,AiPreferences.game(this)));
   arabic=CaptionPolicy.repetition(text,CaptionPolicy.localize(text,FormalArabic.normalize(arabic)));
   try{
-   if(closed||generation!=epoch||areas!=null&&areas.blocksDialogue())return;
+   if(closed||generation!=epoch||areas!=null&&areas.blocksDialogue()&&!PhoneAreas.dialogue(text))return;
    arabic=DialogueContinuity.uniqueLines(arabic);
    String display=arabic;
    lastPresentedAt=SystemClock.elapsedRealtime();
