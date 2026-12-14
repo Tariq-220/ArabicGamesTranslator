@@ -9,7 +9,15 @@
   const videos = Array.from(document.querySelectorAll('video')).filter(v => {
     const r = v.getBoundingClientRect();
     const tracks = v.srcObject && typeof v.srcObject.getVideoTracks === 'function' ? v.srcObject.getVideoTracks() : [];
-    return tracks.some(t => t.readyState === 'live') && v.readyState >= 2 && !v.paused && v.videoWidth > 0 && (locked ? previous && previous.video === v : r.width > 0 && r.height > 0);
+    if (!tracks.some(t => t.readyState === 'live') || !(locked ? previous && previous.video === v : r.width > 0 && r.height > 0)) return false;
+    if (locked && window.__arabicWakeRecovery && v.paused && v === previous.video && typeof v.play === 'function') {
+      const now = Date.now();
+      if (!previous.lastResume || now - previous.lastResume > 1000) {
+        previous.lastResume = now;
+        try { const resumed = v.play(); if (resumed && resumed.catch) resumed.catch(() => {}); } catch (e) { /* retry on next poll */ }
+      }
+    }
+    return v.readyState >= 2 && !v.paused && v.videoWidth > 0;
   });
   if (!videos.length) return output('WAIT_VIDEO');
   const video = videos.reduce((a,b) => a.videoWidth*a.videoHeight >= b.videoWidth*b.videoHeight ? a : b);
@@ -35,14 +43,14 @@
     // Crop before transferring a frame to Android: subtitle area only, no entire-screen copy.
     const sx = Math.floor(video.videoWidth * rect[0]), sy = Math.floor(video.videoHeight * rect[1]);
     const sw = Math.max(1, Math.floor(video.videoWidth * rect[2])), sh = Math.max(1, Math.floor(video.videoHeight * rect[3]));
-    const scale = Math.min(1, (window.__arabicCardsFull ? 1280 : mode === 'subtitles' ? 1000 : 1280) / sw);
+    const scale = Math.min(1, (locked ? (full ? 1100 : 850) : window.__arabicCardsFull ? 1280 : mode === 'subtitles' ? 1000 : 1280) / sw);
     const canvas = state.canvas, w = Math.round(sw * scale), h = Math.round(sh * scale);
     if (canvas.width !== w) canvas.width = w;
     if (canvas.height !== h) canvas.height = h;
     canvas.getContext('2d').drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
-    let image = canvas.toDataURL('image/jpeg', .80);
+    let image = canvas.toDataURL('image/jpeg', locked ? .67 : .80);
     if (image.length >= 800000) image = canvas.toDataURL('image/jpeg', .50);
     state.count = count;
     return output('FRAME', {image,full,aspect: video.videoWidth / video.videoHeight,dialogueBounds: window.__arabicBounds});
-  } catch (e) { return output('CAPTURE_BLOCKED'); }
+  } catch (e) { return output(e && e.name === 'SecurityError' ? 'CAPTURE_BLOCKED' : 'WAIT_CAPTURE'); }
 })();

@@ -240,6 +240,9 @@ public final class CaptureService extends Service {
  static void directJpeg(byte[] jpeg){directJpeg(jpeg,false,0);}
  static void directJpeg(byte[] jpeg,boolean cropFull,int rotation){directJpeg(jpeg,cropFull,rotation,dialogueBounds());}
  static void directJpeg(byte[] jpeg,boolean cropFull,int rotation,float[] capturedRegion){
+  directJpeg(jpeg,cropFull,rotation,capturedRegion,true);
+ }
+ static void directJpeg(byte[] jpeg,boolean cropFull,int rotation,float[] capturedRegion,boolean updatePreview){
   CaptureService s=current;if(s==null||s.closed||!s.directActive||!s.ready||!s.localOcrAllowed()||!s.busy.compareAndSet(false,true))return;
   int generation=s.epoch;long now=SystemClock.elapsedRealtime();
   s.frames.post(()->{
@@ -248,47 +251,36 @@ public final class CaptureService extends Service {
     if(s.closed||generation!=s.epoch){s.busy.set(false);return;}
     full=BitmapFactory.decodeByteArray(jpeg,0,jpeg.length);if(full==null)throw new IllegalArgumentException("Bad frame");
     if(rotation!=0){Matrix m=new Matrix();m.postRotate(rotation);Bitmap rotated=Bitmap.createBitmap(full,0,0,full.getWidth(),full.getHeight(),m,true);if(rotated!=full)full.recycle();full=rotated;}
-    if(cropFull)PhoneVideoPreview.publishBitmap(full);
+    if(cropFull&&updatePreview)PhoneVideoPreview.publishBitmap(full);
     float[] region=capturedRegion==null?ReadingCards.primary(s):capturedRegion;
     boolean needsArea=cropFull&&s.areas!=null&&s.areas.needsFrame();
     crop=cropFull?Bitmap.createBitmap(full,(int)(full.getWidth()*region[0]),(int)(full.getHeight()*region[1]),
         Math.max(1,(int)(full.getWidth()*region[2])),Math.max(1,(int)(full.getHeight()*region[3]))):full;
-    if(needsArea&&crop==full)crop=full.copy(Bitmap.Config.ARGB_8888,false);
-    Bitmap auxiliary=needsArea?full:null;
-    if(!needsArea&&crop!=full)full.recycle();
-    full=null;Bitmap image=crop;crop=null;s.processBitmap(image,now,generation,region,auxiliary);
+    if(needsArea)s.areas.offer(full);
+    if(crop!=full)full.recycle();
+    full=null;Bitmap image=crop;crop=null;s.processBitmap(image,now,generation,region);
    }catch(Exception e){if(crop!=null)crop.recycle();if(full!=null)full.recycle();s.busy.set(false);Status.message="تعذرت قراءة إطار Xbox.";}
   });
  }
  private void processBitmap(Bitmap bitmap,long now,int generation,float[] region){
-  processBitmap(bitmap,now,generation,region,null);
- }
- private void processBitmap(Bitmap bitmap,long now,int generation,float[] region,Bitmap auxiliary){
-   if(!ReadingOptions.translationEnabled(this)||apiTestActive||projection!=null&&Status.translatorUiVisible){bitmap.recycle();recycleAuxiliary(auxiliary);busy.set(false);return;}
+   if(!ReadingOptions.translationEnabled(this)||apiTestActive||projection!=null&&Status.translatorUiVisible){bitmap.recycle();busy.set(false);return;}
    lastLocalOcr=SystemClock.elapsedRealtime();Status.framesRead++;PipelineMetrics.ocr.incrementAndGet();
    try{
     OcrReaders.read(this,"dialogue",paddleDialogue,recognizer,bitmap)
      .addOnSuccessListener(command->{Handler handler=frames;if(handler==null||!handler.post(command))command.run();},result->{
       int bitmapWidth=bitmap.getWidth(),bitmapHeight=bitmap.getHeight();
       bitmap.recycle();
-      if(closed||generation!=epoch){recycleAuxiliary(auxiliary);busy.set(false);return;}
+      if(closed||generation!=epoch){busy.set(false);return;}
       try{
        DialogueRegion.Selection selection=selectDialogue(result,bitmapWidth,bitmapHeight,region);
        processRecognized(result.getText(),selection,bitmapWidth,bitmapHeight,region,now,generation);
       }catch(RuntimeException error){frameReadFailed(generation);}
-      finally { afterDialogueFrame(auxiliary,generation); }
-     }).addOnFailureListener(error->{bitmap.recycle();recycleAuxiliary(auxiliary);frameReadFailed(generation);});
+     }).addOnFailureListener(error->{bitmap.recycle();frameReadFailed(generation);});
    }catch(RuntimeException error){
-    bitmap.recycle();recycleAuxiliary(auxiliary);
+    bitmap.recycle();
     frameReadFailed(generation);
    }
  }
- private void afterDialogueFrame(Bitmap frame,int generation){
-  if(frame==null)return;
-  try{if(!closed&&generation==epoch&&areas!=null)areas.offer(frame);}
-  finally{frame.recycle();}
- }
- private static void recycleAuxiliary(Bitmap bitmap){if(bitmap!=null)bitmap.recycle();}
  private void frameReadFailed(int generation){
   busy.set(false);
   if(closed||generation!=epoch)return;

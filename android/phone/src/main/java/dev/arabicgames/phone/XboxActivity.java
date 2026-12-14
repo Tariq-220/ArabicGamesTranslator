@@ -24,16 +24,16 @@ public final class XboxActivity extends Activity {
  private final dev.arabicgames.ReadingSession reading=new dev.arabicgames.ReadingSession();
  private boolean pending,resumed,destroyed,toolsOpen;private int requestId;private long audioAt,pendingAt,nextUiRefresh,videoMissingAt;
  private boolean lockEligible;
+ private long wakeRecoveryUntil;
  private final Handler ui=new Handler(Looper.getMainLooper());
  private final BroadcastReceiver screenPower=new BroadcastReceiver(){
   @Override public void onReceive(Context context,Intent intent){
-   if(Intent.ACTION_SCREEN_OFF.equals(intent.getAction())&&lockedSession()){
+   if(lockedSession()){
+    if(Intent.ACTION_SCREEN_ON.equals(intent.getAction()))wakeRecoveryUntil=SystemClock.elapsedRealtime()+5000;
     ui.removeCallbacks(backgroundPause);
     pauseForBackground();
-   }else if(Intent.ACTION_SCREEN_ON.equals(intent.getAction())){
-    releaseLockedWake();
-    if(browser!=null)browser.updatePlaybackVisibility();
-    if(!resumed&&!toolsOpen)pauseForBackground();
+   }else if(!resumed&&!toolsOpen){
+    pauseForBackground();
    }
   }
  };
@@ -42,7 +42,11 @@ public final class XboxActivity extends Activity {
  private boolean keepAtLock(){return getSharedPreferences("reading",0).getBoolean("screenOffXbox",true);}
  private boolean lockedSession(){
   return !destroyed&&lockEligible&&reading.requested()&&keepAtLock()
-    &&CaptureService.xboxSessionAvailable()&&!getSystemService(PowerManager.class).isInteractive();
+    &&CaptureService.xboxSessionAvailable()&&lockSurface(
+        getSystemService(PowerManager.class).isInteractive(),
+        getSystemService(android.app.KeyguardManager.class).isKeyguardLocked());
+ }
+ static boolean lockSurface(boolean interactive,boolean keyguard){return !interactive||keyguard;
  }
  private boolean keepRendererVisible(){
   return lockedSession()||!destroyed&&toolsOpen&&reading.requested()&&Status.translatorUiVisible;
@@ -69,21 +73,17 @@ public final class XboxActivity extends Activity {
   }
   if(!pending&&(reading.active()&&ReadingOptions.translationEnabled(XboxActivity.this)&&CaptureService.acceptsDirect()||!locked&&ReadingCardsActivity.previewActive)&&isXbox(browser.getUrl())){
    float[] captureBounds=CaptureService.dialogueBoundsForFrame();
-   pending=true;pendingAt=SystemClock.elapsedRealtime();final int callbackId=++requestId,generation=reading.generation();browser.evaluateJavascript("window.__arabicLocked="+locked+";window.__arabicCardsFull="+(locked?CaptureService.needsAuxiliaryFrame():fullFrameForCapture())+";window.__arabicBounds="+java.util.Arrays.toString(captureBounds==null?ReadingCards.primary(XboxActivity.this):captureBounds)+";window.__arabicRegion="+JSONObject.quote(getSharedPreferences("reading",0).getString("region","subtitles"))+";\n"+script,value->{
+   pending=true;pendingAt=SystemClock.elapsedRealtime();final int callbackId=++requestId,generation=reading.generation();browser.evaluateJavascript("window.__arabicLocked="+locked+";window.__arabicWakeRecovery="+(locked&&now<wakeRecoveryUntil)+";window.__arabicCardsFull="+(locked?CaptureService.needsAuxiliaryFrame():fullFrameForCapture())+";window.__arabicBounds="+java.util.Arrays.toString(captureBounds==null?ReadingCards.primary(XboxActivity.this):captureBounds)+";window.__arabicRegion="+JSONObject.quote(getSharedPreferences("reading",0).getString("region","subtitles"))+";\n"+script,value->{
     if(callbackId!=requestId)return;pending=false;if(destroyed||!reading.accepts(generation)&&!ReadingCardsActivity.previewActive)return;
     try{
      Object raw=new JSONTokener(value).nextValue();if(!(raw instanceof String))return;JSONObject frame=new JSONObject((String)raw);
      switch(frame.getString("status")){
       case "FRAME":
-       videoMissingAt=0;
-       if(locked&&SystemClock.elapsedRealtime()-pendingAt>950){
-        PipelineMetrics.captureTimeouts.incrementAndGet();
-        return;
-       }
+       videoMissingAt=0;wakeRecoveryUntil=0;
        double aspect=frame.optDouble("aspect",0);
        if(aspect>=.5&&aspect<=3&&aspect!=streamAspect){streamAspect=aspect;fitStream();}
-       String encoded=frame.getString("image");int comma=encoded.indexOf(',');if(comma>0&&encoded.length()<800000){byte[] bytes=Base64.decode(encoded.substring(comma+1),Base64.DEFAULT);if(reading.active()&&CaptureService.acceptsDirect())CaptureService.directJpeg(bytes,frame.optBoolean("full",false),0,frameRegion(frame));else if(frame.optBoolean("full",false))PhoneVideoPreview.jpeg(bytes);}break;
-      case "WAIT_FRAME":videoMissingAt=0;break;
+       String encoded=frame.getString("image");int comma=encoded.indexOf(',');if(comma>0&&encoded.length()<800000){byte[] bytes=Base64.decode(encoded.substring(comma+1),Base64.DEFAULT);if(reading.active()&&CaptureService.acceptsDirect())CaptureService.directJpeg(bytes,frame.optBoolean("full",false),0,frameRegion(frame),!locked);else if(frame.optBoolean("full",false))PhoneVideoPreview.jpeg(bytes);}break;
+      case "WAIT_FRAME":case "WAIT_CAPTURE":videoMissingAt=0;break;
       case "CAPTURE_BLOCKED":Status.message="المشغّل يمنع قراءة الفيديو. جرّب مشاركة الشاشة إذا سمح بها النظام.";reading.stop();CaptureService.pauseDirect();updateButtons();break;
       case "WAIT_VIDEO":
        if(streamAspect!=0){
@@ -98,15 +98,17 @@ public final class XboxActivity extends Activity {
     }catch(Exception e){Status.message="لم تصل صورة فيديو صالحة. افتح تفاصيل الترجمة من القائمة.";}
    });
   }
-  ui.postDelayed(this,reading.active()?ReadingOptions.frameMs(XboxActivity.this):ReadingCardsActivity.previewActive&&!locked?125:200);
+  ui.postDelayed(this,reading.active()?playbackDelay(ReadingOptions.frameMs(XboxActivity.this),locked):ReadingCardsActivity.previewActive&&!locked?125:200);
  }};
  private static float[] frameRegion(JSONObject frame){org.json.JSONArray bounds=frame.optJSONArray("dialogueBounds");if(bounds==null||bounds.length()!=4)return null;float[] out=new float[4];for(int i=0;i<4;i++){out[i]=(float)bounds.optDouble(i,Float.NaN);if(!Float.isFinite(out[i])||out[i]<0||out[i]>1)return null;}return out[2]>.01&&out[3]>.01&&out[0]+out[2]<=1.001&&out[1]+out[3]<=1.001?out:null;}
+ static int playbackDelay(int configured,boolean locked){return locked?Math.max(180,configured):configured;}
  static boolean fullFrameForCapture(){return ReadingCardsActivity.previewActive||CaptureService.needsAuxiliaryFrame();}
  private static boolean isXbox(String url){try{Uri u=Uri.parse(url);String h=u.getHost();return "https".equals(u.getScheme())&&h!=null&&(h.equals("xbox.com")||h.endsWith(".xbox.com"));}catch(Exception e){return false;}}
  @Override public void onCreate(Bundle saved){super.onCreate(saved);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);getWindow().setStatusBarColor(Ui.BG);getWindow().setNavigationBarColor(Ui.BG);
   LiveTools.attach(this);proximity=new ProximityDisplay(this);
   IntentFilter powerEvents=new IntentFilter(Intent.ACTION_SCREEN_OFF);
   powerEvents.addAction(Intent.ACTION_SCREEN_ON);
+  powerEvents.addAction(Intent.ACTION_USER_PRESENT);
   if(Build.VERSION.SDK_INT>=33)registerReceiver(screenPower,powerEvents,Context.RECEIVER_NOT_EXPORTED);
   else registerReceiver(screenPower,powerEvents);
   phoneMuted=getPreferences(0).getBoolean("phoneMuted",true);

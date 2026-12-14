@@ -4,6 +4,8 @@ package dev.arabicgames.phone;
 import android.graphics.RectF;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
@@ -14,6 +16,86 @@ final class MenuEvidence {
     private static final Pattern MAP_TAB = Pattern.compile(
             "(?:map|brief|progress|jason [&+] lucia)", Pattern.CASE_INSENSITIVE);
     private static final Pattern STORY_HEADER = Pattern.compile("(?:story|optional)", Pattern.CASE_INSENSITIVE);
+    private static final Set<String> CHEAT_TABS=Set.of("player","combat","spawn vehicle","environment","screen filters");
+    private static final Set<String> PROGRESS_CARDS=Set.of("statistics","vehicles","weapons","animals","cheats");
+    private static final Pattern TAB_WORDS=Pattern.compile(
+        "(?i)\\b(?:screen filters|spawn vehicle|environment|combat|player|jason (?:and|&) lucia|map|brief|progress)\\b");
+    private static final Map<String,String> EXTRA=Map.ofEntries(
+        Map.entry("progress cheats","التقدّم / رموز الغش"),Map.entry("cheats","رموز الغش"),
+        Map.entry("player","اللاعب"),Map.entry("combat","القتال"),Map.entry("spawn vehicle","استدعاء مركبة"),
+        Map.entry("environment","البيئة"),Map.entry("screen filters","مرشّحات الشاشة"),
+        Map.entry("drunk","الثمالة"),Map.entry("raise heat level","رفع مستوى الملاحقة"),
+        Map.entry("raise wanted level","رفع مستوى المطلوبية"),Map.entry("unlimited focus","تركيز غير محدود"),
+        Map.entry("no fall damage","إلغاء ضرر السقوط"),Map.entry("parachute","مظلّة"),
+        Map.entry("body armor","درع واقٍ"),Map.entry("repair vehicle","إصلاح المركبة"),
+        Map.entry("unlimited nitrous","نيتروس غير محدود"),Map.entry("completed","مكتمل"),
+        Map.entry("unavailable","غير متاح"),Map.entry("statistics","الإحصائيات"),
+        Map.entry("vehicles","المركبات"),Map.entry("weapons","الأسلحة"),Map.entry("animals","الحيوانات"),
+        Map.entry("raises your wanted level across the map","يرفع مستوى مطلوبيتك في جميع أنحاء الخريطة."),
+        Map.entry("to unlock lose a 3 star wanted level 50 times","للفتح: تخلّص من مطاردة بثلاث نجوم 50 مرة."));
+
+    static String readyCheat(String source){
+        if(source.matches("(?i)instantly gives you \\$[\\d,.]+[.]?"))
+            return "يمنحك فورًا "+source.substring(source.indexOf('$')).replaceFirst("\\.$","")+".";
+        return EXTRA.get(key(source));
+    }
+
+    private static String key(String source){return CaptionPolicy.key(source);}
+
+    static List<PhoneAreas.Row> splitTabs(List<PhoneAreas.Row> rows,Function<PhoneAreas.Row,RectF> position){
+        List<PhoneAreas.Row> separated=new ArrayList<>();
+        for(var row:rows){
+            var matches=TAB_WORDS.matcher(row.source);
+            if(position.apply(row).centerY()>.15f||key(row.source).contains("cheats")||!matches.find()){
+                separated.add(row);
+                continue;
+            }
+            int matchesFound=0;
+            List<PhoneAreas.Row> tabs=new ArrayList<>();
+            do {
+                RectF box=new RectF(row.box);
+                box.left=row.box.left+row.box.width()*matches.start()/row.source.length();
+                box.right=row.box.left+row.box.width()*matches.end()/row.source.length();
+                tabs.add(new PhoneAreas.Row(matches.group(),box,row.background,row.foreground,false));
+                matchesFound++;
+            }while(matches.find());
+            if(matchesFound>=2)separated.addAll(tabs);else separated.add(row);
+        }
+        return separated;
+    }
+
+    static boolean cheats(List<PhoneAreas.Row> rows,Function<PhoneAreas.Row,RectF> position){
+        boolean heading=false;
+        java.util.Set<String> tabs=new java.util.HashSet<>();
+        for(var row:rows){
+            if(position.apply(row).centerY()>.15f)continue;
+            String key=key(row.source);
+            heading|=key.equals("progress cheats")||key.equals("cheats");
+            if(CHEAT_TABS.contains(key))tabs.add(key);
+        }
+        return heading&&!tabs.isEmpty()||tabs.size()>=3;
+    }
+
+    static List<PhoneAreas.Row> cheatRows(List<PhoneAreas.Row> rows,Function<PhoneAreas.Row,RectF> position){
+        List<PhoneAreas.Row> labels=new ArrayList<>(),details=new ArrayList<>();
+        for(var row:rows){
+            RectF box=position.apply(row);
+            if(!row.source.matches(".*[A-Za-z].*"))continue;
+            if(box.centerX()>.61f&&box.centerY()>=.24f&&box.centerY()<=.48f){
+                if(row.source.split("\\s+").length>=3||!details.isEmpty())details.add(row);
+                continue;
+            }
+            if(box.centerY()<=.15f||box.centerX()<.52f&&box.centerY()<.84f
+                    ||readyCheat(row.source)!=null)labels.add(row);
+        }
+        for(var row:MapCardPolicy.paragraphs(details)){row.description=true;labels.add(row);}
+        return labels;
+    }
+
+    static String detailKey(List<PhoneAreas.Row> rows){
+        return rows.stream().filter(row->row.description).map(row->key(row.source))
+                .collect(java.util.stream.Collectors.joining("\n"));
+    }
 
     static List<PhoneAreas.Row> select(List<PhoneAreas.Row> input, Function<PhoneAreas.Row, RectF> screenBox) {
         List<PhoneAreas.Row> sidebar = new ArrayList<>();
@@ -34,6 +116,11 @@ final class MenuEvidence {
         if (uniqueSidebar >= 3 && aligned(sidebar, screenBox)) return sidebar;
         long uniqueTabs = tabs.stream().map(row -> row.source.trim().toLowerCase(java.util.Locale.ROOT))
                 .distinct().count();
+        if(tabs.stream().anyMatch(row->key(row.source).equals("progress"))){
+            List<PhoneAreas.Row> cards=new ArrayList<>();
+            for(var row:input)if(screenBox.apply(row).centerY()>.62f&&PROGRESS_CARDS.contains(key(row.source)))cards.add(row);
+            if(cards.size()>=2){tabs.addAll(cards);return tabs;}
+        }
         long storyHeaders = story.stream().map(row -> row.source.trim().toLowerCase(java.util.Locale.ROOT))
                 .filter(text -> STORY_HEADER.matcher(text).matches()).distinct().count();
         if (storyHeaders >= 2 && story.size() >= 4) {
