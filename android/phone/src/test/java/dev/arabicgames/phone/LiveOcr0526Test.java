@@ -61,6 +61,27 @@ public class LiveOcr0526Test {
         assertTrue(CaptureService.xboxAreaDue(1660,1000,true));
     }
 
+    @Test public void paddleDeadlinePreservesFastResultsAndIgnoresLateResults()throws Exception{
+        var good=new com.google.android.gms.tasks.TaskCompletionSource<String>();
+        var fallbacks=new java.util.concurrent.atomic.AtomicInteger();
+        java.util.function.Supplier<com.google.android.gms.tasks.Task<String>> fallback=()->{
+            fallbacks.incrementAndGet();
+            return com.google.android.gms.tasks.Tasks.forResult("ML Kit");
+        };
+        var fast=OcrReaders.withDeadline(good.getTask(),2000,fallback,()->{},()->{});
+        good.setResult("PaddleOCR");
+        assertEquals("PaddleOCR",fast.getResult());
+        assertEquals(0,fallbacks.get());
+        var delayed=new com.google.android.gms.tasks.TaskCompletionSource<String>();
+        var result=new java.util.concurrent.CompletableFuture<String>();
+        OcrReaders.withDeadline(delayed.getTask(),25,fallback,()->{},()->{})
+                .addOnSuccessListener(Runnable::run,result::complete);
+        assertEquals("ML Kit",result.get(3,java.util.concurrent.TimeUnit.SECONDS));
+        delayed.setResult("PaddleOCR");
+        assertEquals("ML Kit",result.getNow(""));
+        assertEquals(1,fallbacks.get());
+    }
+
     private static PhoneAreas.Row row(String text,float left,float y,float right){
         return new PhoneAreas.Row(text,new RectF(left,y,right,y+.025f),"#242424","#FFFFFF",false);
     }

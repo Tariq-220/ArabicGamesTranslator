@@ -70,3 +70,34 @@ assert.equal(run().status, 'SESSION_FAILED');
 probeAt += 900;
 context.document.body = {innerText: 'Choose your Xbox console'};
 assert.equal(run().status, 'WAIT_VIDEO');
+
+context.document.querySelectorAll = () => [video];
+context.window.__arabicStatusOnly = false;
+context.window.__arabicCardsFull = true;
+let encodeCalls = 0, finishEncode;
+canvas.toBlob = callback => { encodeCalls++; finishEncode = callback; };
+context.FileReader = class {
+  readAsDataURL() { this.result = 'data:image/jpeg;base64,AA=='; this.onloadend(); }
+};
+video.currentTime += .1;
+assert.equal(run().status, 'WAIT_CAPTURE');
+assert.equal(run().status, 'WAIT_CAPTURE');
+assert.equal(encodeCalls, 1);
+finishEncode({size: 4});
+const asyncFrame = run();
+assert.equal(asyncFrame.status, 'FRAME');
+assert.equal(asyncFrame.full, true);
+assert.equal(asyncFrame.aspect, 16 / 9);
+assert.equal(encodeCalls, 1);
+video.currentTime += .1;
+assert.equal(run().status, 'WAIT_CAPTURE');
+assert.equal(encodeCalls, 2);
+probeAt += 500;
+finishEncode({size: 4});
+assert.equal(run().status, 'WAIT_FRAME', 'A delayed JPEG must not be read after the scene has moved on.');
+video.currentTime += .1;
+assert.equal(run().status, 'WAIT_CAPTURE');
+probeAt += 1100;
+assert.equal(run().status, 'FRAME', 'A lost encoder callback must not stall the live capture.');
+finishEncode({size: 4});
+assert.equal(run().status, 'WAIT_FRAME', 'A late callback must not replace the recovery frame.');

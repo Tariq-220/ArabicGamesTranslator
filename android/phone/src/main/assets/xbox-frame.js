@@ -50,7 +50,18 @@
     }
     state = window.__arabicGameReader = {video, stream: video.srcObject, count: null, canvas: document.createElement('canvas')};
   }
-  if (state.count === count) return output('WAIT_FRAME');
+  const completed = state.completed;
+  state.completed = null;
+  const frame = completed && completed.locked === locked && (completed.full || !full && completed.rect === rect.join(':'))
+    && Date.now() - completed.capturedAt <= (locked ? 650 : 450) ? completed : null;
+  const available = status => frame ? output('FRAME', frame.payload) : output(status);
+  if (state.pending) {
+    if (Date.now() - state.pending.at < 1000) return available('WAIT_CAPTURE');
+    state.pending = null;
+    state.useSync = true;
+    state.count = null;
+  }
+  if (state.count === count) return available('WAIT_FRAME');
   try {
     // Crop before transferring a frame to Android: subtitle area only, no entire-screen copy.
     const sx = Math.floor(video.videoWidth * rect[0]), sy = Math.floor(video.videoHeight * rect[1]);
@@ -60,9 +71,39 @@
     if (canvas.width !== w) canvas.width = w;
     if (canvas.height !== h) canvas.height = h;
     canvas.getContext('2d').drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
-    let image = canvas.toDataURL('image/jpeg', locked ? .67 : .80);
+    const quality = locked ? .67 : .80;
+    const payload = {full, aspect: video.videoWidth / video.videoHeight, dialogueBounds: window.__arabicBounds};
+    const capturedAt = Date.now();
+    if (!state.useSync && typeof canvas.toBlob === 'function' && typeof FileReader !== 'undefined') {
+      const job = {at: capturedAt};
+      state.pending = job;
+      const active = () => state.pending === job && window.__arabicGameReader === state;
+      const release = () => { if (active()) state.pending = null; };
+      const encode = (q, retry) => canvas.toBlob(blob => {
+        if (!active() || !blob) { release(); return; }
+        if (blob.size >= 590000) {
+          if (retry) {
+            try { encode(.50, false); } catch (e) { release(); }
+          } else release();
+          return;
+        }
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          if (active() && typeof reader.result === 'string') {
+            payload.image = reader.result;
+            state.completed = {payload, capturedAt, locked, full, rect: rect.join(':')};
+          }
+          release();
+        };
+        try { reader.readAsDataURL(blob); } catch (e) { release(); }
+      }, 'image/jpeg', q);
+      try { encode(quality, true); } catch (e) { release(); throw e; }
+      state.count = count;
+      return available('WAIT_CAPTURE');
+    }
+    let image = canvas.toDataURL('image/jpeg', quality);
     if (image.length >= 800000) image = canvas.toDataURL('image/jpeg', .50);
     state.count = count;
-    return output('FRAME', {image,full,aspect: video.videoWidth / video.videoHeight,dialogueBounds: window.__arabicBounds});
+    return output('FRAME', Object.assign(payload, {image}));
   } catch (e) { return output(e && e.name === 'SecurityError' ? 'CAPTURE_BLOCKED' : 'WAIT_CAPTURE'); }
 })();

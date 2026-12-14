@@ -191,13 +191,17 @@ public final class CaptureService extends Service {
    .addOnSuccessListener(v->{if(closed||modelGeneration!=downloadingGeneration)return;modelDownloading=false;ready=true;Status.modelReady=true;Status.message="النموذج جاهز للجلسة. شغّل قراءة الفيديو بعد ظهور اللعبة.";})
    .addOnFailureListener(e->{if(closed||modelGeneration!=downloadingGeneration)return;modelDownloading=false;ready=false;Status.message="تعذر تجهيز النموذج للجلسة. افحص تنزيله من الصفحة الرئيسية ثم أعد فتح Xbox المباشر.";});
  }
- static void pauseDirect(){CaptureService s=current;if(s!=null&&s.directActive){s.epoch++;s.resetDialogueRecovery();s.localQueue.reset();s.gate.absent();s.lease.clear();Status.arabic="";if(s.server!=null)s.server.clear();}}
+ static void pauseDirect(){
+  CaptureService s=current;
+  if(s==null||!s.directActive)return;
+  s.epoch++;s.resetDialogueRecovery();s.localQueue.reset();s.gate.absent();s.lease.clear();
+  Status.arabic="";
+  if(s.areas!=null)s.areas.sourceUnavailable();
+  if(s.server!=null)s.server.clear();
+ }
  static void xboxVideoUnavailable(){
   CaptureService s=current;
-  if(s!=null&&"xbox".equals(s.directSource)){
-   pauseDirect();
-   if(s.areas!=null)s.areas.sourceUnavailable();
-  }
+  if(s!=null&&"xbox".equals(s.directSource))pauseDirect();
  }
  private volatile long lastXboxArea;
  static boolean xboxAreaDue(long now,long previous,boolean warm){return now-previous>=(warm?650:310);}
@@ -208,16 +212,10 @@ public final class CaptureService extends Service {
   CaptureService s=current;
   return s!=null&&s.areas!=null&&(s.areas.needsVisualFrame()||s.xboxAreaDue(SystemClock.elapsedRealtime())&&s.areas.needsFrame());
  }
- private boolean readXboxArea(Bitmap frame,long now){
-  if(areas==null)return false;
+ private void readXboxArea(Bitmap frame,long now){
+  if(areas==null)return;
   areas.verifyFrame(frame);
-  if(!xboxAreaDue(now))return false;
-  AtomicBoolean released=new AtomicBoolean();
-  Runnable release=()->{if(released.compareAndSet(false,true))busy.set(false);};
-  if(!areas.offer(frame,()->{frames.removeCallbacks(release);release.run();}))return false;
-  lastXboxArea=now;
-  if(!released.get())frames.postDelayed(release,625);
-  return true;
+  if(xboxAreaDue(now)&&areas.offer(frame,()->{}))lastXboxArea=now;
  }
  static boolean receivingFrames(){
   CaptureService service=current;
@@ -272,7 +270,7 @@ public final class CaptureService extends Service {
     if(rotation!=0){Matrix m=new Matrix();m.postRotate(rotation);Bitmap rotated=Bitmap.createBitmap(full,0,0,full.getWidth(),full.getHeight(),m,true);if(rotated!=full)full.recycle();full=rotated;}
     if(cropFull&&updatePreview)PhoneVideoPreview.publishBitmap(full);
     float[] region=capturedRegion==null?ReadingCards.primary(s):capturedRegion;
-    if(cropFull&&s.readXboxArea(full,now)){full.recycle();return;}
+    if(cropFull)s.readXboxArea(full,now);
     crop=cropFull?Bitmap.createBitmap(full,(int)(full.getWidth()*region[0]),(int)(full.getHeight()*region[1]),
         Math.max(1,(int)(full.getWidth()*region[2])),Math.max(1,(int)(full.getHeight()*region[3]))):full;
     if(crop!=full)full.recycle();

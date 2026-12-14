@@ -58,7 +58,8 @@ final class PaddleTextReader {
         }
     }
 
-    Text read(Bitmap input) throws Exception {
+    Text read(Bitmap input,java.util.function.BooleanSupplier cancelled) throws Exception {
+        if(cancelled.getAsBoolean())return new Text("",List.of());
         int width = input.getWidth(), height = input.getHeight();
         if (width < 2 || height < 2) return new Text("", List.of());
         float scale = Math.min(DET_LIMIT / (float) Math.max(width, height), Math.max(1, 64f / Math.min(width, height)));
@@ -75,6 +76,7 @@ final class PaddleTextReader {
         List<Text.TextBlock> blocks = new ArrayList<>();
         StringBuilder full = new StringBuilder();
         for (PaddleOcrPost.Box box : boxes) {
+            if(cancelled.getAsBoolean())break;
             Rect source = new Rect(box.left() * width / dw, box.top() * height / dh,
                     Math.min(width, (int) Math.ceil(box.right() * (double) width / dw)),
                     Math.min(height, (int) Math.ceil(box.bottom() * (double) height / dh)));

@@ -22,7 +22,7 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=35)
 public class LiveTransitions0524Test {
-    @Test public void visibleMapClearsOnFirstChangedFrameBeforeAnotherOcrResult()throws Exception{
+    @Test public void visibleMapRenewsWithoutOcrAndClearsAfterConfirmedVisualChange()throws Exception{
         var context=RuntimeEnvironment.getApplication();
         context.getSharedPreferences("reading",0).edit().clear().commit();
         context.getSharedPreferences("area-memory",0).edit().clear().commit();
@@ -45,9 +45,21 @@ public class LiveTransitions0524Test {
             assertTrue(PhoneStability089Test.visible(events).isEmpty());
             areas.offer(original);
             assertEquals(java.util.Set.of("map"),PhoneStability089Test.visible(events));
-            tick(140);
+            long first=events.get(events.size()-1).getLong("revision");
+            for(int i=0;i<30;i++){
+                tick(240);
+                areas.offer(original);
+            }
+            assertTrue(events.get(events.size()-1).getLong("revision")>first);
+            assertEquals(java.util.Set.of("map"),PhoneStability089Test.visible(events));
+            tick(240);
             areas.offer(changed);
-            assertTrue(PhoneStability089Test.visible(events).isEmpty());
+            assertEquals(java.util.Set.of("map"),PhoneStability089Test.visible(events));
+            tick(240);
+            areas.offer(original);
+            assertEquals(java.util.Set.of("map"),PhoneStability089Test.visible(events));
+            tick(240);
+            areas.offer(changed);
             tick(240);
             areas.offer(changed);
             assertTrue(PhoneStability089Test.visible(events).isEmpty());
@@ -78,7 +90,7 @@ public class LiveTransitions0524Test {
             areas.offer(changed);
             pending.complete("اطلب منه إحضار المستندات.");
             assertTrue(events.isEmpty());
-            tick(140);
+            tick(240);
             areas.offer(changed);
             assertTrue(events.isEmpty());
         } finally {original.recycle();changed.recycle();}
@@ -99,6 +111,32 @@ public class LiveTransitions0524Test {
         assertEquals(2,selected.stream().filter(r->r.description).count());
         assertEquals("رفع مستوى المطلوبية",MenuEvidence.readyCheat("Raise Wanted Level"));
         assertNotNull(MenuEvidence.readyCheat("To unlock: Lose a 3-star wanted level 50 times."));
+    }
+
+    @Test public void parsesCheatLockIconsFromLogAndKeepsMatchingListRows(){
+        var before=MenuEvidence.cheatRows(List.of(
+                row("6 Golden Hour",.07f,.22f,.20f,.24f),
+                row("a Powdered Sugar",.07f,.27f,.20f,.29f),
+                row("a Pinhole",.07f,.32f,.20f,.34f),
+                row("G Neon Jungle",.07f,.37f,.20f,.39f),
+                row("Applies a golden filter with a widescreen aspect ratio.",.66f,.28f,.94f,.31f),
+                row("COMPLETED",.66f,.87f,.75f,.89f)),r->r.box);
+        assertEquals("Golden Hour",before.get(0).source);
+        assertEquals("Neon Jungle",before.get(3).source);
+        assertNotNull(MenuEvidence.readyCheat(before.get(0).source));
+        assertFalse(before.stream().anyMatch(r->r.source.equals("COMPLETED")));
+        var after=MenuEvidence.cheatRows(List.of(
+                row("6 Golden Hour",.07f,.22f,.20f,.24f),
+                row("a Powdered Sugar",.07f,.27f,.20f,.29f),
+                row("To unlock: Spend 4 hours holding hands.",.66f,.33f,.94f,.36f)),r->r.box);
+        MenuEvidence.retainCheatLabels(before,after,r->r.box);
+        assertEquals(5,after.size());
+        assertEquals(1,after.stream().filter(r->r.description).count());
+        assertTrue(after.stream().anyMatch(r->r.source.equals("Pinhole")));
+        var otherTab=MenuEvidence.cheatRows(List.of(row("6 Drunk",.07f,.22f,.20f,.24f)),r->r.box);
+        MenuEvidence.retainCheatLabels(before,otherTab,r->r.box);
+        assertEquals(1,otherTab.size());
+        assertEquals("Drunk",otherTab.get(0).source);
     }
 
     @Test public void wakeFromNotificationKeepsTheLockedSessionAndSlowerCapture(){

@@ -20,6 +20,8 @@ final class MenuEvidence {
     private static final Set<String> PROGRESS_CARDS=Set.of("statistics","vehicles","weapons","animals","cheats");
     private static final Pattern TAB_WORDS=Pattern.compile(
         "(?i)\\b(?:screen filters|spawn vehicle|environment|combat|player|jason (?:and|&) lucia|map|brief|progress)\\b");
+    private static final Pattern LOCK = Pattern.compile("^[6aAgG]\\s+(?=[A-Z])");
+    private static final Pattern TAB_BUTTON = Pattern.compile("(?i)\\s+(?:RB|LB|L1|R1)$");
     private static final Map<String,String> EXTRA=Map.ofEntries(
         Map.entry("progress cheats","التقدّم / رموز الغش"),Map.entry("cheats","رموز الغش"),
         Map.entry("player","اللاعب"),Map.entry("combat","القتال"),Map.entry("spawn vehicle","استدعاء مركبة"),
@@ -31,6 +33,14 @@ final class MenuEvidence {
         Map.entry("unlimited nitrous","نيتروس غير محدود"),Map.entry("completed","مكتمل"),
         Map.entry("unavailable","غير متاح"),Map.entry("statistics","الإحصائيات"),
         Map.entry("vehicles","المركبات"),Map.entry("weapons","الأسلحة"),Map.entry("animals","الحيوانات"),
+        Map.entry("golden hour","الساعة الذهبية"),Map.entry("powdered sugar","سكّر ناعم"),
+        Map.entry("pinhole","الثقب الدقيق"),Map.entry("neon jungle","غابة النيون"),
+        Map.entry("yesteryear","أيام زمان"),Map.entry("cataclysm","الكارثة"),
+        Map.entry("videotape","شريط فيديو"),Map.entry("dark mirror","المرآة المعتمة"),
+        Map.entry("migraine","الصداع النصفي"),Map.entry("dollhouse","بيت الدمى"),
+        Map.entry("applies a golden filter with a widescreen aspect ratio","يُضفي لونًا ذهبيًا على الصورة بنسبة عرض عريضة."),
+        Map.entry("to unlock spend 4 hours holding hands","للفتح: اقضِ أربع ساعات وأنت تمسك بيد شريكك."),
+        Map.entry("raises your level of heat across the map","يرفع مستوى ملاحقتك في جميع أنحاء الخريطة."),
         Map.entry("raises your wanted level across the map","يرفع مستوى مطلوبيتك في جميع أنحاء الخريطة."),
         Map.entry("to unlock lose a 3 star wanted level 50 times","للفتح: تخلّص من مطاردة بثلاث نجوم 50 مرة."));
 
@@ -46,6 +56,13 @@ final class MenuEvidence {
         List<PhoneAreas.Row> separated=new ArrayList<>();
         for(var row:rows){
             row.source=canonical(row.source);
+            if(position.apply(row).centerY()<=.15f){
+                String label=TAB_BUTTON.matcher(row.source).replaceFirst("");
+                if(!label.equals(row.source)&&CHEAT_TABS.contains(key(label))){
+                    row.box.right=row.box.left+row.box.width()*label.length()/row.source.length();
+                    row.source=label;
+                }
+            }
             var matches=TAB_WORDS.matcher(row.source);
             if(position.apply(row).centerY()>.15f||key(row.source).contains("cheats")||!matches.find()){
                 separated.add(row);
@@ -82,20 +99,45 @@ final class MenuEvidence {
         for(var row:rows){
             RectF box=position.apply(row);
             if(!row.source.matches(".*[A-Za-z].*"))continue;
-            if(box.centerX()>.61f&&box.centerY()>=.24f&&box.centerY()<=.48f){
+            float y=box.centerY();
+            String label=key(row.source);
+            if(y<=.15f){if(CHEAT_TABS.contains(label)||label.equals("progress cheats")||label.equals("cheats"))labels.add(row);continue;}
+            if(box.left>.57f&&y>=.16f&&y<.25f&&!label.equals("completed")){
+                row.detailTitle=true;labels.add(row);continue;
+            }
+            if(box.left>.57f&&y>=.25f&&y<.56f){
                 if(row.source.split("\\s+").length>=3||!details.isEmpty())details.add(row);
                 continue;
             }
-            if(box.centerY()<=.15f||box.centerX()<.52f&&box.centerY()<.84f
-                    ||readyCheat(row.source)!=null)labels.add(row);
+            if(box.left<.44f&&box.centerX()<.55f&&y<.84f){
+                var lock=LOCK.matcher(row.source);
+                if(lock.find()){
+                    row.box.left+=row.box.width()*lock.end()/row.source.length();
+                    row.source=row.source.substring(lock.end());
+                }
+                labels.add(row);
+            }
         }
         for(var row:MapCardPolicy.paragraphs(details)){row.description=true;labels.add(row);}
         return labels;
     }
 
-    static String detailKey(List<PhoneAreas.Row> rows){
-        return rows.stream().filter(row->row.description).map(row->key(row.source))
-                .collect(java.util.stream.Collectors.joining("\n"));
+    static void retainCheatLabels(List<PhoneAreas.Row> before,List<PhoneAreas.Row> after,Function<PhoneAreas.Row,RectF> position){
+        List<PhoneAreas.Row> prior=before.stream().filter(row->cheatListLabel(row,position)).collect(java.util.stream.Collectors.toList());
+        List<PhoneAreas.Row> current=after.stream().filter(row->cheatListLabel(row,position)).collect(java.util.stream.Collectors.toList());
+        long anchors=prior.stream().filter(row->current.stream().anyMatch(next->sameCheatLabel(row,next))).count();
+        if(anchors<2)return;
+        for(var old:prior)if(current.stream().noneMatch(row->Math.abs(row.box.centerY()-old.box.centerY())<.023f))
+            after.add(old);
+    }
+
+    private static boolean cheatListLabel(PhoneAreas.Row row,Function<PhoneAreas.Row,RectF> position){
+        RectF box=position.apply(row);
+        return box.centerX()<.55f&&box.centerY()>.15f&&box.centerY()<.84f;
+    }
+
+    private static boolean sameCheatLabel(PhoneAreas.Row one,PhoneAreas.Row two){
+        return key(one.source).equals(key(two.source))&&Math.abs(one.box.centerY()-two.box.centerY())<.023f;
     }
 
     static List<PhoneAreas.Row> select(List<PhoneAreas.Row> input, Function<PhoneAreas.Row, RectF> screenBox) {
