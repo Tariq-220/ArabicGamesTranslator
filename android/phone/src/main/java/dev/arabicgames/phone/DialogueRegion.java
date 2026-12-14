@@ -13,6 +13,10 @@ final class DialogueRegion{
    return Math.min(55,configured);
   return configured;
  }
+ static int liveSettle(String text,int configured,boolean anchored){
+  int settled=settle(text,configured);
+  return anchored&&settled==55?0:settled;
+ }
  static boolean central(Rect b,int width,int height,float[] roi){float x=roi[0]+roi[2]*b.exactCenterX()/Math.max(1,width),y=roi[1]+roi[3]*b.exactCenterY()/Math.max(1,height);return x>=.18f&&x<=.82f&&y>=.48f;}
  static final class Line{final String text;final Rect box;Line(String text,Rect box){this.text=text;this.box=box;}}
  static final class Selection{final String text,reason;final int rawLines,accepted;final Rect bounds;final boolean labelled;Selection(String text,String reason,int rawLines,int accepted,Rect bounds,boolean labelled){this.text=text;this.reason=reason;this.rawLines=rawLines;this.accepted=accepted;this.bounds=bounds;this.labelled=labelled;}}

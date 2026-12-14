@@ -20,7 +20,7 @@ final class CaptionWitness {
         int[] pixels=read(crop,local);
         int low=255,high=0;
         for(int p:pixels){low=Math.min(low,p);high=Math.max(high,p);}
-        return high-low<65?null:new CaptionWitness(screen,pixels);
+        return high-low<45?null:new CaptionWitness(screen,pixels);
     }
 
     boolean changed(Bitmap frame){
@@ -33,9 +33,9 @@ final class CaptionWitness {
         for(int i=0;i<old.length;i++){
             int delta=Math.abs(old[i]-current[i]);
             difference+=delta;
-            if(delta>=58)strong++;
+            if(delta>=48)strong++;
         }
-        return difference>=old.length*31&&strong*4>=old.length;
+        return difference>=old.length*26&&strong*4>=old.length;
     }
 
     private static int[] read(Bitmap image,RectF box){

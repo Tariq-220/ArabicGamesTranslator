@@ -14,7 +14,7 @@ final class DialogueWorkQueue {
   while(!pending.isEmpty()){
    Job oldest=pending.peekFirst();
    long age=now-oldest.readDone;
-   if(age<2600&&(pending.size()==1||age<650))return take();
+   if(age<2000&&(pending.size()==1||age<400))return take();
    pending.removeFirst();
    PipelineMetrics.superseded.incrementAndGet();
   }
@@ -23,7 +23,7 @@ final class DialogueWorkQueue {
  synchronized boolean mayPresent(Job job,long now){
   if(!current(job))return false;
   Job next=pending.peekLast();
-  return next==null||next.readDone<=job.readDone||now-job.readDone<1800;
+  return next==null||next.readDone<=job.readDone||now-job.readDone<1150;
  }
  synchronized boolean working(){return running!=null||!pending.isEmpty();}
  synchronized boolean current(Job job){return running==job&&!job.cancelled;}

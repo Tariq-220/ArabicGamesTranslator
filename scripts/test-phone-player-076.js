@@ -55,3 +55,18 @@ video.play = () => { recoveryAttempts++; video.paused = false; video.currentTime
 assert.equal(run().status, 'FRAME', 'A notification wake on the lock screen can resume the same game video.');
 assert.equal(recoveryAttempts, 1);
 assert.equal(canvas.width, 1100, 'Locked full frames use the lower capture size.');
+context.window.__arabicLocked = false;
+context.window.__arabicStatusOnly = true;
+rect = {width: 240,height: 64};
+assert.equal(run().status, 'VIDEO_READY');
+context.document.querySelectorAll = () => [];
+let probeAt = Date.now();
+context.Date = {now: () => probeAt};
+context.document.body = {innerText: 'تعذر بدء جلسة بث اللعبة. تحقق من اتصالك بالإنترنت وحاول مجددًا.'};
+assert.equal(run().status, 'SESSION_FAILED');
+probeAt += 900;
+context.document.body = {innerText: "We couldn't start your streaming session. Try again."};
+assert.equal(run().status, 'SESSION_FAILED');
+probeAt += 900;
+context.document.body = {innerText: 'Choose your Xbox console'};
+assert.equal(run().status, 'WAIT_VIDEO');

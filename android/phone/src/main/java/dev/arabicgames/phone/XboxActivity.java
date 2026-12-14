@@ -24,7 +24,9 @@ public final class XboxActivity extends Activity {
  private final dev.arabicgames.ReadingSession reading=new dev.arabicgames.ReadingSession();
  private boolean pending,resumed,destroyed,toolsOpen;private int requestId;private long audioAt,pendingAt,nextUiRefresh,videoMissingAt;
  private boolean lockEligible;
- private long wakeRecoveryUntil;
+ private long wakeRecoveryUntil,lastXboxProbe;
+ private static final String XBOX_REMOTE_PLAY="https://www.xbox.com/remoteplay";
+ private Button retryXbox;
  private final Handler ui=new Handler(Looper.getMainLooper());
  private final BroadcastReceiver screenPower=new BroadcastReceiver(){
   @Override public void onReceive(Context context,Intent intent){
@@ -71,14 +73,21 @@ public final class XboxActivity extends Activity {
   caption.setVisibility(!ReadingOptions.showCaptions(XboxActivity.this)||arabic.isEmpty()||placed!=null&&!placed.optBoolean("clear")?View.GONE:View.VISIBLE);
    if(now-audioAt>700){applyAudio();audioAt=now;}
   }
-  if(!pending&&(reading.active()&&ReadingOptions.translationEnabled(XboxActivity.this)&&CaptureService.acceptsDirect()||!locked&&ReadingCardsActivity.previewActive)&&isXbox(browser.getUrl())){
+  boolean statusOnly=!locked&&resumed&&!reading.requested()&&!ReadingCardsActivity.previewActive&&now-lastXboxProbe>=1400;
+  if(!pending&&(statusOnly||reading.active()&&ReadingOptions.translationEnabled(XboxActivity.this)&&CaptureService.acceptsDirect()||!locked&&ReadingCardsActivity.previewActive)&&isXbox(browser.getUrl())){
    float[] captureBounds=CaptureService.dialogueBoundsForFrame();
-   pending=true;pendingAt=SystemClock.elapsedRealtime();final int callbackId=++requestId,generation=reading.generation();browser.evaluateJavascript("window.__arabicLocked="+locked+";window.__arabicWakeRecovery="+(locked&&now<wakeRecoveryUntil)+";window.__arabicCardsFull="+(locked?CaptureService.needsAuxiliaryFrame():fullFrameForCapture())+";window.__arabicBounds="+java.util.Arrays.toString(captureBounds==null?ReadingCards.primary(XboxActivity.this):captureBounds)+";window.__arabicRegion="+JSONObject.quote(getSharedPreferences("reading",0).getString("region","subtitles"))+";\n"+script,value->{
-    if(callbackId!=requestId)return;pending=false;if(destroyed||!reading.accepts(generation)&&!ReadingCardsActivity.previewActive)return;
+   if(statusOnly)lastXboxProbe=now;
+   pending=true;pendingAt=SystemClock.elapsedRealtime();final int callbackId=++requestId,generation=reading.generation();browser.evaluateJavascript("window.__arabicStatusOnly="+statusOnly+";window.__arabicLocked="+locked+";window.__arabicWakeRecovery="+(locked&&now<wakeRecoveryUntil)+";window.__arabicCardsFull="+(locked?CaptureService.needsAuxiliaryFrame():fullFrameForCapture())+";window.__arabicBounds="+java.util.Arrays.toString(captureBounds==null?ReadingCards.primary(XboxActivity.this):captureBounds)+";window.__arabicRegion="+JSONObject.quote(getSharedPreferences("reading",0).getString("region","subtitles"))+";\n"+script,value->{
+    if(callbackId!=requestId)return;pending=false;if(destroyed||!statusOnly&&!reading.accepts(generation)&&!ReadingCardsActivity.previewActive)return;
     try{
      Object raw=new JSONTokener(value).nextValue();if(!(raw instanceof String))return;JSONObject frame=new JSONObject((String)raw);
      switch(frame.getString("status")){
+      case "SESSION_FAILED":
+       xboxConnectionFailed();break;
+      case "VIDEO_READY":
+       retryXbox.setVisibility(View.GONE);break;
       case "FRAME":
+       retryXbox.setVisibility(View.GONE);
        videoMissingAt=0;wakeRecoveryUntil=0;
        double aspect=frame.optDouble("aspect",0);
        if(aspect>=.5&&aspect<=3&&aspect!=streamAspect){streamAspect=aspect;fitStream();}
@@ -121,6 +130,8 @@ public final class XboxActivity extends Activity {
   stopButton=Ui.button(this,controls,"إيقاف",false,()->{reading.stop();releaseLockedWake();requestId++;pending=false;CaptureService.pauseDirect();updateButtons();Status.message="الترجمة متوقفة بطلبك.";});weight(stopButton,.65f);
   soundButton=Ui.button(this,controls,"",false,()->{phoneMuted=!phoneMuted;getPreferences(0).edit().putBoolean("phoneMuted",phoneMuted).apply();applyAudio();updateButtons();});weight(soundButton,1.4f);root.addView(controls);updateButtons();
   root.addView(new ConnectionBar(this));
+  retryXbox=Ui.button(this,root,"إعادة اتصال Xbox",false,this::retryXboxConnection);
+  retryXbox.setVisibility(View.GONE);
   status=Ui.text(this,"اختر جهاز Xbox، ثم اضغط بدء الترجمة بعد ظهور اللعبة.",12);status.setMaxLines(3); // Details remain available from the session menu; fixed ConnectionBar stays visible.
   FrameLayout video=new FrameLayout(this);videoHost=video;root.addView(video,new LinearLayout.LayoutParams(-1,0,1));
   areaLayer=new AreaCaptionLayer(this);
@@ -128,6 +139,9 @@ public final class XboxActivity extends Activity {
   CookieManager.getInstance().setAcceptCookie(true);CookieManager.getInstance().setAcceptThirdPartyCookies(browser,true);
   browser.setWebViewClient(new WebViewClient(){
    @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return !"https".equals(request.getUrl().getScheme());}
+   @Override public void onReceivedError(WebView view,WebResourceRequest request,WebResourceError error){
+    if(request.isForMainFrame()&&isXbox(request.getUrl().toString()))xboxConnectionFailed();
+   }
    @Override public void onPageFinished(WebView view,String url){if(!isXbox(url))Status.message="أكمل الدخول في صفحة Microsoft الرسمية.";else applyAudio();}
   });browser.setWebChromeClient(new WebChromeClient(){@Override public void onPermissionRequest(PermissionRequest request){request.deny();}});
   video.addView(new XboxViewport(this,browser),new FrameLayout.LayoutParams(-1,-1));
@@ -140,7 +154,21 @@ public final class XboxActivity extends Activity {
   sessionContent.addView(root,new FrameLayout.LayoutParams(-1,-1));
   PhoneInsets.fit(sessionContent);setContentView(sessionContent);
   try{script=asset("xbox-frame.js");audioScript=asset("phone-audio.js");}catch(Exception e){Status.message="تعذر تحميل قارئ الفيديو.";finish();return;}
-  startForegroundService(new Intent(this,CaptureService.class).setAction("direct"));browser.loadUrl("https://www.xbox.com/remoteplay");
+  startForegroundService(new Intent(this,CaptureService.class).setAction("direct"));browser.loadUrl(XBOX_REMOTE_PLAY);
+ }
+ private void xboxConnectionFailed(){
+  Status.message="تعذر بدء جلسة Xbox. أعد فتح Remote Play وتحقق من اتصال الجهاز.";
+  if(retryXbox.getVisibility()!=View.VISIBLE){
+   retryXbox.setVisibility(View.VISIBLE);
+   CaptureService.xboxVideoUnavailable();
+  }
+ }
+ private void retryXboxConnection(){
+  requestId++;pending=false;videoMissingAt=0;streamAspect=0;lastXboxProbe=0;
+  retryXbox.setVisibility(View.GONE);
+  PhoneVideoPreview.clear();CaptureService.xboxVideoUnavailable();fitStream();
+  browser.loadUrl(XBOX_REMOTE_PLAY);
+  Status.message="يُفتح Xbox Remote Play مجددًا. اختر جهازك بعد تحميل الصفحة.";
  }
  private void fitStream(){
   if(videoHost==null||browser==null||videoHost.getWidth()==0||videoHost.getHeight()==0)return;
@@ -156,6 +184,11 @@ public final class XboxActivity extends Activity {
  private String asset(String name)throws IOException{try(InputStream in=getAssets().open(name)){ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1)out.write(b,0,n);return out.toString(StandardCharsets.UTF_8.name());}}
  private void applyAudio(){if(browser!=null&&audioScript!=null&&isXbox(browser.getUrl()))browser.evaluateJavascript("window.__arabicPhoneMuted="+phoneMuted+";\n"+audioScript,null);}
  private void menu(View anchor){PopupMenu menu=new PopupMenu(this,anchor);
+  menu.getMenu().add("إعادة اتصال Xbox").setOnMenuItemClickListener(item->{retryXboxConnection();return true;});
+  menu.getMenu().add("فتح Xbox Remote Play في المتصفح").setOnMenuItemClickListener(item->{
+   try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(XBOX_REMOTE_PLAY)));}catch(ActivityNotFoundException ignored){}
+   return true;
+  });
   menu.getMenu().add("إطفاء بحساس القرب / حماية OLED").setOnMenuItemClickListener(item->{displayOptions();return true;});
   android.view.MenuItem lock=menu.getMenu().add("متابعة الترجمة عند قفل الشاشة");
   lock.setCheckable(true).setChecked(keepAtLock());

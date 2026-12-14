@@ -315,7 +315,7 @@ public final class CaptureService extends Service {
       if(remembered!=null){Status.source=text;publishReady(text,remembered,now,readDone,generation,"ذاكرة الجهاز");return;}
      }
      int settle=isLocal()?LocalTiming.settle(this):ReadingOptions.settleMs(this);
-     if(!gate.accept(text,now,DialogueRegion.settle(text,settle))){CardDiagnostics.state("dialogue","بانتظار استقرار الحوار");PipelineLog.event("dialogue","settling","بانتظار ثبات النص قبل إرساله",text);busy.set(false);return;}
+     if(!gate.accept(text,now,DialogueRegion.liveSettle(text,settle,selection.labelled))){CardDiagnostics.state("dialogue","بانتظار استقرار الحوار");PipelineLog.event("dialogue","settling","بانتظار ثبات النص قبل إرساله",text);busy.set(false);return;}
      Status.source=text;
      CardDiagnostics.state("dialogue","جارٍ الترجمة");String known=gate.cached(text);
      if(known!=null){publishReady(text,known,now,readDone,generation,"ذاكرة الترجمة — "+(engine!=null&&engine.cloud()?engine.label():"محلي"));return;}

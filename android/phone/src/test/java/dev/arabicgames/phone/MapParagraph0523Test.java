@@ -91,7 +91,7 @@ public class MapParagraph0523Test {
         try(PhoneAreas areas=new PhoneAreas(context,text->CompletableFuture.completedFuture("نص"),events::add,null)){
             PhoneStability089Test.accept(areas,0,List.of(menuRow("Map",.25f),menuRow("Game",.32f),
                     menuRow("Store",.39f),menuRow("Help",.46f)));
-            assertEquals(5600,events.get(events.size()-1).optInt("duration"));
+            assertEquals(3100,events.get(events.size()-1).optInt("duration"));
             PhoneStability089Test.accept(areas,0,List.of());
             assertEquals(java.util.Set.of("menu"),PhoneStability089Test.visible(events));
             PhoneStability089Test.accept(areas,0,List.of());

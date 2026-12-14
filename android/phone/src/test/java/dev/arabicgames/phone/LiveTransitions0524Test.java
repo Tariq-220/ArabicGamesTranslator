@@ -22,7 +22,7 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=35)
 public class LiveTransitions0524Test {
-    @Test public void visibleMapClearsOnTwoChangedFramesBeforeAnotherOcrResult()throws Exception{
+    @Test public void visibleMapClearsOnFirstChangedFrameBeforeAnotherOcrResult()throws Exception{
         var context=RuntimeEnvironment.getApplication();
         context.getSharedPreferences("reading",0).edit().clear().commit();
         context.getSharedPreferences("area-memory",0).edit().clear().commit();
@@ -42,12 +42,45 @@ public class LiveTransitions0524Test {
             accept.invoke(areas,state,0L,List.of(row("MEET WITH ABE",.20f,.1f,.50f,.15f),
                     row("Go to his office this evening.",.20f,.18f,.55f,.216f)),original);
             tick(240);
+            assertTrue(PhoneStability089Test.visible(events).isEmpty());
+            areas.offer(original);
             assertEquals(java.util.Set.of("map"),PhoneStability089Test.visible(events));
+            tick(140);
             areas.offer(changed);
-            assertEquals(java.util.Set.of("map"),PhoneStability089Test.visible(events));
+            assertTrue(PhoneStability089Test.visible(events).isEmpty());
             tick(240);
             areas.offer(changed);
             assertTrue(PhoneStability089Test.visible(events).isEmpty());
+        } finally {original.recycle();changed.recycle();}
+    }
+
+    @Test public void aMapTranslationReturningAfterExitIsNeverPublished()throws Exception{
+        var context=RuntimeEnvironment.getApplication();
+        context.getSharedPreferences("reading",0).edit().clear().commit();
+        context.getSharedPreferences("area-memory",0).edit().clear().commit();
+        JSONObject bounds=ReadingCards.box(0,0,1,1);
+        ReadingCards.save(context,new JSONArray().put(ReadingCards.card("map","Map","map",bounds,bounds,true)));
+        Bitmap original=Bitmap.createBitmap(640,360,Bitmap.Config.ARGB_8888);
+        Bitmap changed=Bitmap.createBitmap(640,360,Bitmap.Config.ARGB_8888);
+        original.eraseColor(Color.BLACK);
+        changed.eraseColor(Color.BLACK);
+        for(int y=33;y<58;y++)
+            for(int x=120;x<325;x++)if(x%15<8)original.setPixel(x,y,Color.WHITE);
+        List<JSONObject> events=new ArrayList<>();
+        var pending=new CompletableFuture<String>();
+        try(PhoneAreas areas=new PhoneAreas(context,s->pending,events::add,null)){
+            Object state=((List<?>)ReflectionHelpers.getField(areas,"states")).get(0);
+            var accept=PhoneAreas.class.getDeclaredMethod("accept",state.getClass(),long.class,List.class,Bitmap.class);
+            accept.setAccessible(true);
+            accept.invoke(areas,state,0L,List.of(row("MEET WITH ABE",.20f,.1f,.50f,.15f),
+                    row("Ask him to bring the test documents.",.20f,.18f,.55f,.216f)),original);
+            tick(240);
+            areas.offer(changed);
+            pending.complete("اطلب منه إحضار المستندات.");
+            assertTrue(events.isEmpty());
+            tick(140);
+            areas.offer(changed);
+            assertTrue(events.isEmpty());
         } finally {original.recycle();changed.recycle();}
     }
 
@@ -75,6 +108,7 @@ public class LiveTransitions0524Test {
         assertEquals(180,XboxActivity.playbackDelay(83,true));
         assertEquals(83,XboxActivity.playbackDelay(83,false));
         assertEquals(55,DialogueRegion.settle("Jason: We can take another road out of here",120));
+        assertEquals(0,DialogueRegion.liveSettle("Jason: We can take another road out of here",120,true));
         assertEquals(120,DialogueRegion.settle("Jason: We can get out of here if",120));
     }
 

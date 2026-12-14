@@ -19,7 +19,19 @@
     }
     return v.readyState >= 2 && !v.paused && v.videoWidth > 0;
   });
-  if (!videos.length) return output('WAIT_VIDEO');
+  if (!videos.length) {
+    const now = Date.now(), checked = window.__arabicXboxStatusCheck;
+    if (checked && now - checked.at < 850) return output(checked.status);
+    const body = document.body && document.body.innerText;
+    const message = (body || '').replace(/\s+/g,' ').toLowerCase();
+    const refused = /(?:couldn['’]t|could not|unable to|can['’]t|cannot|failed to) start (?:a |your |the )?(?:game |streaming |remote play |stream )?session/.test(message) ||
+      /(?:تعذر|يتعذر) بدء جلسة (?:بث|لعب)|لم نتمكن من بدء جلسة/.test(message);
+    const status = refused ? 'SESSION_FAILED' : 'WAIT_VIDEO';
+    window.__arabicXboxStatusCheck = {at: now, status};
+    return output(status);
+  }
+  window.__arabicXboxStatusCheck = null;
+  if (window.__arabicStatusOnly) return output('VIDEO_READY');
   const video = videos.reduce((a,b) => a.videoWidth*a.videoHeight >= b.videoWidth*b.videoHeight ? a : b);
   // WebView may report zero/stale quality counters for a live MediaStream.
   // Playback time is an independent progress signal; never rely on the counter alone.
