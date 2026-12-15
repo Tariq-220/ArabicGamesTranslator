@@ -9,7 +9,7 @@ import java.util.concurrent.*;
 
 /** Bounded private history; no frame, account data or API credentials. */
 final class DialogueStore {
- private static DialogueStore instance;
+ private static volatile DialogueStore instance;
  static synchronized DialogueStore get(Context c){if(instance==null)instance=new DialogueStore(new File(c.getFilesDir(),"dialogue-history.json"));return instance;}
  interface Sink{void write(File file,String json)throws IOException;}
  private final Sink sink;
@@ -26,6 +26,12 @@ final class DialogueStore {
   }
  }
  String remembered(String game,String source){return memory.get(game,source);}
+ void rememberArea(String game,String source,String arabic){
+  if(TranslationQuality.warning(source,arabic).isEmpty()&&!FormalArabic.needsRephrase(source,arabic))
+   memory.rememberIfAbsent(game,source,arabic);
+ }
+ static void checkpointLoaded(){DialogueStore loaded=instance;if(loaded!=null)loaded.checkpoint();}
+ void checkpoint(){memory.checkpoint();}
  private void remember(String game,String source,String arabic,String engine,String warning){
   if(warning.isEmpty()&&(DialogueMemory.isDeepL(engine)||(!engine.startsWith("ذاكرة")&&!engine.startsWith("ترجمة محفوظة")&&memory.get(game,source)==null)))memory.remember(game,source,arabic);
  }

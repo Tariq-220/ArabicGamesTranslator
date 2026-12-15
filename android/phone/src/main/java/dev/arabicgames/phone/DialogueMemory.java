@@ -49,11 +49,22 @@ final class DialogueMemory {
     }
 
     synchronized void remember(String game, String source, String arabic) {
-        if (game.trim().isEmpty() || source.trim().isEmpty() || source.length() > 500 || arabic.length() > 800) return;
+        if (game.trim().isEmpty() || source.trim().isEmpty() || source.length() > 1200 || arabic.length() > 1800) return;
         String key = key(game, source);
         if (arabic.equals(entries.get(key))) return;
         store(key, arabic);
         writer.execute(() -> append(key, arabic));
+    }
+
+    synchronized void rememberIfAbsent(String game,String source,String arabic) {
+        if(!entries.containsKey(key(game,source)))remember(game,source,arabic);
+    }
+
+    void checkpoint() {
+        writer.execute(()->{
+            if(file.length()<=COMPACT_BYTES*3/4)return;
+            try { compact(); } catch(IOException ignored) {}
+        });
     }
 
     synchronized void forget(String game, String source, String arabic) {

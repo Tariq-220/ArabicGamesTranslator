@@ -25,7 +25,8 @@ final class PipelineLog{
  }catch(JSONException ignored){}}
  synchronized JSONArray snapshot(){try{return new JSONArray(new JSONArray(events).toString());}catch(JSONException e){return new JSONArray();}}
  synchronized void clear(){events.clear();changed();}
- private void changed(){revision++;if(scheduled)return;scheduled=true;writer.schedule(this::persist,1000,TimeUnit.MILLISECONDS);}
+ private void changed(){revision++;if(scheduled)return;scheduled=true;writer.schedule(this::persist,8,TimeUnit.SECONDS);}
  private void persist(){String text;long saved;synchronized(this){text=new JSONArray(events).toString();saved=revision;}try{sink.write(file,text);}catch(IOException ignored){}synchronized(this){scheduled=false;if(saved!=revision)changed();}}
+ static synchronized void checkpoint(){if(active!=null)active.writer.execute(active::persist);}
  void flush()throws Exception{writer.submit(this::persist).get(5,TimeUnit.SECONDS);}
 }

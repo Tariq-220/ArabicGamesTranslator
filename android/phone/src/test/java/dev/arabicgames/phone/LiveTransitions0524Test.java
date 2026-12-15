@@ -139,12 +139,65 @@ public class LiveTransitions0524Test {
         assertEquals("Drunk",otherTab.get(0).source);
     }
 
+    @Test public void robberiesSidebarIsSuppressedWithoutRemovingItsTabsOrOtherMenus(){
+        var tabs=List.of(row("Map",.47f,.025f,.51f,.05f),row("Brief",.53f,.025f,.58f,.05f));
+        var robbery=new ArrayList<>(tabs);
+        robbery.add(row("ROBBERIES",.03f,.095f,.16f,.12f));
+        robbery.add(row("Fence Stolen Goods",.05f,.25f,.22f,.28f));
+        assertEquals(List.of("Map","Brief"),MenuEvidence.select(robbery,r->r.box).stream().map(r->r.source).toList());
+        var story=new ArrayList<>(tabs);
+        story.add(row("STORY",.03f,.08f,.16f,.11f));
+        story.add(row("OPTIONAL",.03f,.21f,.16f,.23f));
+        story.add(row("Meet With Abe",.05f,.28f,.22f,.30f));
+        story.add(row("Wait at the Cafe",.05f,.35f,.22f,.38f));
+        assertTrue(MenuEvidence.select(story,r->r.box).stream().anyMatch(r->r.source.equals("Meet With Abe")));
+    }
+
+    @Test public void learningPersistsCardTranslationsWithoutReplacingReviewedText()throws Exception{
+        var folder=java.nio.file.Files.createTempDirectory("area-session");
+        var file=folder.resolve("history.json").toFile();
+        var store=new DialogueStore(file);
+        String source="Tap again to lower the volume";
+        store.rememberArea("Grand Theft Auto VI",source,"اضغط مرة أخرى لخفض الصوت.");
+        store.rememberArea("Grand Theft Auto VI",source,"اضغط زرًا آخر.");
+        store.rememberArea("Grand Theft Auto VI","Select a mode","Select a mode");
+        store.checkpoint();
+        store.flush();
+        var reopened=new DialogueStore(file);
+        assertEquals("اضغط مرة أخرى لخفض الصوت.",reopened.remembered("Grand Theft Auto VI",source));
+        assertNull(reopened.remembered("Red Dead Redemption 2",source));
+        assertNull(reopened.remembered("Grand Theft Auto VI","Select a mode"));
+    }
+
+    @Test public void aTipGetsItsReadingTimeEvenIfTheSourceDisappearsWhileTranslating()throws Exception{
+        var context=RuntimeEnvironment.getApplication();
+        context.getSharedPreferences("reading",0).edit().clear().commit();
+        JSONObject bounds=ReadingCards.box(0,0,1,1);
+        ReadingCards.save(context,new JSONArray().put(ReadingCards.card("tip","Tip","tip",bounds,bounds,true)));
+        List<JSONObject> events=new ArrayList<>();
+        var pending=new CompletableFuture<String>();
+        try(PhoneAreas areas=new PhoneAreas(context,text->pending,events::add,null)){
+            PhoneStability089Test.accept(areas,0,List.of(
+                row("Keep your eyes on the target",.1f,.18f,.4f,.205f),
+                row("and then wait for the signal.",.1f,.212f,.4f,.237f)));
+            tick(400);
+            PhoneStability089Test.accept(areas,0,List.of());
+            pending.complete("ابق عينيك على الهدف وانتظر الإشارة.");
+            assertFalse(events.isEmpty());
+            assertTrue(events.get(events.size()-1).getLong("duration")>=2400);
+            tick(1000);
+            PhoneStability089Test.accept(areas,0,List.of());
+            assertEquals(java.util.Set.of("tip"),PhoneStability089Test.visible(events));
+        }
+    }
+
     @Test public void wakeFromNotificationKeepsTheLockedSessionAndSlowerCapture(){
         assertTrue(XboxActivity.lockSurface(false,false));
         assertTrue(XboxActivity.lockSurface(true,true));
         assertFalse(XboxActivity.lockSurface(true,false));
-        assertEquals(180,XboxActivity.playbackDelay(83,true));
-        assertEquals(83,XboxActivity.playbackDelay(83,false));
+        assertEquals(83,XboxActivity.playbackDelay(83,true));
+        assertEquals(105,XboxActivity.playbackDelay(83,false));
+        assertEquals(180,XboxActivity.playbackDelay(180,true));
         assertEquals(55,DialogueRegion.settle("Jason: We can take another road out of here",120));
         assertEquals(0,DialogueRegion.liveSettle("Jason: We can take another road out of here",120,true));
         assertEquals(120,DialogueRegion.settle("Jason: We can get out of here if",120));

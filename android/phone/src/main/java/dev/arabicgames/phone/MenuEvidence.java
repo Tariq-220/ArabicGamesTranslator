@@ -140,6 +140,13 @@ final class MenuEvidence {
         return key(one.source).equals(key(two.source))&&Math.abs(one.box.centerY()-two.box.centerY())<.023f;
     }
 
+    static boolean robberiesSidebar(List<PhoneAreas.Row> input,Function<PhoneAreas.Row,RectF> position){
+        return input.stream().anyMatch(row->{
+            RectF box=position.apply(row);
+            return box.centerX()<.28f&&box.centerY()<.18f&&key(row.source).equals("robberies");
+        });
+    }
+
     static List<PhoneAreas.Row> select(List<PhoneAreas.Row> input, Function<PhoneAreas.Row, RectF> screenBox) {
         List<PhoneAreas.Row> sidebar = new ArrayList<>();
         List<PhoneAreas.Row> tabs = new ArrayList<>();
@@ -153,7 +160,9 @@ final class MenuEvidence {
                     && PAUSE_ITEM.matcher(text).matches()) sidebar.add(row);
             if (box.centerY() < .13f && MAP_TAB.matcher(text).matches()) tabs.add(row);
             if(box.centerX()<.28f&&box.centerY()<.18f
-                    &&Set.of("robberies","activities").contains(key(text)))mapSidebar=true;
+                    &&Set.of("robberies","activities").contains(key(text))){
+                mapSidebar=true;
+            }
             if (box.left < .30f && box.right < .37f && box.centerY() >= .035f && box.centerY() < .72f
                     && row.source.split("\\s+").length <= 8) story.add(row);
         }
@@ -162,6 +171,7 @@ final class MenuEvidence {
         if (uniqueSidebar >= 3 && aligned(sidebar, screenBox)) return sidebar;
         long uniqueTabs = tabs.stream().map(row -> row.source.trim().toLowerCase(java.util.Locale.ROOT))
                 .distinct().count();
+        if(robberiesSidebar(input,screenBox))return tabs;
         if(mapSidebar&&story.size()>=2){tabs.addAll(story);return tabs;}
         List<PhoneAreas.Row> cards=new ArrayList<>();
         for(var row:input)if(screenBox.apply(row).centerY()>.62f&&PROGRESS_CARDS.contains(key(row.source)))cards.add(row);

@@ -101,3 +101,15 @@ probeAt += 1100;
 assert.equal(run().status, 'FRAME', 'A lost encoder callback must not stall the live capture.');
 finishEncode({size: 4});
 assert.equal(run().status, 'WAIT_FRAME', 'A late callback must not replace the recovery frame.');
+
+video.srcObject = {...video.srcObject};
+video.currentTime += .1;
+assert.equal(run().status, 'WAIT_CAPTURE');
+const beforeDrain = encodeCalls;
+context.window.__arabicDrainOnly = true;
+context.window.__arabicCardsFull = false;
+assert.equal(run().status, 'WAIT_CAPTURE');
+finishEncode({size: 4});
+assert.equal(run().status, 'FRAME', 'A drain poll returns the already encoded full frame.');
+assert.equal(encodeCalls, beforeDrain, 'Draining does not draw or encode an additional frame.');
+context.window.__arabicDrainOnly = false;

@@ -24,7 +24,8 @@ public final class XboxActivity extends Activity {
  private final dev.arabicgames.ReadingSession reading=new dev.arabicgames.ReadingSession();
  private boolean pending,resumed,destroyed,toolsOpen;private int requestId;private long audioAt,pendingAt,nextUiRefresh,videoMissingAt;
  private boolean lockEligible;
- private long wakeRecoveryUntil,lastXboxProbe;
+ private long wakeRecoveryUntil,lastXboxProbe,nextFrameAt;
+ private boolean drainingFrame;
  private static final String XBOX_REMOTE_PLAY="https://www.xbox.com/remoteplay";
  private Button retryXbox;
  private final Handler ui=new Handler(Looper.getMainLooper());
@@ -44,7 +45,7 @@ public final class XboxActivity extends Activity {
  private boolean keepAtLock(){return getSharedPreferences("reading",0).getBoolean("screenOffXbox",true);}
  private boolean lockedSession(){
   return !destroyed&&lockEligible&&reading.requested()&&keepAtLock()
-    &&CaptureService.xboxSessionAvailable()&&lockSurface(
+    &&ReadingOptions.translationEnabled(this)&&CaptureService.xboxSessionAvailable()&&lockSurface(
         getSystemService(PowerManager.class).isInteractive(),
         getSystemService(android.app.KeyguardManager.class).isKeyguardLocked());
  }
@@ -60,7 +61,7 @@ public final class XboxActivity extends Activity {
    if(toolsOpen)ui.postDelayed(this,300);
    return;
   }
-  if(pending&&SystemClock.elapsedRealtime()-pendingAt>=3000){pending=false;requestId++;PipelineMetrics.captureTimeouts.incrementAndGet();Status.message="تأخرت قراءة فيديو Xbox؛ أُعيد طلب إطار حديث.";}
+  if(pending&&SystemClock.elapsedRealtime()-pendingAt>=1200){pending=false;drainingFrame=false;requestId++;PipelineMetrics.captureTimeouts.incrementAndGet();Status.message="تأخرت قراءة فيديو Xbox؛ أُعيد طلب إطار حديث.";}
   long now=SystemClock.elapsedRealtime();
   boolean locked=lockedSession();
   if(!locked&&Status.translatorUiVisible&&now>=nextUiRefresh){
@@ -75,13 +76,28 @@ public final class XboxActivity extends Activity {
   }
   boolean statusOnly=!locked&&resumed&&!reading.requested()&&!ReadingCardsActivity.previewActive&&now-lastXboxProbe>=1400;
   if(!pending&&(statusOnly||reading.active()&&ReadingOptions.translationEnabled(XboxActivity.this)&&CaptureService.acceptsDirect()||!locked&&ReadingCardsActivity.previewActive)&&isXbox(browser.getUrl())){
-   float[] captureBounds=CaptureService.dialogueBoundsForFrame();
+   boolean drainOnly=drainingFrame&&now<nextFrameAt;
+   float[] captureBounds=drainOnly?null:CaptureService.dialogueBoundsForFrame();
    if(statusOnly)lastXboxProbe=now;
-   pending=true;pendingAt=SystemClock.elapsedRealtime();final int callbackId=++requestId,generation=reading.generation();browser.evaluateJavascript("window.__arabicStatusOnly="+statusOnly+";window.__arabicLocked="+locked+";window.__arabicWakeRecovery="+(locked&&now<wakeRecoveryUntil)+";window.__arabicCardsFull="+(locked?CaptureService.needsAuxiliaryFrame():fullFrameForCapture())+";window.__arabicBounds="+java.util.Arrays.toString(captureBounds==null?ReadingCards.primary(XboxActivity.this):captureBounds)+";window.__arabicRegion="+JSONObject.quote(getSharedPreferences("reading",0).getString("region","subtitles"))+";\n"+script,value->{
+   else if(!drainOnly)nextFrameAt=now+captureDelay();
+   String captureFlags="window.__arabicDrainOnly="+drainOnly+";window.__arabicStatusOnly="+statusOnly+";window.__arabicLocked="+locked+";";
+   if(!drainOnly&&!statusOnly){
+    captureFlags+="window.__arabicWakeRecovery="+(locked&&now<wakeRecoveryUntil)+";window.__arabicCardsFull="+(locked?CaptureService.needsAuxiliaryFrame():fullFrameForCapture())
+      +";window.__arabicBounds="+java.util.Arrays.toString(captureBounds==null?ReadingCards.primary(XboxActivity.this):captureBounds)
+      +";window.__arabicRegion="+JSONObject.quote(getSharedPreferences("reading",0).getString("region","subtitles"))+";";
+   }
+   pending=true;pendingAt=now;final int callbackId=++requestId,generation=reading.generation();
+   browser.evaluateJavascript(captureFlags+"\n"+script,value->{
     if(callbackId!=requestId)return;pending=false;if(destroyed||!statusOnly&&!reading.accepts(generation)&&!ReadingCardsActivity.previewActive)return;
     try{
      Object raw=new JSONTokener(value).nextValue();if(!(raw instanceof String))return;JSONObject frame=new JSONObject((String)raw);
-     switch(frame.getString("status")){
+     String frameStatus=frame.getString("status");
+     drainingFrame="WAIT_CAPTURE".equals(frameStatus)||frame.optBoolean("encoding");
+     if(!statusOnly&&(drainingFrame||drainOnly)){
+      ui.removeCallbacks(poll);
+      ui.postDelayed(poll,drainingFrame?38:Math.max(16,nextFrameAt-SystemClock.elapsedRealtime()));
+     }
+     switch(frameStatus){
       case "SESSION_FAILED":
        xboxConnectionFailed();break;
       case "VIDEO_READY":
@@ -91,7 +107,7 @@ public final class XboxActivity extends Activity {
        videoMissingAt=0;wakeRecoveryUntil=0;
        double aspect=frame.optDouble("aspect",0);
        if(aspect>=.5&&aspect<=3&&aspect!=streamAspect){streamAspect=aspect;fitStream();}
-       String encoded=frame.getString("image");int comma=encoded.indexOf(',');if(comma>0&&encoded.length()<800000){byte[] bytes=Base64.decode(encoded.substring(comma+1),Base64.DEFAULT);if(reading.active()&&CaptureService.acceptsDirect())CaptureService.directJpeg(bytes,frame.optBoolean("full",false),0,frameRegion(frame),!locked);else if(frame.optBoolean("full",false))PhoneVideoPreview.jpeg(bytes);}break;
+       String encoded=frame.getString("image");int comma=encoded.indexOf(',');if(comma>0&&encoded.length()<800000){byte[] bytes=Base64.decode(encoded.substring(comma+1),Base64.DEFAULT);if(reading.active()&&CaptureService.acceptsDirect())CaptureService.directJpeg(bytes,frame.optBoolean("full",false),0,frameRegion(frame),!locked,frame.optLong("ageMs"));else if(frame.optBoolean("full",false))PhoneVideoPreview.jpeg(bytes);}break;
       case "WAIT_FRAME":case "WAIT_CAPTURE":videoMissingAt=0;break;
       case "CAPTURE_BLOCKED":Status.message="المشغّل يمنع قراءة الفيديو. جرّب مشاركة الشاشة إذا سمح بها النظام.";reading.stop();CaptureService.pauseDirect();updateButtons();break;
       case "WAIT_VIDEO":
@@ -107,10 +123,13 @@ public final class XboxActivity extends Activity {
     }catch(Exception e){Status.message="لم تصل صورة فيديو صالحة. افتح تفاصيل الترجمة من القائمة.";}
    });
   }
-  ui.postDelayed(this,reading.active()?playbackDelay(ReadingOptions.frameMs(XboxActivity.this),locked):ReadingCardsActivity.previewActive&&!locked?125:200);
+  ui.postDelayed(this,reading.active()?captureDelay():ReadingCardsActivity.previewActive&&!locked?125:200);
  }};
  private static float[] frameRegion(JSONObject frame){org.json.JSONArray bounds=frame.optJSONArray("dialogueBounds");if(bounds==null||bounds.length()!=4)return null;float[] out=new float[4];for(int i=0;i<4;i++){out[i]=(float)bounds.optDouble(i,Float.NaN);if(!Float.isFinite(out[i])||out[i]<0||out[i]>1)return null;}return out[2]>.01&&out[3]>.01&&out[0]+out[2]<=1.001&&out[1]+out[3]<=1.001?out:null;}
- static int playbackDelay(int configured,boolean locked){return locked?Math.max(180,configured):configured;}
+ private int captureDelay(){
+  return playbackDelay(ReadingOptions.frameMs(this),getSharedPreferences("reading",0).getBoolean("fastMode",false));
+ }
+ static int playbackDelay(int configured,boolean fastMode){return Math.max(fastMode?70:105,configured);}
  static boolean fullFrameForCapture(){return ReadingCardsActivity.previewActive||CaptureService.needsAuxiliaryFrame();}
  private static boolean isXbox(String url){try{Uri u=Uri.parse(url);String h=u.getHost();return "https".equals(u.getScheme())&&h!=null&&(h.equals("xbox.com")||h.endsWith(".xbox.com"));}catch(Exception e){return false;}}
  @Override public void onCreate(Bundle saved){super.onCreate(saved);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);getWindow().setStatusBarColor(Ui.BG);getWindow().setNavigationBarColor(Ui.BG);
@@ -127,7 +146,7 @@ public final class XboxActivity extends Activity {
   Button menu=new Button(this);menu.setText("⋮");menu.setTextSize(20);menu.setPadding(0,0,0,0);menu.setContentDescription("خيارات الجلسة");menu.setOnClickListener(v->menu(menu));heading.addView(menu,new LinearLayout.LayoutParams(Ui.dp(this,48),Ui.dp(this,48)));root.addView(heading);
   LinearLayout controls=new LinearLayout(this);controls.setTag("session-transport");controls.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);controls.setOrientation(LinearLayout.HORIZONTAL);
   startButton=Ui.button(this,controls,"بدء الترجمة",true,()->{reading.start();lockEligible=true;updateButtons();Status.message="جارٍ قراءة فيديو Xbox…";});weight(startButton,1);
-  stopButton=Ui.button(this,controls,"إيقاف",false,()->{reading.stop();releaseLockedWake();requestId++;pending=false;CaptureService.pauseDirect();updateButtons();Status.message="الترجمة متوقفة بطلبك.";});weight(stopButton,.65f);
+  stopButton=Ui.button(this,controls,"إيقاف",false,()->{reading.stop();releaseLockedWake();requestId++;pending=false;drainingFrame=false;CaptureService.pauseDirect();updateButtons();Status.message="الترجمة متوقفة بطلبك.";});weight(stopButton,.65f);
   soundButton=Ui.button(this,controls,"",false,()->{phoneMuted=!phoneMuted;getPreferences(0).edit().putBoolean("phoneMuted",phoneMuted).apply();applyAudio();updateButtons();});weight(soundButton,1.4f);root.addView(controls);updateButtons();
   root.addView(new ConnectionBar(this));
   retryXbox=Ui.button(this,root,"إعادة اتصال Xbox",false,this::retryXboxConnection);
@@ -278,7 +297,7 @@ public final class XboxActivity extends Activity {
   }
   lockEligible=false;
   releaseLockedWake();
-  reading.pause();requestId++;pending=false;CaptureService.pauseDirect();
+  reading.pause();requestId++;pending=false;drainingFrame=false;CaptureService.pauseDirect();
   ui.removeCallbacks(poll);
   if(browser!=null){browser.updatePlaybackVisibility();browser.onPause();}
  }

@@ -52,9 +52,10 @@
   }
   const completed = state.completed;
   state.completed = null;
-  const frame = completed && completed.locked === locked && (completed.full || !full && completed.rect === rect.join(':'))
+  const frame = completed && completed.locked === locked && (window.__arabicDrainOnly || completed.full || !full && completed.rect === rect.join(':'))
     && Date.now() - completed.capturedAt <= (locked ? 650 : 450) ? completed : null;
-  const available = status => frame ? output('FRAME', frame.payload) : output(status);
+  const available = status => frame ? output('FRAME', Object.assign(frame.payload,{encoding: !!state.pending, ageMs: Date.now() - frame.capturedAt})) : output(status);
+  if (window.__arabicDrainOnly) return available(state.pending ? 'WAIT_CAPTURE' : 'WAIT_FRAME');
   if (state.pending) {
     if (Date.now() - state.pending.at < 1000) return available('WAIT_CAPTURE');
     state.pending = null;
