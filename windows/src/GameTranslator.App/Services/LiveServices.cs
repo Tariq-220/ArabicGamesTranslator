@@ -23,13 +23,16 @@ public sealed class LiveServices : IAppServices
     public ITranslationModel Translation { get; } = new MarianModel();
 
     private static TranslationCache DeepLCache(string mode)=>Cache("deepl-v2","-"+mode);
-    private static TranslationCache Cache(string name,string suffix="")=>TranslationCache.Shared(
+    private static TranslationCache Cache(string name,string suffix="",string? game=null)=>TranslationCache.Shared(
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ArabicGames","TranslationCache"),
-        name+"-"+PackKey.Canon(DialogueGame)+suffix,"en","ar");
+        name+"-"+PackKey.Canon(game??DialogueGame)+suffix,"en","ar");
 
     public static ITextTranslator UseSessionMemory(ITextTranslator engine,ITextTranslator? local=null)=>new SessionTranslationMemory(
         engine,Cache("session-memory-v1"),new[]{DeepLModelType??"auto","auto","latency_optimized","prefer_quality_optimized"}
             .Distinct().Select(DeepLCache).ToArray(),local);
+
+    public static int ImportSessionHistory(string file,string game)=>
+        SessionTranslationMemory.ImportDialogueHistory(file,game,Cache("session-memory-v1",game:game));
 
     public ITextTranslator? MakeOnlineTranslator(string key, ITextTranslator? fallback) => new DeepLTranslator(key,
         fallback:null,modelType:DeepLModelType,game:DialogueGame,validateArabic:true,cache:DeepLCache(DeepLModelType??"auto"));

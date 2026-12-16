@@ -182,6 +182,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     public bool IsDialogueFragment(string text,TextBox box){lock(gate){foreach(var line in observed.Lines){if(line.Box is not {} local)continue;var b=local.PlacedIn(observedArea);var overlap=Math.Max(0,Math.Min(box.Right,b.Right)-Math.Max(box.Left,b.Left))*Math.Max(0,Math.Min(box.Bottom,b.Bottom)-Math.Max(box.Top,b.Top));var size=Math.Max(.000001,(box.Right-box.Left)*(box.Bottom-box.Top));if(overlap/size<.35)continue;var x=TextMatch.Normalize(text);var y=TextMatch.Normalize(line.Text);if(x.Length>=6&&(y.Contains(x,StringComparison.Ordinal)||x.Contains(y,StringComparison.Ordinal)||TextMatch.IsSimilar(x,y,.90)))return true;}return false;}}
     public bool DialogueBlockOnly {get;set;}=true;
     public Func<string,string?>? ReviewedLookup {get;set;}
+    public Func<string,string?>? SavedLookup {get;set;}
     private readonly RereadGuard rereadGuard=new();
     private readonly SpeakerReadingContinuity speakerContinuity=new();
     private string lastContinuityDiagnostic="";private long lastContinuityAt=long.MinValue/2;
@@ -568,6 +569,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         if(ReviewedLookup?.Invoke(source) is { } reviewed)return ShowPacked(request,new PackMatch(reviewed,[]));
         if (PackLookup?.Invoke(source) is { } packed) return ShowPacked(request, packed);
         if(ReviewedOnly){LineDiscarded?.Invoke(source,"reviewed_only_no_match");return null;}
+        if(SavedLookup?.Invoke(source) is { } saved)return ShowPacked(request,new PackMatch(saved,[]),LineOrigin.Cache);
         var missed = PackMissed;
         if (inFlight is not { } current)
         {
@@ -632,11 +634,11 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     }
 
     /// <summary>Paketteki Türkçe hemen gösterilir; süren çevirinin sonucu (eski satır) artık gösterilmez.</summary>
-    private Action? ShowPacked(Request request, PackMatch packed)
+    private Action? ShowPacked(Request request, PackMatch packed,LineOrigin origin=LineOrigin.Pack)
     {
         foreach (var old in waiting){Write(old, $"atıldı: sonraki satır paketten geldi (#{request.Number})");LineDiscarded?.Invoke(old.Source,"superseded_by_reviewed_line");}
         waiting.Clear();
-        PackHits++;
+        if(origin==LineOrigin.Pack)PackHits++;
         var source = request.Source;
         var translated = packed.Text;
         var shouldSend = stabilizer.ShouldSend(source, translated);
@@ -652,9 +654,9 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         Present(source,translated,request.Box,15000);
         LastPair = (source, translated);
         LastBox = request.Box;
-        LastOrigin = "paket";
+        LastOrigin = origin==LineOrigin.Cache?"cache":"paket";
         var read = request.Read;
-        var metrics = AddAcquisitionMetrics(LineMetrics.Measure(read.CapturedAt, read.OcrMs, null, now(), read.Confidence, LineOrigin.Pack),request,request.QueuedAt);
+        var metrics = AddAcquisitionMetrics(LineMetrics.Measure(read.CapturedAt, read.OcrMs, null, now(), read.Confidence, origin),request,request.QueuedAt);
         LastMetrics = metrics;
         var measured = MetricsReady;
         var shown = PairShown;

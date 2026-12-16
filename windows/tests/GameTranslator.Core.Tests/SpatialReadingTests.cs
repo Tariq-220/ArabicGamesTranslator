@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 
 namespace GameTranslator.Core.Tests;
 
-public sealed class SpatialReadingTests
+public sealed class SpatialReadingAreaTests
 {
     [Fact]
     public void HorizontalControlsRenderAboveTheNativeRow()

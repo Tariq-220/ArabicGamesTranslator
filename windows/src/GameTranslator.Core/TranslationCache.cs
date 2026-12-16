@@ -105,6 +105,25 @@ public sealed class TranslationCache
         }
     }
 
+    public int ImportMissing(IEnumerable<KeyValuePair<string,string>> pairs)
+    {
+        lock(_gate)
+        {
+            LoadIfNeeded();
+            int added=0;
+            foreach(var (source,translation) in pairs)
+            {
+                if(string.IsNullOrWhiteSpace(source)||string.IsNullOrWhiteSpace(translation)||_entries.ContainsKey(source))continue;
+                var value=targetLanguage=="ar"?ArabicRegister.Normalize(translation):translation;
+                if(targetLanguage=="ar"&&(!ArabicOutputQuality.Accepts(source,value)||ArabicRegister.NeedsRephrase(source,value)))continue;
+                _entries[source]=(value,++_tick);
+                added++;
+            }
+            if(added>0){EvictIfNeeded();if(_file is not null)Rewrite();}
+            return added;
+        }
+    }
+
     /// <summary>Dosyayı ilk kullanımda okur (çeviri arayüz iş parçacığının dışında olduğu için arayüzü bekletmez).</summary>
     private void LoadIfNeeded()
     {

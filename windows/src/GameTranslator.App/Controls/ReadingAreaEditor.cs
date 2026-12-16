@@ -130,7 +130,7 @@ public sealed class ReadingAreaEditor : UserControl
         quickDialogue.ToolTip="يقصّر انتظار ثبات نص الحوار. مع تشغيل الحوارات فقط يرفع معدل القراءة إلى 30 إطارًا في الثانية على الأقل.";
         quickDialogue.Checked+=(_,_)=>controller.QuickDialogue=true;
         quickDialogue.Unchecked+=(_,_)=>controller.QuickDialogue=false;
-        settings.Children.Add(quickDialogue);
+
 
         var actionsRow=new UniformGrid{Columns=2};
         actionsRow.Children.Add(Action("تعديل مربع القراءة",()=>{draw=false;dragOutput=false;note.Text="اسحب مربع القراءة أو مقابضه.";Render();}));
@@ -222,6 +222,7 @@ public sealed class ReadingAreaEditor : UserControl
         settings.Children.Add(EditorSection("مربعات القراءة والترجمة",position));
 
         var advanced=new StackPanel();
+        advanced.Children.Add(quickDialogue);
         foreach(var option in new[]{structured,autoDetect,coverMin,early,stack,ride,reviewed,centerOnly})advanced.Children.Add(option);
         AddSlider(notificationOptions,"مهلة قراءة التنبيه بعد اختفاء الأصل · ms",notificationHold,"0");
         advanced.Children.Add(notificationOptions);
@@ -349,7 +350,18 @@ public sealed class ReadingAreaEditor : UserControl
     private void Save(){controller.DialogueOutput=areas[0].Output;controller.Settings=controller.Settings with{Region=areas[0].Source,Style=controller.Settings.Style with{FontSize=areas[0].FontSize,Background=areas[0].Background,Appearance=areas[0].Appearance,StackPrevious=false}};controller.ReadingAreas=areas.Skip(1).ToArray();}
     private void Export(){Save();var dialog=new Microsoft.Win32.SaveFileDialog{Filter="ArabicGames layout (*.json)|*.json",FileName="ArabicGames-GTA6-Layout.json"};if(dialog.ShowDialog()==true)System.IO.File.WriteAllText(dialog.FileName,new ReadingLayout(1,areas.ToArray()).Export());}
     private void Import(){var dialog=new Microsoft.Win32.OpenFileDialog{Filter="ArabicGames layout (*.json)|*.json"};if(dialog.ShowDialog()!=true)return;try{var imported=ReadingLayout.Import(System.IO.File.ReadAllText(dialog.FileName));areas.Clear();var dialogue=imported.Areas.Single(a=>a.Kind==ReadingAreaKind.Dialogue) with{Id="dialogue"};areas.Add(dialogue);areas.AddRange(imported.Areas.Where(a=>a.Kind!=ReadingAreaKind.Dialogue));Rebuild(0);Save();}catch(Exception e)when(e is ArgumentException or System.Text.Json.JsonException or System.IO.IOException){note.Text="لم نستورد الملف: "+e.Message;}}
-    private void LiveArea(AreaCaption c){if(c.Clear){live.Remove(c.Id);rendered.Remove(c.Id);}else{live[c.Id]=(c,Environment.TickCount64+c.DurationMs);}Render();}
+    private void LiveArea(AreaCaption caption)
+    {
+        if(caption.Clear){if(!live.Remove(caption.Id))return;rendered.Remove(caption.Id);}
+        else{
+            bool unchanged=live.TryGetValue(caption.Id,out var prior)&&prior.Caption.Text==caption.Text&&
+                ReferenceEquals(prior.Caption.Panel,caption.Panel)&&prior.Caption.Output==caption.Output&&
+                prior.Caption.Appearance==caption.Appearance&&prior.Caption.FontSize==caption.FontSize&&prior.Caption.Background==caption.Background;
+            live[caption.Id]=(unchanged?prior.Caption:caption,Environment.TickCount64+caption.DurationMs);
+            if(unchanged)return;
+        }
+        Render();
+    }
     private void LiveDialogue(string text,int ms,GameTranslator.Core.TextBox? box){liveDialogue=text;liveBox=box;dialogueUntil=Environment.TickCount64+ms;Render();}
     private void ClearDialogue(){liveDialogue="";dialogueUntil=0;Render();}
     private void ClearLive(){live.Clear();rendered.Clear();Render();}
@@ -357,13 +369,13 @@ public sealed class ReadingAreaEditor : UserControl
     private readonly Func<bool> pausePreview;
     private async void Refresh(){
         if(!IsVisible)return;if(Selected is {} selected){var status=controller.ReadingAreaStatus(selected.Id);if(areaState.Text!=status)areaState.Text=status;}frames.Interval=TimeSpan.FromMilliseconds(1000d/controller.Timing.PreviewFps);
-        if(!pausePreview()&&controller.LastFrame is {} f&&!ReferenceEquals(last,f)&&Interlocked.Exchange(ref previewBusy,1)==0){try{last=f;var picture=controller.Timing.FullResolutionPreview?f:await Task.Run(()=>f.Fit(1280));if(!IsVisible||pausePreview())return;if(previewBitmap is null||previewBitmap.PixelWidth!=picture.Width||previewBitmap.PixelHeight!=picture.Height){previewBitmap=new WriteableBitmap(picture.Width,picture.Height,96,96,PixelFormats.Bgr32,null);image.Source=previewBitmap;RenderOptions.SetBitmapScalingMode(image,BitmapScalingMode.LowQuality);}previewBitmap.WritePixels(new Int32Rect(0,0,picture.Width,picture.Height),picture.Pixels,picture.Stride,0);}finally{Volatile.Write(ref previewBusy,0);}}
+        if(!pausePreview()&&controller.LastFrame is {} f&&!ReferenceEquals(last,f)&&Interlocked.Exchange(ref previewBusy,1)==0){try{var picture=controller.Timing.FullResolutionPreview?f:await Task.Run(()=>f.Fit(1280));if(!IsVisible||pausePreview())return;last=f;if(previewBitmap is null||previewBitmap.PixelWidth!=picture.Width||previewBitmap.PixelHeight!=picture.Height){previewBitmap=new WriteableBitmap(picture.Width,picture.Height,96,96,PixelFormats.Bgr32,null);image.Source=previewBitmap;RenderOptions.SetBitmapScalingMode(image,BitmapScalingMode.LowQuality);}previewBitmap.WritePixels(new Int32Rect(0,0,picture.Width,picture.Height),picture.Pixels,picture.Stride,0);}finally{Volatile.Write(ref previewBusy,0);}}
         var expired=live.Where(x=>Environment.TickCount64>=x.Value.Until).Select(x=>x.Key).ToArray();foreach(var id in expired){live.Remove(id);rendered.Remove(id);}if(expired.Length>0||dialogueUntil>0&&Environment.TickCount64>=dialogueUntil){dialogueUntil=0;Render();}
     }
     private void RenderLive(){
         foreach(var (id,state) in live){if(Environment.TickCount64>=state.Until)continue;var c=state.Caption;var area=areas.FirstOrDefault(x=>x.Id==id);if(area is null)continue;
             if(!rendered.TryGetValue(id,out var cached)||!ReferenceEquals(cached.Caption,c)){
-                var visual=c.Panel is {} panel?CaptionVisual.Panel(panel,area with{Output=c.Output,Appearance=c.Appearance??area.Appearance,FontSize=c.FontSize,Background=c.Background}):CaptionVisual.Text(c.Text,c.Appearance,c.FontSize*1280d/1920,c.Background);
+                var visual=c.Panel is {} panel?CaptionVisual.Panel(panel,area with{Output=c.Output,Appearance=c.Appearance??area.Appearance,FontSize=c.FontSize,Background=c.Background},1280,720):CaptionVisual.Text(c.Text,c.Appearance,c.FontSize*1280d/1920,c.Background);
                 cached=(c,visual);rendered[id]=cached;
             }
             var v=cached.Visual;v.Width=(c.Output.Right-c.Output.Left)*1280;v.Height=(c.Output.Bottom-c.Output.Top)*720;v.IsHitTestVisible=false;Canvas.SetLeft(v,c.Output.Left*1280);Canvas.SetTop(v,c.Output.Top*720);canvas.Children.Add(v);

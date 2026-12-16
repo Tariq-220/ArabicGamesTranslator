@@ -9,6 +9,7 @@ public enum LineOrigin
     Pack,
     /// <summary>Çeviri motoru (ya da onun önbelleği).</summary>
     Engine,
+    Cache,
 }
 
 /// <summary>

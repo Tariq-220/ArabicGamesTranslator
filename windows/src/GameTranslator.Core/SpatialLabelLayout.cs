@@ -13,7 +13,7 @@ internal static class SpatialLabelLayout
         var cells = new List<PanelCell>();
         var rows=labels.Lines.Where(line=>line.Box is not null).Select(line=>line.Box!.Value.PlacedIn(source)).ToArray();
         var rowSizes=rows.Select(box=>(box.Bottom-box.Top)*height).Order().ToArray();
-        double font=fontPixels??Math.Max(10,rowSizes.Length==0?10:rowSizes[rowSizes.Length/2]*1.13);
+        double font=fontPixels??(rowSizes.Length==1?rowSizes[0]:Math.Max(10,rowSizes.Length==0?10:rowSizes[rowSizes.Length/2]*1.13));
         static double Middle(TextBox box)=>(box.Top+box.Bottom)/2;
         bool horizontal=kind==ReadingAreaKind.Controls&&rows.Any(box=>Middle(box)>.78&&
             rows.Count(peer=>Math.Abs(Middle(peer)-Middle(box))<=Math.Max(peer.Bottom-peer.Top,box.Bottom-box.Top)*.7)>=2);

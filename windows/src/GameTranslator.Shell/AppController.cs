@@ -1177,7 +1177,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         activeReader = reader;
         OcrMissing = reader is null || !services.HasOcrLanguage(settings.SourceLanguage);
         if (reader is null) return;
-        translationQueue?.Dispose();translationQueue=new TranslationWorkQueue(MakeTranslator());
+        var engine=MakeTranslator();
+        translationQueue?.Dispose();translationQueue=new TranslationWorkQueue(engine);
         var built = new SubtitlePipeline(reader, new ProfileTranslator(translationQueue.Dialogue,DialogueGame,(source,arabic)=>post(()=>TranslationRejected?.Invoke(source,arabic)),validateArabic:settings.TargetLanguage=="ar"), server, new ReadScheduler(changeThreshold: 8, maxReuse: 1));
         LastOcrSource="";ReadingDiagnostics="بانتظار أول قراءة من صورة اللعبة";
         built.OcrObserved+=reading=>post(()=>{LastOcrSource=reading.Text;ReadingDiagnostics=reading.Error is not null?"تعذرت قراءة OCR: "+reading.Error:reading.Text.Length==0?"تصل صورة اللعبة؛ OCR لم يقرأ نصًا داخل المربع بعد":"قرأ OCR نصًا · "+reading.Text.Length+" حرفًا";AreaTraceObserved?.Invoke(new("dialogue","الحوار",reading.Text,"",reading.Error is not null?"ocr_failed":reading.Text.Length==0?"ocr_empty":"ocr_read",Error:reading.Error));});
@@ -1195,6 +1196,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
 
         LastLineMetrics = null;
         built.MetricsReady += metrics => post(() => { LastLineMetrics = metrics; Changed(nameof(LastLineMetrics)); });
+        if(settings.TargetLanguage=="ar"&&engine is SessionTranslationMemory memory)
+            built.SavedLookup=text=>memory.ReadSavedDialogue(gameProfile,text);
         if (settings.TargetLanguage == "tr") built.PackLookup = CommunityPatchManager.Shared.Match;
         Action<string,string,bool,bool> present = (source, translation, renewed, restored) =>
         {

@@ -2,7 +2,7 @@
 using GameTranslator.Core;
 using GameTranslator.Translation;
 
-public sealed class SessionTranslationMemoryTests
+public sealed class SessionMemoryDeepLTranslatorTests
 {
     [Fact]
     public async Task UsesExistingHistoryAndRemembersFallbackBeforeTryingEitherEngineAgain()

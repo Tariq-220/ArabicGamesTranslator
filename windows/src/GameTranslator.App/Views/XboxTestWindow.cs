@@ -157,7 +157,7 @@ public sealed class XboxTestWindow : Window
         root.Children.Insert(root.Children.IndexOf(pick)+1,show);
         var recover=Button("إصلاح القراءة — استعادة الحوار واستبعاد الأزرار",()=>{controller.ResetDialogueReading();show.IsChecked=false;top.Value=70;readLeft.Value=12;readRight.Value=78;ApplyCrop();source.Text="";translated.Text="";DesktopSubtitleOverlay.Clear();status.Text="استُعيدت قراءة الحوار. اختر نافذة اللعبة ثم اضغط بدء الترجمة؛ مفاتيحك ونماذجك محفوظة.";});recover.Tag="reading-recovery";
         root.Children.Insert(root.Children.IndexOf(pick)+2,recover);root.Children.Add(controls);
-        root.Children.Add(Label("2 · محرك الترجمة — لا يوجد رجوع صامت إلى مترجم أضعف عند الخطأ"));
+        root.Children.Add(Label("2 · محرك الترجمة"));
         root.Children.Add(Label("اسم اللعبة للسياق — غيّره قبل بدء القراءة"));
         LiveServices.DialogueGame=controller.DialogueGame;
         var gameName=new InputBox{Text=LiveServices.DialogueGame,MaxLength=100,Foreground=Brushes.White,Background=new SolidColorBrush(Color.FromRgb(34,50,71)),FlowDirection=FlowDirection.LeftToRight};
@@ -293,6 +293,18 @@ public sealed class XboxTestWindow : Window
         if(!preview){ArabicGamePackStore.Shared.Changed+=packChanged;Loaded+=(_,_)=>_=ArabicGamePackStore.Shared.EnsureAsync();Closed+=(_,_)=>ArabicGamePackStore.Shared.Changed-=packChanged;}
         appearance.Children.Add(packEnabled);appearance.Children.Add(packStatus);
         appearance.Children.Add(Button("استيراد تصحيحات Dex من الجوال",ImportPhoneCorrections));
+        var importHistory=new Button{Content="إضافة ترجمات السجل السابق إلى الذاكرة المحلية",MinHeight=44};
+        importHistory.Click+=async(_,_)=>{
+            importHistory.IsEnabled=false;
+            try{
+                var game=controller.DialogueGame;
+                int count=await Task.Run(()=>LiveServices.ImportSessionHistory(comparison.FilePath,game));
+                logState.Text=$"أُضيفت {count} ترجمة محفوظة للعبة الحالية.";
+            }
+            catch(Exception error) when(error is System.IO.IOException or UnauthorizedAccessException){logState.Text="تعذّر قراءة سجل الترجمة.";}
+            finally{importHistory.IsEnabled=true;}
+        };
+        appearance.Children.Add(importHistory);
         appearance.Children.Add(Button("فحص / تحديث الحزمة العربية",()=>_=ArabicGamePackStore.Shared.EnsureAsync(force:true)));
         appearance.Children.Add(Label("تُنزل مباشرة من خادم GameTranslator العام (نحو 20 MB أول مرة). المطابقة التامة قبل المحرك؛ النصوص غير الموجودة تستخدم المحرك المختار. لا يعني عدد المداخل ضمان دقة كل جملة.",13));
         appearance.Children.Add(recordComparison);appearance.Children.Add(logState);
@@ -345,7 +357,17 @@ public sealed class XboxTestWindow : Window
             ITextTranslator? quickFallback=engineChoice.SelectedIndex==1&&localFallback.IsChecked==true?ConfiguredQuickMt():null;
             if(!engineTestPassed&&controller.Settings.Style.Appearance?.ReviewedOnly!=true){
                 await SaveKey();
-                if(!engineTestPassed&&quickFallback is null)return;
+                if(!engineTestPassed){
+                    if(quickFallback is null)return;
+                    try{
+                        if(!ArabicOutputQuality.Accepts("Open the door.",await quickFallback.TranslateAsync("Open the door."))){
+                            status.Text="QuickMT متصل لكن عينة الترجمة غير صالحة.";
+                            return;
+                        }
+                        status.Text="DeepL غير متاح حاليًا. QuickMT جاهز للترجمة الاحتياطية.";
+                    }
+                    catch(TranslatorException){status.Text="شغّل QuickMT من الزر العلوي وانتظر Ready، ثم ابدأ الترجمة.";return;}
+                }
             }
             if((engineChoice.SelectedIndex==0||engineChoice.SelectedIndex==5)&&!controller.HasGeminiKey || UsesDeepL&&!controller.HasDeepLKey&&quickFallback is null){status.Text="أدخل مفتاح المحرك المختار واحفظه أولًا؛ لن نستبدله بمترجم آخر تلقائيًا.";return;}
             if(engineChoice.SelectedIndex==DeepLGeminiRaceEngine&&!controller.HasGeminiKey){status.Text="احفظ مفتاح Gemini من خيار Gemini أولًا ثم ارجع إلى سباق DeepL وGemini.";return;}
@@ -358,6 +380,7 @@ public sealed class XboxTestWindow : Window
                 10 or AzureRaceEngine=>MicrosoftTranslator(SecureStore.Default.Load<string>(ProviderKeyId)!),
                 8 or 9=>new AiTranslator(CloudProvider,SecureStore.Default.Load<string>(ProviderKeyId)!,SelectedCloudModel,null,game:LiveServices.DialogueGame),
                 7=>new GoogleGtxTranslator(),
+                0 or 5 when controller.HasGeminiKey=>controller.CreateSavedGeminiTranslator(),
                 1=>controller.HasDeepLKey?controller.CreateSavedDeepLTranslator():quickFallback,
                 _=>null
             };
@@ -748,7 +771,7 @@ public sealed class XboxTestWindow : Window
         source.Text = controller.LastOcrSource.Length>0?controller.LastOcrSource:controller.LastSource;
         translated.Text = controller.LastTranslation;
         if (controller.LastLineMetrics is { } m)
-            timing.Text = m.Origin==LineOrigin.Pack ? $"ترجمة من قاموس المراجعة — بدون طلب للمحرك | الإجمالي: {m.TotalMs} ms" : $"القراءة: {m.OcrMs} ms | الترجمة: {m.TranslationMs} ms | الإجمالي داخل البرنامج: {m.TotalMs} ms";
+            timing.Text = m.Origin==LineOrigin.Cache?$"ترجمة من الذاكرة المحلية | الإجمالي: {m.TotalMs} ms":m.Origin==LineOrigin.Pack ? $"ترجمة من قاموس المراجعة — بدون طلب للمحرك | الإجمالي: {m.TotalMs} ms" : $"القراءة: {m.OcrMs} ms | الترجمة: {m.TranslationMs} ms | الإجمالي داخل البرنامج: {m.TotalMs} ms";
         if(controller.LastLineMetrics is {FirstObservedTotalMs:{} total} measured)timing.Text+=$" | من أول قراءة: {total} ms | قبل الطلب: {measured.BeforeRequestMs} ms | انتظار داخلي: {measured.PipelineWaitMs} ms | الالتقاط: {measured.CaptureBackend??"غير مقاس"} {measured.CaptureMs} ms";
         status.Text = controller.OcrMissing ? "حزمة قراءة الإنجليزية مفقودة: ثبّت English من إعدادات لغات Windows."
             : controller.IsRunning ? "الترجمة تعمل — "+(controller.TranslatorStatus switch {

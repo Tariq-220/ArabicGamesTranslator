@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System.Collections.Concurrent;
 namespace GameTranslator.Core.Tests;
-public class MapCoverageTests_085{
+public class MapCoverageReadingAreaTests_085{
  static Frame Flat(){var f=Frame.Blank(600,400);for(int n=0;n<f.Pixels.Length;n+=4){f.Pixels[n]=f.Pixels[n+1]=f.Pixels[n+2]=35;f.Pixels[n+3]=255;}return f;}
  [Fact]public void StoreStyleAndBothTitlesDoNotNeedAnOcrIcon(){var r=new Reading([new("NOLA - OCEAN BEACH",new(.05,.05,.8,.12)),new("Fashion retailer selling vibrant clubwear, footwear, and accessories.",new(.05,.2,.9,.4)),new("STYLE FORMAL",new(.05,.55,.9,.62)),new("FEATURES",new(.05,.75,.3,.82))]);var split=MapFieldText.Split(r);Assert.Contains(split.Lines,l=>l.Text=="FORMAL");Assert.True(MapSceneEvidence.CardPresent(Flat(),split));Assert.Contains("الطراز",MapFieldText.Ready("STYLE"));Assert.Equal("رسمي",MapFieldText.Ready("FORMAL"));Assert.Equal("نولا – شاطئ المحيط",SourceCardLayout.Ready("NOLA - OCEAN BEACH"));}
  [Fact]public void TwoMissionHeadingsAndProseAreMapEvidenceWithoutFields(){var r=new Reading([new("TAKE OUT KITTY LITTER",new(.05,.05,.9,.13)),new("ROCKRIDGE LAB",new(.05,.23,.7,.32)),new("Find and destroy the Kitty Litter lab in Rockridge.",new(.05,.43,.9,.63))]);Assert.True(MapSceneEvidence.CardPresent(Flat(),r));Assert.False(MapSceneEvidence.CardPresent(Flat(),new([new("AJAX GYM JOB",new(.05,.05,.9,.13)),new("WE ARE ALL READY",new(.05,.23,.7,.32)),new("We all on standby and ready to go.",new(.05,.43,.9,.63))])));}
@@ -13,7 +13,7 @@ public class MapCoverageTests_085{
  [Fact]
  public async Task MapOverlayMasksTranslatedSourceWithoutCoveringNativeValuesOrRereading()
  {
-  var area=ReadingArea.MapCard() with{MapStyle="overlay",Source=new(.1,.9,.1,.9),Structured=false,IntervalMs=16};
+  var area=ReadingArea.MapCard() with{MapStyle="overlay",Source=new(.101,.902,.101,.902),Structured=false,IntervalMs=16};
   var reading=new Reading([
    new("NOLA - OCEAN BEACH",new(.05,.05,.65,.13)),
    new("Fashion retailer selling vibrant clubwear, footwear, and accessories.",new(.05,.23,.9,.46)),
@@ -27,7 +27,8 @@ public class MapCoverageTests_085{
   await session.ProcessAsync(Flat());
   for(int n=0;n<200&&!captions.Any(c=>c.Text.Contains("وصف"));n++)await Task.Delay(5);
   var caption=Assert.Single(captions,c=>c.Text.Contains("وصف"));
-  Assert.Equal(area.Source,caption.Output);
+  Assert.Equal(new CropRegion(.10,.90,.10,.90),caption.Output);
+  Assert.Equal("right",caption.Appearance?.Align);
   Assert.Equal("map",caption.Panel!.Kind);
   Assert.NotNull(caption.Panel.Image);
   VerifyMask(caption.Panel);
@@ -55,6 +56,7 @@ public class MapCoverageTests_085{
   var rgba=pixels.ToArray();
   byte Alpha(double x,double y)=>rgba[(int)(y*height)*(width*4+1)+1+4*(int)(x*width)+3];
   Assert.Equal(255,Alpha(.5,.3));
+  Assert.Equal(255,Alpha(.5,.461)); // include the bottom edge of the source glyphs
   Assert.Equal(0,Alpha(.75,.64)); // native amount
   Assert.Equal(0,Alpha(.95,.95)); // game image
  }
