@@ -32,14 +32,14 @@ public static class ScreenRenderer
         if(!GameTranslator.Translation.PaddleTextReader.IsAvailable)
             throw new InvalidOperationException("PaddleOCR models missing from the Windows build.");
         var paddle=GameTranslator.Translation.PaddleTextReader.Instance.ReadSpatial(new Frame(bytes,640,120,640*4));
-        if(!TextMatch.Normalize(paddle.Text).Contains("coming home")||paddle.Lines.All(line=>line.Words is not {Count:>1}))
+        if(!TextMatch.Normalize(paddle.Text).Contains("home with lucia")||paddle.Lines.All(line=>line.Words is not {Count:>=3} words||words.Any(word=>word.Box.Right<=word.Box.Left)))
             throw new InvalidOperationException("PaddleOCR did not read the English fixture and its word positions: "+paddle.Text);
         var opaque=reader.ReadSpatial(new Frame(bytes,640,120,640*4)).Text;var zero=(byte[])bytes.Clone();for(int i=3;i<zero.Length;i+=4)zero[i]=0;var ignored=reader.ReadSpatial(new Frame(zero,640,120,640*4)).Text;
         if(string.IsNullOrWhiteSpace(opaque)||TextMatch.Normalize(opaque)!=TextMatch.Normalize(ignored))throw new InvalidOperationException("OCR must read RGB text consistently regardless of undefined capture alpha.");
         var game=new DrawingVisual();using(var dc=game.RenderOpen()){dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(53,91,158)),null,new Rect(0,0,960,130));var line=new FormattedText("Billy: Now, you couldn't pay me to go.",System.Globalization.CultureInfo.GetCultureInfo("en-US"),FlowDirection.LeftToRight,new Typeface("Segoe UI"),32,Brushes.White,1);line.SetForegroundBrush(Brushes.LightGreen,0,6);dc.DrawText(line,new Point(20,30));}
         var coloured=new RenderTargetBitmap(960,130,96,96,PixelFormats.Pbgra32);coloured.Render(game);var pixels=new byte[960*130*4];coloured.CopyPixels(pixels,960*4,0);var dialogue=reader.ReadLines(new Frame(pixels,960,130,960*4),true);
         if(!TextMatch.Normalize(dialogue.Text).Contains("pay me to go")||!SpeakerMerge.HasBody(dialogue))throw new InvalidOperationException("Coloured speaker must not replace the complete white dialogue body: "+dialogue.Text);
-        File.WriteAllText(Path.Combine(folder,"ocr-probe.txt"),"Synthetic Windows OCR passed with opaque and zero alpha: "+opaque+"\nBlue subtitle band: "+dialogue.Text);
+        File.WriteAllText(Path.Combine(folder,"ocr-probe.txt"),"Synthetic Windows OCR passed with opaque and zero alpha: "+opaque+"\nPaddleOCR: "+paddle.Text+"\nBlue subtitle band: "+dialogue.Text);
     }
     private sealed class EvidenceReader(Reading lines):ITextReader
     {public string Read(Frame frame)=>lines.Text;public Reading ReadSpatial(Frame frame)=>lines;}

@@ -104,16 +104,23 @@ public sealed class PaddleTextReader : ITextReader
     {
         int plane=canvasWidth*height;
         var values=new float[3*plane];
-        for(int y=0;y<height;y++)
-        for(int x=0;x<width;x++)
-        {
-            int sx=box.Left+(int)((x+.5)*(box.Right-box.Left)/width);
-            int sy=box.Top+(int)((y+.5)*(box.Bottom-box.Top)/height);
-            int p=sy*frame.Stride+sx*4;
-            for(int c=0;c<3;c++)
-            {
-                float value=frame.Pixels[p+c]/255f;
-                values[y*canvasWidth+x+plane*c]=detect?(value-Mean[c])/Std[c]:value*2-1;
+        double scaleX=(box.Right-box.Left)/(double)width,scaleY=(box.Bottom-box.Top)/(double)height;
+        for(int y=0;y<height;y++){
+            double sy=Math.Clamp(box.Top+(y+.5)*scaleY-.5,box.Top,box.Bottom-1);
+            int y0=(int)sy,y1=Math.Min(y0+1,box.Bottom-1);
+            float mixY=(float)(sy-y0);
+            for(int x=0;x<width;x++){
+                double sx=Math.Clamp(box.Left+(x+.5)*scaleX-.5,box.Left,box.Right-1);
+                int x0=(int)sx,x1=Math.Min(x0+1,box.Right-1);
+                float mixX=(float)(sx-x0);
+                int a=y0*frame.Stride+x0*4,b=y0*frame.Stride+x1*4;
+                int c=y1*frame.Stride+x0*4,d=y1*frame.Stride+x1*4;
+                for(int channel=0;channel<3;channel++){
+                    float top=frame.Pixels[a+channel]+(frame.Pixels[b+channel]-frame.Pixels[a+channel])*mixX;
+                    float bottom=frame.Pixels[c+channel]+(frame.Pixels[d+channel]-frame.Pixels[c+channel])*mixX;
+                    float value=(top+(bottom-top)*mixY)/255f;
+                    values[y*canvasWidth+x+plane*channel]=detect?(value-Mean[channel])/Std[channel]:value*2-1;
+                }
             }
         }
         return OrtValue.CreateTensorValueFromMemory(values,[1,3,height,canvasWidth]);
