@@ -30,6 +30,9 @@ public sealed class ReadingAreaEditor : UserControl
     private readonly ComboBox phoneStyle=Choice(["لوحة محادثة بخلفية · مثل VI","فقاعات عائمة فقط · بلا لوحة"]);
     private readonly ComboBox font=Choice(["Noto Sans Arabic · متوسط مثل اللعبة","Tajawal · واضح","Cairo","Changa","Lalezar"]),back=Choice(["بدون خلفية","مربع اللعبة · مستطيل","مربع مستدير","مربع مستطيل","ألوان القائمة الأصلية"]),align=Choice(["وسط","يمين","يسار"]),vertical=Choice(["أسفل","وسط","أعلى"]),placement=Choice(["موضع مخصص · مربع الإخراج","فوق نص اللعبة","يغطي نص اللعبة","تحت نص اللعبة"]),palette=Choice(["تلقائي · حسب الشخصية","تركوازي","وردي","أصفر","أبيض"]);
     private readonly StackPanel phoneOptions=new(){Tag="phone-style-options"},mapOptions=new(),outputOptions=new(),timingOptions=new(),notificationOptions=new();
+    private readonly StackPanel cardIdentity=new();
+    private readonly TextBlock sourcePositionNote=new(){Text="موضع الترجمة يتبع النص المقروء في هذا الأسلوب.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(4)};
+    private readonly TextBlock cardPauseNote=new(){Text="وضع الحوارات فقط مفعّل. تبقى إعدادات هذه البطاقة محفوظة وتتوقف قراءتها مؤقتًا.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(4)};
     private readonly Button editOutput, simpleDialogueStyle;
     private readonly CheckBox quickDialogue=Check("استجابة أسرع للحوار · تجريبي");
     private readonly Slider accentOpacity=Slide(0,100),accentStrength=Slide(0,100);
@@ -73,6 +76,25 @@ public sealed class ReadingAreaEditor : UserControl
         var settings=new StackPanel{FlowDirection=FlowDirection.RightToLeft,Margin=new Thickness(6)};
         var scroll=new ScrollViewer{Content=settings,Tag="setup-scroll",VerticalScrollBarVisibility=ScrollBarVisibility.Visible,
             HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,PanningMode=PanningMode.VerticalOnly};
+        var wheel=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(16)};
+        double target=0;
+        wheel.Tick+=(_,_)=>{
+            double remaining=target-scroll.VerticalOffset;
+            if(Math.Abs(remaining)<1){wheel.Stop();return;}
+            scroll.ScrollToVerticalOffset(scroll.VerticalOffset+Math.Clamp(remaining,-14,14));
+        };
+        scroll.PreviewMouseWheel+=(_,e)=>{
+            double offset=Math.Clamp(scroll.VerticalOffset,0,scroll.ScrollableHeight);
+            if(!wheel.IsEnabled)target=offset;
+            double step=Math.Clamp(-e.Delta*.25,-32,32);
+            target=Math.Clamp(target+step,Math.Max(0,offset-92),
+                Math.Min(scroll.ScrollableHeight,offset+92));
+            if(!wheel.IsEnabled)wheel.Start();
+            e.Handled=true;
+        };
+        scroll.PreviewMouseLeftButtonDown+=(_,_)=>wheel.Stop();
+        list.PreviewMouseWheel+=(_,e)=>{if(!list.IsDropDownOpen)e.Handled=true;};
+        Unloaded+=(_,_)=>wheel.Stop();
         Grid.SetColumn(scroll,1);
         body.Children.Add(scroll);
         bool expandedPreview=false;
@@ -105,10 +127,12 @@ public sealed class ReadingAreaEditor : UserControl
         body.Children.Add(picture);
 
         var selection=new StackPanel();
-        AddField(selection,"اسم البطاقة",name);
+        AddField(cardIdentity,"اسم البطاقة",name);
         enabled.MinHeight=42;
         enabled.Tag="area-enabled";
-        selection.Children.Add(enabled);
+        cardIdentity.Children.Add(enabled);
+        cardIdentity.Children.Add(cardPauseNote);
+        selection.Children.Add(cardIdentity);
         selection.Children.Add(areaState);
         selectionCard.Child=selection;
         settings.Children.Add(selectionCard);
@@ -123,6 +147,7 @@ public sealed class ReadingAreaEditor : UserControl
         editOutput=Action("تعديل مربع الترجمة",()=>{draw=false;dragOutput=true;note.Text="اسحب مربع الترجمة أو مقابضه.";Render();});
         actionsRow.Children.Add(editOutput);
         settings.Children.Add(actionsRow);
+        settings.Children.Add(sourcePositionNote);
 
         var presets=new UniformGrid{Columns=2};
         presets.Children.Add(Action("+ قوائم اللعبة",()=>Add(ReadingArea.Menu())));
@@ -139,7 +164,7 @@ public sealed class ReadingAreaEditor : UserControl
         presets.Children.Add(controlButton);
         presets.Children.Add(Action("استيراد تخطيط",Import));
         presets.Children.Add(Action("تصدير ومشاركة",Export));
-        settings.Children.Add(EditorSection("إضافة بطاقة أو استيراد تخطيط",presets));
+        var addCards=EditorSection("إضافة بطاقة أو استيراد تخطيط",presets);
 
         var format=new StackPanel();
         simpleDialogueStyle=Action("تطبيق تنسيق الحوار البسيط",()=>{
@@ -203,7 +228,7 @@ public sealed class ReadingAreaEditor : UserControl
         outputSize.Children.Add(Action("تصغير مربع الترجمة −",()=>ResizeOutput(1/1.2)));
         outputOptions.Children.Add(outputSize);
         position.Children.Add(outputOptions);
-        position.Children.Add(Action("رسم جديد للمربع المختار",()=>{draw=true;dragOutput=false;note.Text="اسحب على المعاينة لرسم مربع القراءة.";Render();}));
+        position.Children.Add(Action("رسم جديد للمربع المختار",()=>{draw=true;note.Text=dragOutput?"اسحب على المعاينة لرسم مربع الترجمة.":"اسحب على المعاينة لرسم مربع القراءة.";Render();}));
         settings.Children.Add(EditorSection("مربعات القراءة والترجمة",position));
 
         var advanced=new StackPanel();
@@ -224,6 +249,7 @@ public sealed class ReadingAreaEditor : UserControl
         manage.Children.Add(Action("اعتماد الإعدادات الحالية كأساسية",()=>{Save();controller.SaveReadingBaseline(new ReadingLayout(1,areas.ToArray()));note.Text="حُفظ تخطيط البطاقات للاستعادة.";}));
         manage.Children.Add(Action("مواضع البرنامج الافتراضية لهذه البطاقة",()=>{if(Selected is {} a){areas[list.SelectedIndex]=ReadingArea.Restore(a);LoadSelection();Save();}}));
         manage.Children.Add(Action("حذف البطاقة",Remove));
+        settings.Children.Add(addCards);
         settings.Children.Add(EditorSection("إدارة البطاقة واستعادة الإعدادات",manage));
         Content=root;
         list.SelectionChanged+=(_,_)=>{
@@ -231,6 +257,7 @@ public sealed class ReadingAreaEditor : UserControl
             draw=false;
             dragOutput=false;
             canvas.ReleaseMouseCapture();
+            wheel.Stop();
             scroll.ScrollToTop();
             LoadSelection();
         };name.TextChanged+=(_,_)=>{
@@ -306,7 +333,9 @@ public sealed class ReadingAreaEditor : UserControl
         outputOptions.Visibility=manualAppearance.Visibility=followsSource?Visibility.Collapsed:Visibility.Visible;
         speakerOptions.Visibility=a.Kind==ReadingAreaKind.Dialogue?Visibility.Visible:Visibility.Collapsed;
         outline.Visibility=a.UsesMapOverlay||a.UsesSpatialLabels&&a.SpatialStyle=="cover"?Visibility.Collapsed:Visibility.Visible;
-        editOutput.IsEnabled=!followsSource;
+        editOutput.Visibility=followsSource?Visibility.Collapsed:Visibility.Visible;
+        sourcePositionNote.Visibility=followsSource?Visibility.Visible:Visibility.Collapsed;
+        cardIdentity.Visibility=a.Kind==ReadingAreaKind.Dialogue?Visibility.Collapsed:Visibility.Visible;
         if(followsSource)dragOutput=false;
         foreach(var option in new[]{coverMin,early,stack,ride,centerOnly})option.Visibility=a.Kind==ReadingAreaKind.Dialogue?Visibility.Visible:Visibility.Collapsed;
         structured.Visibility=a.Id!="dialogue"&&a.Kind!=ReadingAreaKind.Controls&&!followsSource?Visibility.Visible:Visibility.Collapsed;
@@ -317,7 +346,16 @@ public sealed class ReadingAreaEditor : UserControl
         UpdateCoordinates();
         Render();
     }
-    private void UpdateEnabled(){if(Selected is not {} a)return;enabled.Content=a.Id=="dialogue"?"الحوار مفعّل · التوقيت من مصدر اللعبة":a.Enabled?"تفعيل المنطقة · مفعّلة":"تفعيل المنطقة · موقوفة";enabled.Foreground=a.Enabled?CardColor(a):Brushes.LightGray;enabled.IsEnabled=a.Id!="dialogue"&&!controller.DialogueCardsOnly;areaState.Text=controller.ReadingAreaStatus(a.Id);}
+    private void UpdateEnabled()
+    {
+        if(Selected is not {} area)return;
+        enabled.Content=area.Enabled?"تفعيل المنطقة · مفعّلة":"تفعيل المنطقة · موقوفة";
+        enabled.Foreground=area.Enabled?CardColor(area):Brushes.LightGray;
+        enabled.IsEnabled=area.Kind!=ReadingAreaKind.Dialogue;
+        cardPauseNote.Visibility=area.Kind!=ReadingAreaKind.Dialogue&&controller.DialogueCardsOnly
+            ?Visibility.Visible:Visibility.Collapsed;
+        areaState.Text=controller.ReadingAreaStatus(area.Id);
+    }
     private void Edit(Func<ReadingArea,ReadingArea> change){if(updating||Selected is not {} a)return;var changed=change(a).Validate();if(changed.Id!="dialogue"&&changed.Enabled&&!a.Enabled&&areas.Count(x=>x.Id!="dialogue"&&x.Enabled)>=8){updating=true;enabled.IsChecked=false;updating=false;note.Text="أوقف منطقة أخرى أولًا؛ حتى 8 مناطق مفعّلة في الوقت نفسه.";return;}areas[list.SelectedIndex]=changed;saveTimer.Stop();saveTimer.Start();UpdateCoordinates();Render();}
     private void Save(){controller.DialogueOutput=areas[0].Output;controller.Settings=controller.Settings with{Region=areas[0].Source,Style=controller.Settings.Style with{FontSize=areas[0].FontSize,Background=areas[0].Background,Appearance=areas[0].Appearance,StackPrevious=false}};controller.ReadingAreas=areas.Skip(1).ToArray();}
     private void Export(){Save();var dialog=new Microsoft.Win32.SaveFileDialog{Filter="ArabicGames layout (*.json)|*.json",FileName="ArabicGames-GTA6-Layout.json"};if(dialog.ShowDialog()==true)System.IO.File.WriteAllText(dialog.FileName,new ReadingLayout(1,areas.ToArray()).Export());}
