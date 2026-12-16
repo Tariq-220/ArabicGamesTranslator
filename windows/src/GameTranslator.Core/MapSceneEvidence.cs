@@ -19,7 +19,29 @@ public static class MapSceneEvidence
         return keys.Length>=3&&keys.Any(k=>k is "ADD MARKER" or "SET DESTINATION")
             &&(commands.All(l=>l.Box is null)||commands.Where(l=>l.Box is not null).Max(l=>l.Box!.Value.Right)-commands.Where(l=>l.Box is not null).Min(l=>l.Box!.Value.Right)<.25);
     }
-    public static bool CardPresent(Frame frame,Reading input){var reading=MapFieldText.Split(input);var labels=reading.Lines.Where(l=>MapFieldText.Labels.ContainsKey(l.Text.Trim())).Select(l=>l.Text.Trim().ToUpperInvariant()).Distinct().ToArray();bool prose=reading.Lines.Any(l=>l.Box is {} b&&l.Text.Split(' ',StringSplitOptions.RemoveEmptyEntries).Length>=4&&l.Text.Any(char.IsLower)&&SpatialText.Sample(frame,b).Max()<180);bool title=reading.Lines.Any(l=>l.Text.Count(char.IsLetter)>=5&&l.Text.Where(char.IsLetter).All(char.IsUpper));bool eligibility=reading.Lines.Any(l=>Regex.IsMatch(l.Text.Trim(),@"^[JL]?\s*(?:Jason|Lucia) only$",RegexOptions.IgnoreCase));var headings=reading.Lines.Where(l=>l.Box is not null&&l.Text.Count(char.IsLetter)>=8&&l.Text.Where(char.IsLetter).All(char.IsUpper)&&l.Text.Split(' ',StringSplitOptions.RemoveEmptyEntries).Length>=2).ToArray();bool mission=headings.Length>=2&&headings.Any(l=>Regex.IsMatch(l.Text,@"\b(?:LAB|FACILITY|APARTMENTS|GARAGE|MOTEL|PLANNING|TAKEDOWN|MISSION)\b"))&&headings.Max(l=>l.Box!.Value.Left)-headings.Min(l=>l.Box!.Value.Left)<.18;return prose&&(labels.Length>=2||mission||title&&eligibility||title&&labels.Contains("GOAL")&&reading.Lines.Any(l=>MapFieldText.NumericToken(l.Text)));}
+    public static bool CardPresent(Frame frame,Reading input){var reading=MapFieldText.Split(input);var labels=reading.Lines.Where(l=>MapFieldText.Labels.ContainsKey(l.Text.Trim())).Select(l=>l.Text.Trim().ToUpperInvariant()).Distinct().ToArray();bool prose=reading.Lines.Any(l=>l.Box is {} b&&l.Text.Split(' ',StringSplitOptions.RemoveEmptyEntries).Length>=4&&l.Text.Any(char.IsLower)&&SpatialText.Sample(frame,b).Max()<180);bool title=reading.Lines.Any(l=>l.Text.Count(char.IsLetter)>=5&&l.Text.Where(char.IsLetter).All(char.IsUpper));bool eligibility=reading.Lines.Any(l=>Regex.IsMatch(l.Text.Trim(),@"^[JL]?\s*(?:Jason|Lucia) only$",RegexOptions.IgnoreCase));var headings=reading.Lines.Where(l=>l.Box is not null&&l.Text.Count(char.IsLetter)>=8&&l.Text.Where(char.IsLetter).All(char.IsUpper)&&l.Text.Split(' ',StringSplitOptions.RemoveEmptyEntries).Length>=2).ToArray();bool mission=headings.Length>=2&&headings.Any(l=>Regex.IsMatch(l.Text,@"\b(?:LAB|FACILITY|APARTMENTS|GARAGE|MOTEL|PLANNING|TAKEDOWN|MISSION)\b"))&&headings.Max(l=>l.Box!.Value.Left)-headings.Min(l=>l.Box!.Value.Left)<.18;return prose&&(labels.Length>=2||title&&reading.Lines.Any(line=>Regex.IsMatch(line.Text.Trim(),@"^\$?\s*NO VEHICLE TO SELL$",RegexOptions.IgnoreCase))||mission||title&&eligibility||title&&labels.Contains("GOAL")&&reading.Lines.Any(l=>MapFieldText.NumericToken(l.Text)));}
+    internal static (CropRegion Bounds,Reading Reading)? FindCard(Frame frame,Reading input)
+    {
+        var dark=input.Lines.Where(line=>line.Box is {} box&&SpatialText.Sample(frame,box).Max()<180)
+            .OrderBy(line=>line.Box!.Value.Top).Take(40).ToArray();
+        foreach(var title in dark.Where(line=>line.Text.Count(char.IsLetter)>=8&&line.Text.Where(char.IsLetter).All(char.IsUpper))){
+            var anchor=title.Box!.Value;
+            var rows=dark.Where(line=>line.Box is {} b&&b.Top>=anchor.Top-.008&&b.Bottom<anchor.Top+.52&&
+                Math.Abs(b.Left-anchor.Left)<.065).Take(12).ToArray();
+            if(rows.Length<2||!CardPresent(frame,new Reading(rows)))continue;
+            var nearby=input.Lines.Where(line=>line.Box is {} b&&MapFieldText.Role(line.Text)=="field-value"&&
+                rows.Any(row=>row.Box is {} l&&Math.Abs((b.Top+b.Bottom-l.Top-l.Bottom)/2)<(l.Bottom-l.Top)*.65));
+            var all=rows.Concat(nearby).Distinct().ToArray();
+            var united=all.Select(line=>line.Box!.Value).Aggregate((first,next)=>first.Union(next));
+            double l=Math.Max(0,united.Left-.012),r=Math.Min(1,united.Right+.015);
+            double t=Math.Max(0,united.Top-.012),b=Math.Min(1,united.Bottom+.018);
+            TextBox Project(TextBox box)=>new((box.Left-l)/(r-l),(box.Top-t)/(b-t),(box.Right-l)/(r-l),(box.Bottom-t)/(b-t));
+            return (new(t,b,l,r),new Reading(all.Select(line=>line with{Box=Project(line.Box!.Value),
+                LineHeight=line.LineHeight/(b-t),Words=line.Words?.Select(word=>word with{Box=Project(word.Box)}).ToArray()})));
+        }
+        return null;
+    }
+
     public static bool Present(Reading header)
     {
         var tabs=header.Lines.Where(l=>!Regex.IsMatch(Regex.Replace(l.Text,@"\b(?:Jason\s*&\s*Lucia|MAP|BRIEF|PROGRESS|LB|RB|L1|R1)\b","",RegexOptions.IgnoreCase),@"[A-Za-z]"));

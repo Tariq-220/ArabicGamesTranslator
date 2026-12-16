@@ -1061,6 +1061,16 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private TranslationWorkQueue? translationQueue;
     public event Action? AreasCleared;
     private void ClearAreas(){server.ClearAreas();post(()=>AreasCleared?.Invoke());}
+    public bool HasPaddleOcr=>services.HasPaddleOcr;
+    public string DialogueOcrReader
+    {
+        get=>store.Load<string>("dialogue-ocr-v1")??"windows";
+        set{
+            if(value==DialogueOcrReader)return;
+            store.Save("dialogue-ocr-v1",value);
+            if(isRunning)MakePipeline();
+        }
+    }
     public CropRegion DialogueOutput
     {
         get=>store.Load<CropRegion>("dialogue-output-v1")??new(.65,.83,.10,.90);
@@ -1124,7 +1134,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             Changed(nameof(DialogueCardsOnly));
         }
     }
-    public ReadingLayout CaptureReadingLayout()=>new(1,[new ReadingArea("dialogue","الحوار",ReadingAreaKind.Dialogue,settings.Region,DialogueOutput,FontSize:settings.Style.FontSize,Background:settings.Style.Background,Appearance:settings.Style.Appearance),..ReadingAreas]);
+    public ReadingLayout CaptureReadingLayout()=>new(1,[new ReadingArea("dialogue","الحوار",ReadingAreaKind.Dialogue,settings.Region,DialogueOutput,FontSize:settings.Style.FontSize,Background:settings.Style.Background,Appearance:settings.Style.Appearance,OcrReader:DialogueOcrReader),..ReadingAreas]);
     public ReadingLayout ReadingBaseline {
         get {var saved=store.Load<ReadingLayout>("reading-user-baseline-v1");if(saved is not null)return saved;var current=CaptureReadingLayout();store.Save("reading-user-baseline-v1",current);return current;}
     }
@@ -1153,13 +1163,14 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         if(enabled.Count==0)return;
         areaStatus.Clear();
         var current=new ReadingAreaSession(enabled,()=>services.MakeReader(settings.SourceLanguage) ?? throw new InvalidOperationException("OCR unavailable"),
-            new ProfileTranslator(translationQueue?.Areas??MakeTranslator(),DialogueGame,validateArabic:settings.TargetLanguage=="ar",joinLines:false),reviewedLookup:text=>ReadyArabic(DialogueGame,text),isDialogue:(text,box)=>pipeline?.IsDialogueFragment(text,box)??false,game:settings.SourceLanguage.StartsWith("en",StringComparison.OrdinalIgnoreCase)?DialogueGame:null);
+            new ProfileTranslator(translationQueue?.Areas??MakeTranslator(),DialogueGame,validateArabic:settings.TargetLanguage=="ar",joinLines:false),reviewedLookup:text=>ReadyArabic(DialogueGame,text),isDialogue:(text,box)=>pipeline?.IsDialogueFragment(text,box)??false,game:settings.SourceLanguage.StartsWith("en",StringComparison.OrdinalIgnoreCase)?DialogueGame:null,
+            selectReader:area=>services.MakeReader(settings.SourceLanguage,area.OcrReader)??throw new InvalidOperationException("OCR unavailable"));
         current.Trace+=entry=>{if(ReferenceEquals(areaSession,current))post(()=>AreaTraceObserved?.Invoke(entry));};
         current.Status+=(id,status)=>{if(ReferenceEquals(areaSession,current))areaStatus[id]=status;};
         current.Caption+=caption=>{
             lock(areaPresentationGate){
                 if(!ReferenceEquals(areaSession,current))return;
-                server.SendArea(caption);
+                var picture=capturePicture;\n                server.SendArea(picture is {} target?CapturePicture.Project(caption,target):caption);
             }
             post(()=>{if(ReferenceEquals(areaSession,current))AreaCaptionShown?.Invoke(caption);});
         };
@@ -1173,7 +1184,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         server.DialogueAnchor=new TextBox(settings.Region.Left,settings.Region.Top,settings.Region.Right,settings.Region.Bottom);
         var output=DialogueOutput;server.DialogueOutput=new TextBox(output.Left,output.Top,output.Right,output.Bottom);
         ActiveSourceLanguage = settings.SourceLanguage;
-        var reader = services.MakeReader(settings.SourceLanguage);
+        var reader = services.MakeReader(settings.SourceLanguage,DialogueOcrReader);
         activeReader = reader;
         OcrMissing = reader is null || !services.HasOcrLanguage(settings.SourceLanguage);
         if (reader is null) return;
@@ -1392,11 +1403,28 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public void ClearLastFrame() => post(() => LastFrame = null);
 
     private readonly FrameSampleGate frameSampling=new();
+    private TextBox? capturePicture;
+    private (int width,int height) pictureSize;
+    private long lastPictureCheck;
+    private Frame? pictureFrame;
     private async void HandleFrame(Frame frame)
     {
         PublishPreview(frame);
         if(!frameSampling.Due(Environment.TickCount64,DialogueCaptureFps))return;
         var areas=areaSession;
+        if(areas is not null&&settings.VideoSource==VideoSourceType.DesktopScreen&&!ReferenceEquals(frame,pictureFrame))
+        {
+            pictureFrame=frame;
+            var at=Environment.TickCount64;
+            bool resized=pictureSize!=(frame.Width,frame.Height);
+            if(resized||at-lastPictureCheck>=500){
+                pictureSize=(frame.Width,frame.Height);lastPictureCheck=at;
+                var measured=CapturePicture.Find(frame);
+                if(resized||measured is not null||Math.Abs(frame.Width/(double)frame.Height-16d/9)<.045)
+                    lock(areaPresentationGate)capturePicture=measured;
+            }
+        }
+        else if(settings.VideoSource!=VideoSourceType.DesktopScreen&&capturePicture is not null)lock(areaPresentationGate)capturePicture=null;
 
         // Duraklatıldıysa kare yalnız ek bölgeler ve serbest alan için saklanır; altyazı okunmaz.
         if (subtitlesPaused){if(areas is not null)_=areas.ProcessAsync(frame);return;}

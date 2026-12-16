@@ -1,29 +1,52 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 namespace GameTranslator.Core;
 
-/// <summary>Accept a left-side tutorial paragraph only when the lines share a dark panel.</summary>
 internal static class TipReading
 {
+    internal static string? Ready(string text) => TextMatch.Normalize(text)==
+        "missing will impact your score use combat focus to highlight targets and line up your shot"
+        ? "سيؤثر إخفاقك في إصابة الهدف على نتيجتك. استخدم التركيز القتالي لإبراز الأهداف وتسديد طلقاتك." : null;
+
     public static Reading Select(Frame crop, Reading reading)
     {
-        var lines = reading.Lines.Where(line => line.Box is { } bounds &&
-            SpatialText.HasDarkBackground(crop, bounds) && line.Text.Any(char.IsLetter) &&
-            !PhoneReadingEvidence.IsDialogue(line.Text) && ControlPrompts.Ready(line.Text) is null)
-            .OrderBy(line => line.Box!.Value.Top).ToArray();
-        if(lines.Length<2)return Reading.Empty;
-
-        var paragraph=new List<TextLine>{lines[0]};
-        var bounds=lines[0].Box!.Value;
-        foreach(var line in lines.Skip(1)){
-            var next=line.Box!.Value;
-            if(next.Top-bounds.Bottom>1.2*(next.Bottom-next.Top)||
-                Math.Abs(next.Left-bounds.Left)>.09)break;
-            paragraph.Add(line);
-            bounds=bounds.Union(next);
+        var lines=reading.Lines.Where(line=>line.Box is {} box&&line.Text.Any(char.IsLetter)&&
+            SpatialText.Sample(crop,box).Max()<140&&!PhoneReadingEvidence.IsDialogue(line.Text)&&ControlPrompts.Ready(line.Text) is null)
+            .OrderBy(line=>line.Box!.Value.Top).Take(24).ToArray();
+        for(int i=0;i<lines.Length;i++){
+            var anchor=lines[i];var first=anchor.Box!.Value;var bounds=first;var previous=first;
+            var parts=new List<string>{anchor.Text.Trim()};
+            var background=SpatialText.Sample(crop,first);
+            foreach(var line in lines.Skip(i+1)){
+                var next=line.Box!.Value;
+                if(next.Top-previous.Bottom>Math.Max(previous.Bottom-previous.Top,next.Bottom-next.Top)*1.15)break;
+                if(next.Top<=previous.Top||Math.Abs(first.Left-next.Left)>.085||
+                   SpatialText.Sample(crop,next).Zip(background,(a,b)=>Math.Abs(a-b)).Max()>=38)continue;
+                parts.Add(line.Text.Trim());bounds=bounds.Union(next);previous=next;
+                if(parts.Count==5)break;
+            }
+            var text=string.Join(" ",parts);
+            if((parts.Count>=2&&text.Length>=26||Ready(text) is not null)&&text.Length<=300&&bounds.Right-bounds.Left>.15&&bounds.Bottom-bounds.Top<.64)
+                return new Reading([new(text,bounds,LineHeight:first.Bottom-first.Top)]);
         }
+        return Reading.Empty;
+    }
 
-        string text=string.Join(" ",paragraph.Select(line=>line.Text.Trim()));
-        return paragraph.Count>=2&&text.Length is >=26 and <=500
-            ? new Reading([new TextLine(text,bounds)]) : Reading.Empty;
+    internal static (PanelLayout Panel,CropRegion Output)? Arrange(Frame crop,TextLine line,TextBox roi,string text,int width,int height,bool above)
+    {
+        if(line.Box is not {} box)return null;
+        var original=box.PlacedIn(roi);
+        double glyph=Math.Clamp((line.LineHeight??box.Bottom-box.Top)*(roi.Bottom-roi.Top),.007,.018);
+        double left=Math.Max(.004,original.Left-.004),right=Math.Min(.99,original.Right+.004);
+        double h=Math.Min(.105,original.Bottom-original.Top+glyph*.55);
+        double before=original.Top-.006-h,after=original.Bottom+.006;
+        double top=above?before:after;
+        if(top<0||top+h>1)top=above?after:before;
+        if(top<0||top+h>1)return null;
+        var rgb=SpatialText.Sample(crop,box);
+        var light=rgb[0]*.299+rgb[1]*.587+rgb[2]*.114;
+        double shade=light>44?44/light:1;
+        string background=$"#{(int)(rgb[0]*shade):X2}{(int)(rgb[1]*shade):X2}{(int)(rgb[2]*shade):X2}";
+        return (new(Math.Max(1,(int)((right-left)*width)),Math.Max(1,(int)(h*height)),"map",null,
+            [new(line.Text,text,new(0,0,1,1),background,"#FFFFFF",glyph/h)]),new(top,top+h,left,right));
     }
 }

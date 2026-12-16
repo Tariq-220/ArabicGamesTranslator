@@ -34,6 +34,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Include="../../../android/phone/src/main/assets/paddle-ocr/*" Link="paddle-ocr/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\..\native-runtime\windows\*.txt;..\..\..\native-runtime\windows\*.json" Link="ps5-native\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\..\native-runtime\windows\gametranslator_native.dll" Link="gametranslator_native.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('..\..\..\native-runtime\windows\gametranslator_native.dll')" />
   </ItemGroup>

@@ -24,6 +24,7 @@ public sealed class ReadingAreaEditor : UserControl
     private readonly ComboBox list=new(){Tag="reading-area-choice",MinHeight=46,FontSize=16,Margin=new Thickness(3)};
     private readonly InputBox name=Input(),sample=Input();
     private readonly CheckBox enabled=Check("تفعيل المنطقة"),demo=Check("عرض نص تجريبي"),match=Check("مطابقة حجم نص اللعبة"),outline=Check("ظل / حدود لتحسين الوضوح"),speaker=Check("تلوين اسم الشخصية"),autoDetect=Check("كشف اللوحة تلقائيًا · أوقفه لاستخدام مربعك مباشرة"),structured=Check("الحفاظ على مواضع الخلايا والألوان"),accent=Check("إطار فايس سيتي · حواف ملوّنة"),coverMin=Check("التغطية لا تقل عن حجم نص اللعبة"),early=Check("إظهار التغطية قبل اكتمال الترجمة"),stack=Check("قراءة الأسطر المتصلة فوق السطر السفلي"),ride=Check("الظهور فوق أعلى الأسطر المتصلة"),reviewed=Check("الترجمات المراجعة فقط · قد يخفي غير المطابق"),centerOnly=Check("للحوار: النص المتوسط في الصورة فقط");
+    private readonly ComboBox ocrReader=Choice(["قارئ Windows","PaddleOCR · تجريبي للإنجليزية"]);
     private readonly ComboBox spatialStyle=Choice(["بجانب الإنجليزي · بلا خلفية","يغطي الإنجليزي · بخلفية","العرض السابق · مربع الإخراج"]);
     private readonly StackPanel spatialOptions=new(),manualAppearance=new(),speakerOptions=new();
     private readonly ComboBox mapStyle=Choice(["منسّق · عنوان وفقرات وقيم ورموز","الشكل القديم · نص عربي بسيط","يغطي نص الخريطة · بخلفية"]);
@@ -50,7 +51,7 @@ public sealed class ReadingAreaEditor : UserControl
     public ReadingAreaEditor(AppController controller)
     {
         this.controller=controller;_ =controller.ReadingBaseline;var style=controller.Settings.Style;
-        areas=[new ReadingArea("dialogue","الحوار",ReadingAreaKind.Dialogue,controller.Settings.Region,controller.DialogueOutput,FontSize:style.FontSize,Background:style.Background,Appearance:style.Appearance).Validate(),..controller.ReadingAreas.Select(a=>a.Validate())];
+        areas=[new ReadingArea("dialogue","الحوار",ReadingAreaKind.Dialogue,controller.Settings.Region,controller.DialogueOutput,FontSize:style.FontSize,Background:style.Background,Appearance:style.Appearance,OcrReader:controller.DialogueOcrReader).Validate(),..controller.ReadingAreas.Select(a=>a.Validate())];
         var root=new Grid{FlowDirection=FlowDirection.RightToLeft};
         root.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
         root.RowDefinitions.Add(new RowDefinition());
@@ -126,6 +127,9 @@ public sealed class ReadingAreaEditor : UserControl
         selection.Children.Add(areaState);
         selectionCard.Child=selection;
         settings.Children.Add(selectionCard);
+        AddField(settings,"قارئ النص لهذه البطاقة",ocrReader);
+        ocrReader.IsEnabled=controller.HasPaddleOcr;
+        ocrReader.SelectionChanged+=(_,_)=>Edit(area=>area with{OcrReader=ocrReader.SelectedIndex==1?"paddle":"windows"});
         quickDialogue.IsChecked=controller.QuickDialogue;
         quickDialogue.ToolTip="يقصّر انتظار ثبات نص الحوار. مع تشغيل الحوارات فقط يرفع معدل القراءة إلى 30 إطارًا في الثانية على الأقل.";
         quickDialogue.Checked+=(_,_)=>controller.QuickDialogue=true;
@@ -303,7 +307,7 @@ public sealed class ReadingAreaEditor : UserControl
     private void UpdateCoordinates(){if(Selected is not {} a)return;bool old=updating;updating=true;foreach(var key in new[]{"source","output"}){var b=key=="source"?a.Source:a.PresentationOutput();var n=new[]{b.Left,b.Top,b.Right-b.Left,b.Bottom-b.Top};for(int i=0;i<4;i++){coordinates[key][i].Text=(n[i]*100).ToString("0.0",CultureInfo.InvariantCulture);coordinates[key][i].IsReadOnly=false;}}updating=old;}
     private void ResizeOutput(double factor){Edit(a=>a.ResizeOutput(factor));LoadSelection();note.Text="تغيّر مربع الترجمة للبطاقة المختارة فقط؛ مربع القراءة محفوظ.";}
     private void AppearanceChanged(){if(updating)return;Edit(a=>a with{Structured=structured.IsChecked==true,AutoDetect=autoDetect.IsChecked==true,Appearance=new(Font:CaptionAppearance.Fonts[Math.Max(0,font.SelectedIndex)],Backdrop:CaptionAppearance.Backdrops[Math.Max(0,back.SelectedIndex)],Align:H[Math.Max(0,align.SelectedIndex)],Vertical:V[Math.Max(0,vertical.SelectedIndex)],Position:CaptionAppearance.Positions[Math.Max(0,placement.SelectedIndex)],MatchSize:match.IsChecked==true,SpeakerColors:speaker.IsChecked==true,SpeakerColor:Colors[Math.Max(0,palette.SelectedIndex)],Outline:outline.IsChecked==true,FadeMs:(int)fade.Value,Accent:accent.IsChecked==true,CoverMinimum:coverMin.IsChecked==true,CoverEarly:early.IsChecked==true,StackUp:stack.IsChecked==true,Ride:ride.IsChecked==true,ReviewedOnly:reviewed.IsChecked==true,CenterOnly:centerOnly.IsChecked==true,AccentOpacity:(int)accentOpacity.Value,AccentStrength:(int)accentStrength.Value,PhoneStyle:phoneStyle.SelectedIndex==1?"floating":"panel",NotificationHoldMs:(int)notificationHold.Value)});}
-    private void Add(ReadingArea area){var existing=areas.FindIndex(a=>a.SamePreset(area));if(existing>=0){list.SelectedIndex=existing;note.Text="البطاقة موجودة واختيرت للتعديل. الحذف ضمن إدارة البطاقة.";return;}if(areas.Count>=25){note.Text="حتى 24 منطقة محفوظة، و8 مناطق مفعّلة لحماية الأداء.";return;}if(area.Enabled&&areas.Count(a=>a.Id!="dialogue"&&a.Enabled)>=8)area=area with{Enabled=false};areas.Add(area.Validate());Rebuild(areas.Count-1);Save();}
+    private void Add(ReadingArea area){var existing=areas.FindIndex(a=>a.SamePreset(area));if(existing>=0){list.SelectedIndex=existing;note.Text="البطاقة موجودة واختيرت للتعديل. الحذف ضمن إدارة البطاقة.";return;}if(areas.Count>=25){note.Text="يمكن حفظ 24 منطقة قراءة.";return;}areas.Add(area.Validate());Rebuild(areas.Count-1);Save();}
     private void AddAdditional(){if(Selected is not {} a)return;if(areas.Count>=25){note.Text="وصلت إلى حد المناطق المحفوظة.";return;}areas.Add(a.Additional());Rebuild(areas.Count-1);Save();draw=true;dragOutput=false;note.Text="انسخنا التنسيق فقط. ارسم مكان القراءة ثم اضبط الظهور وفعّل المنطقة؛ الأصل محفوظ.";}
     private void Remove(){if(list.SelectedIndex<=0)return;var i=list.SelectedIndex;areas.RemoveAt(i);Rebuild(Math.Min(i,areas.Count-1));Save();}
     private void Rebuild(int index){updating=true;list.Items.Clear();foreach(var a in areas)list.Items.Add(new ComboBoxItem{Content=a.Name,Foreground=CardColor(a)});updating=false;list.SelectedIndex=index;LoadSelection();}
@@ -311,6 +315,7 @@ public sealed class ReadingAreaEditor : UserControl
     {
         if(updating||Selected is not {} a)return;
         updating=true;
+        ocrReader.SelectedIndex=a.OcrReader=="paddle"?1:0;
         quickDialogue.Visibility=simpleDialogueStyle.Visibility=a.Kind==ReadingAreaKind.Dialogue?Visibility.Visible:Visibility.Collapsed;
         spatialOptions.Visibility=a.Kind is ReadingAreaKind.Menu or ReadingAreaKind.Controls?Visibility.Visible:Visibility.Collapsed;
         spatialStyle.SelectedIndex=a.SpatialStyle switch{"cover"=>1,"legacy"=>2,_=>0};
@@ -346,8 +351,8 @@ public sealed class ReadingAreaEditor : UserControl
             ?Visibility.Visible:Visibility.Collapsed;
         areaState.Text=controller.ReadingAreaStatus(area.Id);
     }
-    private void Edit(Func<ReadingArea,ReadingArea> change){if(updating||Selected is not {} a)return;var changed=change(a).Validate();if(changed.Id!="dialogue"&&changed.Enabled&&!a.Enabled&&areas.Count(x=>x.Id!="dialogue"&&x.Enabled)>=8){updating=true;enabled.IsChecked=false;updating=false;note.Text="أوقف منطقة أخرى أولًا؛ حتى 8 مناطق مفعّلة في الوقت نفسه.";return;}areas[list.SelectedIndex]=changed;saveTimer.Stop();saveTimer.Start();UpdateCoordinates();Render();}
-    private void Save(){controller.DialogueOutput=areas[0].Output;controller.Settings=controller.Settings with{Region=areas[0].Source,Style=controller.Settings.Style with{FontSize=areas[0].FontSize,Background=areas[0].Background,Appearance=areas[0].Appearance,StackPrevious=false}};controller.ReadingAreas=areas.Skip(1).ToArray();}
+    private void Edit(Func<ReadingArea,ReadingArea> change){if(updating||Selected is not {} a)return;var changed=change(a).Validate();areas[list.SelectedIndex]=changed;saveTimer.Stop();saveTimer.Start();UpdateCoordinates();Render();}
+    private void Save(){controller.DialogueOcrReader=areas[0].OcrReader;controller.DialogueOutput=areas[0].Output;controller.Settings=controller.Settings with{Region=areas[0].Source,Style=controller.Settings.Style with{FontSize=areas[0].FontSize,Background=areas[0].Background,Appearance=areas[0].Appearance,StackPrevious=false}};controller.ReadingAreas=areas.Skip(1).ToArray();}
     private void Export(){Save();var dialog=new Microsoft.Win32.SaveFileDialog{Filter="ArabicGames layout (*.json)|*.json",FileName="ArabicGames-GTA6-Layout.json"};if(dialog.ShowDialog()==true)System.IO.File.WriteAllText(dialog.FileName,new ReadingLayout(1,areas.ToArray()).Export());}
     private void Import(){var dialog=new Microsoft.Win32.OpenFileDialog{Filter="ArabicGames layout (*.json)|*.json"};if(dialog.ShowDialog()!=true)return;try{var imported=ReadingLayout.Import(System.IO.File.ReadAllText(dialog.FileName));areas.Clear();var dialogue=imported.Areas.Single(a=>a.Kind==ReadingAreaKind.Dialogue) with{Id="dialogue"};areas.Add(dialogue);areas.AddRange(imported.Areas.Where(a=>a.Kind!=ReadingAreaKind.Dialogue));Rebuild(0);Save();}catch(Exception e)when(e is ArgumentException or System.Text.Json.JsonException or System.IO.IOException){note.Text="لم نستورد الملف: "+e.Message;}}
     private void LiveArea(AreaCaption caption)

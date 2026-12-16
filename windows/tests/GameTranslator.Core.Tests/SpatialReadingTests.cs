@@ -36,6 +36,34 @@ public sealed class SpatialReadingAreaTests
         Assert.True(row.Box.Left>=.20);
     }
 
+    [Fact]
+    public void TvUsesGamePictureInsteadOfBlackBarsInWindowCapture()
+    {
+        var frame=Frame.Blank(960,720);
+        for(int y=90;y<630;y++)Array.Fill(frame.Pixels,(byte)140,y*frame.Stride,frame.Stride);
+        var picture=CapturePicture.Find(frame);
+        Assert.NotNull(picture);
+        var original=new AreaCaption("map",1,"وصف",new(.35,.50,.4,.6),24,100,3500);
+        var sent=CapturePicture.Project(original,picture.Value);
+        Assert.InRange(sent.Output.Top,.297,.302);
+        Assert.InRange(sent.Output.Bottom,.498,.502);
+    }
+
+    [Fact]
+    public void TipStartsAtActualDarkPanelAfterAnUnrelatedLine()
+    {
+        var frame=Flat();
+        var reading=new Reading([
+            new("Text elsewhere",new(.7,.03,.93,.06)),
+            new("Missing will impact your score.",new(.09,.22,.60,.26)),
+            new("Use combat focus to highlight targets and line up your shot.",new(.09,.28,.73,.32))]);
+        var line=Assert.Single(TipReading.Select(frame,reading).Lines);
+        Assert.StartsWith("Missing",line.Text);
+        var layout=TipReading.Arrange(frame,line,new(0,0,1,1),"ترجمة التلميح",960,540,above:false);
+        Assert.NotNull(layout);
+        Assert.True(layout.Value.Output.Top>line.Box!.Value.Bottom);
+    }
+
     [Theory]
     [InlineData(false, "none")]
     [InlineData(true, "source")]
@@ -60,7 +88,7 @@ public sealed class SpatialReadingAreaTests
         Assert.Equal(backdrop,caption.Appearance!.Backdrop);
         Assert.Equal("EXIT",cell.Source);
         Assert.Equal("خروج",cell.Text);
-        Assert.Equal(.02,cell.LineHeight,8);
+        Assert.Equal(.0226,cell.LineHeight,8);
         Assert.True(cell.Box.Left>glyph.PlacedIn(source).Right);
         if(cover)Assert.True(cell.Box.Left<label.PlacedIn(source).Left && cell.Box.Right>label.PlacedIn(source).Right);
         else Assert.True(cell.Box.Left>label.PlacedIn(source).Right);

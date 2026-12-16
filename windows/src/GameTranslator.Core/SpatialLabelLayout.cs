@@ -13,7 +13,7 @@ internal static class SpatialLabelLayout
         var cells = new List<PanelCell>();
         var rows=labels.Lines.Where(line=>line.Box is not null).Select(line=>line.Box!.Value.PlacedIn(source)).ToArray();
         var rowSizes=rows.Select(box=>(box.Bottom-box.Top)*height).Order().ToArray();
-        double font=fontPixels??(rowSizes.Length==1?rowSizes[0]:Math.Max(10,rowSizes.Length==0?10:rowSizes[rowSizes.Length/2]*1.13));
+        double font=fontPixels??Math.Max(height*.019,rowSizes.Length==0?0:rowSizes[rowSizes.Length/2]*1.13);
         static double Middle(TextBox box)=>(box.Top+box.Bottom)/2;
         bool horizontal=kind==ReadingAreaKind.Controls&&rows.Any(box=>Middle(box)>.78&&
             rows.Count(peer=>Math.Abs(Middle(peer)-Middle(box))<=Math.Max(peer.Bottom-peer.Top,box.Bottom-box.Top)*.7)>=2);
@@ -35,7 +35,8 @@ internal static class SpatialLabelLayout
             var background = "#161C28";
             var foreground = "#FFFFFF";
             bool below=upperTabs&&Middle(text)<.145;
-            if(horizontal||below){
+            bool stacked=horizontal&&Middle(text)>.78;
+            if(stacked||below){
                 double center=(text.Left+text.Right)/2;
                 double slot=rows.Where(peer=>peer!=text&&Math.Abs(Middle(peer)-Middle(text))<lineHeight)
                     .Select(peer=>Math.Abs((peer.Left+peer.Right)/2-center)-4d/width).DefaultIfEmpty(1).Min();
@@ -77,7 +78,7 @@ internal static class SpatialLabelLayout
                 double labelHeight=font*1.65/height;
                 top=Math.Max(0,Middle(text)-labelHeight/2);
                 bottom=Math.Min(1,top+labelHeight);
-                var desired = Math.Max((text.Right - text.Left) * 1.45, font / width * 4);
+                var desired = Math.Max((text.Right - text.Left) * 1.65, font / width * 6);
                 var minimum = Math.Min(desired, Math.Max((text.Right - text.Left) * .78, lineHeight * height / width * 2.5));
                 var rightGap = rightLimit - rightEdge;
                 var leftGap = leftEdge - leftLimit;

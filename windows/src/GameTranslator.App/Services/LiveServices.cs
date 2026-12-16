@@ -366,6 +366,26 @@ public sealed class LiveServices : IAppServices
     }
 
     public ITextReader? MakeReader(string language) => WindowsOcrReader.Create(language);
+    public bool HasPaddleOcr=>PaddleTextReader.IsAvailable;
+    public ITextReader? MakeReader(string language,string engine)=>engine=="paddle"&&HasPaddleOcr&&
+        language.StartsWith("en",StringComparison.OrdinalIgnoreCase)?new ExperimentalPaddleReader(MakeReader(language)):MakeReader(language);
+
+    private sealed class ExperimentalPaddleReader(ITextReader? fallback):ITextReader
+    {
+        public string Read(Frame frame)=>ReadSpatial(frame).Text;
+        public Reading ReadLines(Frame frame,bool deep)=>ReadSpatial(frame);
+        public Reading ReadSpatial(Frame frame)
+        {
+            try{
+                return PaddleTextReader.Instance.ReadSpatial(frame);
+            }
+            catch(Exception error) when(error is Microsoft.ML.OnnxRuntime.OnnxRuntimeException or IOException or UnauthorizedAccessException or DllNotFoundException or TypeInitializationException or TimeoutException)
+            {
+                return fallback?.ReadSpatial(frame)??Reading.Empty;
+            }
+        }
+    }
+
     public bool HasOcrLanguage(string language) => WindowsOcrReader.HasLanguage(language);
 
     /// <summary>Android TV: TV açıkken ADB üzerinden uygulamanın açık ve PC'ye bağlı kalmasını sağlar. IP değişirse dinamik olarak ağda bulur.</summary>

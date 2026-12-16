@@ -184,6 +184,8 @@ public interface IAppServices
     Task<string> InstallAndroidAppAsync(string host, BundledTvApp app, Action<TvInstallEvent> onEvent);
     /// <summary>Oyun dili için yazı tanıyıcı; bilgisayarda hiç OCR dili yoksa null.</summary>
     ITextReader? MakeReader(string language);
+    ITextReader? MakeReader(string language,string engine)=>MakeReader(language);
+    bool HasPaddleOcr=>false;
     /// <summary>
     /// Oyun dilinin kendi yazı tanıma paketi yüklü mü. Değilse okuyucu sistemin diliyle (ör. Türkçe) okur ve İngilizce
     /// altyazı "thıs.messs" gibi bozulur; kullanıcıya paketi yüklemesi söylenir.
