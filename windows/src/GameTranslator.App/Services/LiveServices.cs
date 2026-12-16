@@ -22,7 +22,17 @@ public sealed class LiveServices : IAppServices
     public static string LastKeyCheckDetail { get; private set; } = "";
     public ITranslationModel Translation { get; } = new MarianModel();
 
-    public ITextTranslator? MakeOnlineTranslator(string key, ITextTranslator? fallback) => new DeepLTranslator(key, fallback: null, modelType:DeepLModelType,game:DialogueGame,validateArabic:true,cache:TranslationCache.Shared(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ArabicGames","TranslationCache"),"deepl-v2-"+PackKey.Canon(DialogueGame)+"-"+(DeepLModelType??"auto"),"en","ar"));
+    private static TranslationCache DeepLCache(string mode)=>Cache("deepl-v2","-"+mode);
+    private static TranslationCache Cache(string name,string suffix="")=>TranslationCache.Shared(
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ArabicGames","TranslationCache"),
+        name+"-"+PackKey.Canon(DialogueGame)+suffix,"en","ar");
+
+    public static ITextTranslator UseSessionMemory(ITextTranslator engine,ITextTranslator? local=null)=>new SessionTranslationMemory(
+        engine,Cache("session-memory-v1"),new[]{DeepLModelType??"auto","auto","latency_optimized","prefer_quality_optimized"}
+            .Distinct().Select(DeepLCache).ToArray(),local);
+
+    public ITextTranslator? MakeOnlineTranslator(string key, ITextTranslator? fallback) => new DeepLTranslator(key,
+        fallback:null,modelType:DeepLModelType,game:DialogueGame,validateArabic:true,cache:DeepLCache(DeepLModelType??"auto"));
 
     public Task<OnlineKeyCheck> CheckOnlineKeyAsync(string key) => DeepLTranslator.CheckAsync(key);
 

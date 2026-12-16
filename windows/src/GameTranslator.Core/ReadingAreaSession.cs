@@ -148,7 +148,7 @@ public sealed class ReadingAreaSession : IDisposable
             }
             if(fullPhone is not null&&crop==fullPhone&&PhoneReadingEvidence.Accepts(crop,reading,source,false,false))s.FullPhoneUntil=now()+1500;
             lock(gate){if(disposed||!states.Contains(s))return;}
-            if(ReuseIdenticalFrames&&!unchanged){s.CachedReading=reading;s.CachedAt=now();s.CachedFrame=new Frame((byte[])crop.Pixels.Clone(),crop.Width,crop.Height,crop.Stride);}
+            if(ReuseIdenticalFrames&&!unchanged){s.CachedReading=reading;s.CachedAt=now();s.CachedFrame=crop;}
             if(verifyNotification&&!NotificationReadingEvidence.Accepts(crop,reading,(text,b)=>dialogue?.Invoke(text,b.PlacedIn(actualSource))??false,boundedCard:locatedNotification||boundedNotice)){
                 var rejected=Key(reading.Text);if(s.LastRejected!=rejected){s.LastRejected=rejected;Trace?.Invoke(new(s.Area.Id,s.Area.Name,reading.Text,"","ignored_unverified_notification"));}
                 Status?.Invoke(s.Area.Id,"اكتُشف شكل محتمل؛ بانتظار نص رسالة واضح داخل بطاقة تنبيه مؤكدة.");Observe(s,"",null,crop);return;
@@ -209,7 +209,7 @@ public sealed class ReadingAreaSession : IDisposable
                 :s.Area.Structured||messageArea?SpatialText.Build(crop,reading,s.Area.Kind,includeImage:false):null;
             bool spatialGeometry=s.Area.UsesSpatialLabels&&allSpatialText.Lines.Any(l=>l.Box is not null);
             if(spatialGeometry)
-                panel=SpatialLabelLayout.Build(crop,reading,allSpatialText,actualSource,frame.Width,frame.Height,s.Area.SpatialStyle=="cover",s.Area.Appearance?.MatchSize==false?s.Area.FontSize*frame.Width/1920d:null);
+                panel=SpatialLabelLayout.Build(crop,reading,allSpatialText,actualSource,frame.Width,frame.Height,s.Area.SpatialStyle=="cover",s.Area.Appearance?.MatchSize==false?s.Area.FontSize*frame.Height/1080d:null,s.Area.Kind);
             else if(s.Area.Kind==ReadingAreaKind.Controls)panel=ControlPrompts.Build(crop,reading);
             if(s.Area.Kind==ReadingAreaKind.MapCard&&s.Area.MapStyle=="formatted"&&translator.SupportsStyledAreas&&reading.Lines.Any(l=>l.Box is not null))panel=unchanged&&s.Panel is {Kind:"map"} cachedPanel?cachedPanel:SourceCardLayout.BuildMap(crop,reading);
             if(s.Area.Kind==ReadingAreaKind.MapCard&&s.Area.MapStyle=="classic")panel=null;
@@ -557,7 +557,14 @@ public sealed class ReadingAreaSession : IDisposable
                 if(oldDisplay is {Kind:"phone"} previous&&oldSource is {} raw&&panel.Cells.Count==raw.Cells.Count&&panel.Cells.Select((c,i)=>Key(raw.Cells[i].Source)==Key(c.Source)).All(same=>same)&&!panel.Cells.Where((c,i)=>previous.Cells[i].Text.Length>0&&c.Text.Length>previous.Cells[i].Text.Length+2).Any())panel=panel with{Width=previous.Width,Height=previous.Height,Cells=panel.Cells.Select((c,i)=>c with{Box=previous.Cells[i].Box,LineHeight=previous.Cells[i].LineHeight}).ToArray()};
                 else panel=SpatialText.ReflowPhone(panel,area.Appearance?.MatchSize==false?area.FontSize*fullWidth/1920d/scale:null);
             }
-            if(area.UsesMapOverlay&&panel is not null){panel=SourceCardLayout.MaskMapText(panel);output=area.Source;}
+            if(area.UsesMapOverlay&&panel is not null){
+                // Match the exact pixel rectangle passed to OCR, including fractional saved bounds.
+                var left=(int)(area.Source.Left*fullWidth);
+                var top=(int)(area.Source.Top*fullHeight);
+                output=new(top/(double)fullHeight,(top+panel.Height)/(double)fullHeight,
+                    left/(double)fullWidth,(left+panel.Width)/(double)fullWidth);
+                panel=SourceCardLayout.MaskMapText(panel);
+            }
             else if(area.UsesSpatialLabels&&panel?.Kind=="map")output=new(0,1,0,1);
             else if(panel is {Kind:"map"}&&frame is not null){
                 var o=area.PresentationOutput();int width=Math.Max(24,(int)Math.Round((o.Right-o.Left)*fullWidth)),height=Math.Max(16,(int)Math.Round((o.Bottom-o.Top)*fullHeight));
@@ -578,7 +585,7 @@ public sealed class ReadingAreaSession : IDisposable
     }
     private static CaptionAppearance? Presentation(ReadingArea area,PanelLayout? panel)=>
         area.UsesSpatialLabels&&panel?.Kind=="map"?(area.Appearance??new()) with{Backdrop=area.SpatialStyle=="cover"?"source":"none",Outline=area.SpatialStyle!="cover"&&area.Appearance?.Outline!=false,Accent=false,Align="center",Vertical="center",Position="custom"}:
-        area.UsesMapOverlay&&panel?.Kind=="map"?(area.Appearance??new()) with{Backdrop="source",Outline=false,Accent=false,Vertical="center"}:area.Kind==ReadingAreaKind.Notification?(area.Appearance??new()) with{Backdrop="source",Outline=false,Accent=false,SpeakerColors=false}:panel?.Kind=="map"?(area.Appearance??new()) with{Backdrop="source",Accent=false,Outline=false}:area.Appearance;
+        area.UsesMapOverlay&&panel?.Kind=="map"?(area.Appearance??new()) with{Backdrop="source",Outline=false,Accent=false,Align="right",Vertical="center"}:area.Kind==ReadingAreaKind.Notification?(area.Appearance??new()) with{Backdrop="source",Outline=false,Accent=false,SpeakerColors=false}:panel?.Kind=="map"?(area.Appearance??new()) with{Backdrop="source",Accent=false,Outline=false}:area.Appearance;
 
     private async Task Translate(State s)
     {

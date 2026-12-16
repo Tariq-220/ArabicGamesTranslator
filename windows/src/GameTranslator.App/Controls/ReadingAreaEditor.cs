@@ -42,7 +42,7 @@ public sealed class ReadingAreaEditor : UserControl
     private static readonly Brush[] CardColors=[Brushes.Turquoise,Brushes.HotPink,Brushes.Gold,Brushes.LightGreen,Brushes.Coral,Brushes.Violet,Brushes.SkyBlue,Brushes.Khaki,Brushes.Salmon];
     private Brush CardColor(ReadingArea a)=>CardColors[Math.Max(0,areas.IndexOf(a))%CardColors.Length];
     private readonly Dictionary<string,InputBox[]> coordinates=new();private readonly TextBlock note=new(){TextWrapping=TextWrapping.Wrap,Margin=new Thickness(5)};
-    private readonly DispatcherTimer frames=new(){Interval=TimeSpan.FromMilliseconds(100)},saveTimer=new(){Interval=TimeSpan.FromMilliseconds(450)};
+    private readonly DispatcherTimer frames=new(DispatcherPriority.Background){Interval=TimeSpan.FromMilliseconds(100)},saveTimer=new(){Interval=TimeSpan.FromMilliseconds(450)};
     private bool updating,dragging,draw,dragOutput;private int handle=-1;private Point anchor;private CropRegion original=new();private Frame? last;private WriteableBitmap? previewBitmap;
     private readonly Dictionary<string,(AreaCaption Caption,long Until)> live=new();private readonly Dictionary<string,(AreaCaption Caption,FrameworkElement Visual)> rendered=new();private string liveDialogue="";private GameTranslator.Core.TextBox? liveBox;private long dialogueUntil;private bool subscribed;
     private ReadingArea? Selected=>list.SelectedIndex>=0&&list.SelectedIndex<areas.Count?areas[list.SelectedIndex]:null;
@@ -74,27 +74,17 @@ public sealed class ReadingAreaEditor : UserControl
         Grid.SetRow(body,1);
         root.Children.Add(body);
         var settings=new StackPanel{FlowDirection=FlowDirection.RightToLeft,Margin=new Thickness(6)};
-        var scroll=new ScrollViewer{Content=settings,Tag="setup-scroll",VerticalScrollBarVisibility=ScrollBarVisibility.Visible,
+        var scroll=new ScrollViewer{Content=settings,Tag="setup-scroll",FlowDirection=FlowDirection.LeftToRight,VerticalScrollBarVisibility=ScrollBarVisibility.Visible,
             HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,PanningMode=PanningMode.VerticalOnly};
-        var wheel=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(16)};
-        double target=0;
-        wheel.Tick+=(_,_)=>{
-            double remaining=target-scroll.VerticalOffset;
-            if(Math.Abs(remaining)<1){wheel.Stop();return;}
-            scroll.ScrollToVerticalOffset(scroll.VerticalOffset+Math.Clamp(remaining,-14,14));
-        };
+        long lastScroll=0;
         scroll.PreviewMouseWheel+=(_,e)=>{
-            double offset=Math.Clamp(scroll.VerticalOffset,0,scroll.ScrollableHeight);
-            if(!wheel.IsEnabled)target=offset;
-            double step=Math.Clamp(-e.Delta*.25,-32,32);
-            target=Math.Clamp(target+step,Math.Max(0,offset-92),
-                Math.Min(scroll.ScrollableHeight,offset+92));
-            if(!wheel.IsEnabled)wheel.Start();
+            lastScroll=Environment.TickCount64;
+            scroll.ScrollToVerticalOffset(Math.Clamp(scroll.VerticalOffset-e.Delta*.4,0,scroll.ScrollableHeight));
             e.Handled=true;
         };
-        scroll.PreviewMouseLeftButtonDown+=(_,_)=>wheel.Stop();
+        scroll.ScrollChanged+=(_,e)=>{if(e.VerticalChange!=0)lastScroll=Environment.TickCount64;};
+        pausePreview=()=>Environment.TickCount64-lastScroll<150;
         list.PreviewMouseWheel+=(_,e)=>{if(!list.IsDropDownOpen)e.Handled=true;};
-        Unloaded+=(_,_)=>wheel.Stop();
         Grid.SetColumn(scroll,1);
         body.Children.Add(scroll);
         bool expandedPreview=false;
@@ -257,7 +247,6 @@ public sealed class ReadingAreaEditor : UserControl
             draw=false;
             dragOutput=false;
             canvas.ReleaseMouseCapture();
-            wheel.Stop();
             scroll.ScrollToTop();
             LoadSelection();
         };name.TextChanged+=(_,_)=>{
@@ -365,9 +354,10 @@ public sealed class ReadingAreaEditor : UserControl
     private void ClearDialogue(){liveDialogue="";dialogueUntil=0;Render();}
     private void ClearLive(){live.Clear();rendered.Clear();Render();}
     private int previewBusy;
+    private readonly Func<bool> pausePreview;
     private async void Refresh(){
         if(!IsVisible)return;if(Selected is {} selected){var status=controller.ReadingAreaStatus(selected.Id);if(areaState.Text!=status)areaState.Text=status;}frames.Interval=TimeSpan.FromMilliseconds(1000d/controller.Timing.PreviewFps);
-        if(controller.LastFrame is {} f&&!ReferenceEquals(last,f)&&Interlocked.Exchange(ref previewBusy,1)==0){try{last=f;var picture=controller.Timing.FullResolutionPreview?f:await Task.Run(()=>f.Fit(1280));if(!IsVisible)return;if(previewBitmap is null||previewBitmap.PixelWidth!=picture.Width||previewBitmap.PixelHeight!=picture.Height){previewBitmap=new WriteableBitmap(picture.Width,picture.Height,96,96,PixelFormats.Bgr32,null);image.Source=previewBitmap;RenderOptions.SetBitmapScalingMode(image,BitmapScalingMode.LowQuality);}previewBitmap.WritePixels(new Int32Rect(0,0,picture.Width,picture.Height),picture.Pixels,picture.Stride,0);}finally{Volatile.Write(ref previewBusy,0);}}
+        if(!pausePreview()&&controller.LastFrame is {} f&&!ReferenceEquals(last,f)&&Interlocked.Exchange(ref previewBusy,1)==0){try{last=f;var picture=controller.Timing.FullResolutionPreview?f:await Task.Run(()=>f.Fit(1280));if(!IsVisible||pausePreview())return;if(previewBitmap is null||previewBitmap.PixelWidth!=picture.Width||previewBitmap.PixelHeight!=picture.Height){previewBitmap=new WriteableBitmap(picture.Width,picture.Height,96,96,PixelFormats.Bgr32,null);image.Source=previewBitmap;RenderOptions.SetBitmapScalingMode(image,BitmapScalingMode.LowQuality);}previewBitmap.WritePixels(new Int32Rect(0,0,picture.Width,picture.Height),picture.Pixels,picture.Stride,0);}finally{Volatile.Write(ref previewBusy,0);}}
         var expired=live.Where(x=>Environment.TickCount64>=x.Value.Until).Select(x=>x.Key).ToArray();foreach(var id in expired){live.Remove(id);rendered.Remove(id);}if(expired.Length>0||dialogueUntil>0&&Environment.TickCount64>=dialogueUntil){dialogueUntil=0;Render();}
     }
     private void RenderLive(){

@@ -19,7 +19,7 @@ internal sealed class AreaOverlayWindow : Window
         Effect=new DropShadowEffect{Color=Colors.Black,BlurRadius=3,ShadowDepth=1,Opacity=1}};
     private readonly Border border=new(){Padding=new Thickness(6),CornerRadius=new CornerRadius(5)};
     private readonly DispatcherTimer expiry=new();
-    private long revision=-1;private string lastText="";
+    private long revision=-1;private AreaCaption? rendered;
     private AreaOverlayWindow()
     {
         AllowsTransparency=true;WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;ShowActivated=false;ShowInTaskbar=false;Topmost=true;Focusable=false;
@@ -30,17 +30,25 @@ internal sealed class AreaOverlayWindow : Window
     public static void Apply(AreaCaption value)
     {
         if(!DesktopSubtitleOverlay.IsOverlayEnabled)return;
-        if(!windows.TryGetValue(value.Id,out var window)){if(windows.Count>=8)return;window=new AreaOverlayWindow();windows.Add(value.Id,window);}
+        if(!windows.TryGetValue(value.Id,out var window)){if(value.Clear||windows.Count>=24)return;window=new AreaOverlayWindow();windows.Add(value.Id,window);}
         if(value.Revision<window.revision)return;window.revision=value.Revision;
-        window.expiry.Stop();if(value.Clear){window.Hide();return;}
+        window.expiry.Stop();if(value.Clear){window.Hide();window.rendered=null;window.border.Child=null;return;}
         var bounds=DesktopSubtitleOverlay.CaptionBounds;var box=value.Output;
         window.Left=bounds.Left+bounds.Width*box.Left;window.Top=bounds.Top+bounds.Height*box.Top;
         window.Width=Math.Max(60,bounds.Width*(box.Right-box.Left));window.Height=Math.Max(30,bounds.Height*(box.Bottom-box.Top));
-        if(value.Panel is {} panel)window.border.Child=CaptionVisual.Panel(panel,new ReadingArea(value.Id,value.Id,ReadingAreaKind.Menu,new(),value.Output,FontSize:value.FontSize,Background:value.Background,Appearance:value.Appearance),bounds.Width,bounds.Height);
-        else window.border.Child=CaptionVisual.Text(value.Text,value.Appearance,value.FontSize*bounds.Width/1920,value.Background);
+        var previous=window.rendered;
+        if(previous is null||previous.Text!=value.Text||!ReferenceEquals(previous.Panel,value.Panel)||
+           previous.Output!=value.Output||previous.FontSize!=value.FontSize||previous.Appearance!=value.Appearance||previous.Background!=value.Background)
+        {
+            window.border.Child=value.Panel is {} panel
+                ?CaptionVisual.Panel(panel,new ReadingArea(value.Id,value.Id,ReadingAreaKind.Menu,new(),value.Output,
+                    FontSize:value.FontSize,Background:value.Background,Appearance:value.Appearance),bounds.Width,bounds.Height)
+                :CaptionVisual.Text(value.Text,value.Appearance,value.FontSize*bounds.Width/1920,value.Background);
+        }
+        window.rendered=value;
         window.border.Padding=new Thickness(0);
         window.border.Background=Brushes.Transparent;
-        var first=!window.IsVisible;window.Show();if(first&&value.Text!=window.lastText&&(value.Appearance?.FadeMs??0)>0)window.border.BeginAnimation(UIElement.OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(0,1,TimeSpan.FromMilliseconds(value.Appearance!.FadeMs)));window.lastText=value.Text;window.expiry.Interval=TimeSpan.FromMilliseconds(value.DurationMs);window.expiry.Start();
+        var first=!window.IsVisible;window.Show();if(first&&value.Text!=previous?.Text&&(value.Appearance?.FadeMs??0)>0)window.border.BeginAnimation(UIElement.OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(0,1,TimeSpan.FromMilliseconds(value.Appearance!.FadeMs)));window.expiry.Interval=TimeSpan.FromMilliseconds(value.DurationMs);window.expiry.Start();
     }
     public static void ClearAll(){foreach(var window in windows.Values){window.expiry.Stop();window.Close();}windows.Clear();}
     [DllImport("user32.dll")]private static extern bool SetWindowDisplayAffinity(IntPtr window,uint affinity);

@@ -5,12 +5,20 @@ namespace GameTranslator.Core;
 internal static class SpatialLabelLayout
 {
     internal static PanelLayout Build(Frame crop, Reading labels, Reading allText, TextBox source,
-        int width, int height, bool cover, double? fontPixels=null)
+        int width, int height, bool cover, double? fontPixels=null, ReadingAreaKind kind=ReadingAreaKind.Menu)
     {
         var occupied = allText.Lines.SelectMany(line => line.Words is { Count: > 0 } words
             ? words.Select(word => word.Box) : line.Box is { } box ? [box] : Array.Empty<TextBox>())
             .Select(box => box.PlacedIn(source)).ToList();
         var cells = new List<PanelCell>();
+        var rows=labels.Lines.Where(line=>line.Box is not null).Select(line=>line.Box!.Value.PlacedIn(source)).ToArray();
+        var rowSizes=rows.Select(box=>(box.Bottom-box.Top)*height).Order().ToArray();
+        double font=fontPixels??Math.Max(10,rowSizes.Length==0?10:rowSizes[rowSizes.Length/2]*1.13);
+        static double Middle(TextBox box)=>(box.Top+box.Bottom)/2;
+        bool horizontal=kind==ReadingAreaKind.Controls&&rows.Any(box=>Middle(box)>.78&&
+            rows.Count(peer=>Math.Abs(Middle(peer)-Middle(box))<=Math.Max(peer.Bottom-peer.Top,box.Bottom-box.Top)*.7)>=2);
+        bool upperTabs=kind==ReadingAreaKind.Menu&&labels.Lines.Any(line=>line.Box is {} box&&Middle(box.PlacedIn(source))<.145&&
+            TextMatch.Normalize(line.Text) is "brief" or "progress");
         foreach (var line in labels.Lines.Take(48))
         {
             if (line.Box is not { } local || local.Right <= local.Left || local.Bottom <= local.Top) continue;
@@ -22,7 +30,21 @@ internal static class SpatialLabelLayout
             var box = new TextBox(Math.Max(0, text.Left - padding), top, Math.Min(1, text.Right + padding), bottom);
             var background = "#161C28";
             var foreground = "#FFFFFF";
-            if (cover)
+            bool below=upperTabs&&Middle(text)<.145;
+            if(horizontal||below){
+                double center=(text.Left+text.Right)/2;
+                double slot=rows.Where(peer=>peer!=text&&Math.Abs(Middle(peer)-Middle(text))<lineHeight)
+                    .Select(peer=>Math.Abs((peer.Left+peer.Right)/2-center)-4d/width).DefaultIfEmpty(1).Min();
+                double labelWidth=Math.Min(slot,Math.Max((text.Right-text.Left)*1.48,font*4/width));
+                double labelHeight=font*1.65/height;
+                double y=below?text.Bottom+padding:text.Top-padding-labelHeight;
+                if(labelWidth<=0||y<0||y+labelHeight>1)continue;
+                double x=Math.Clamp(center-labelWidth/2,0,1-labelWidth);
+                box=new(x,y,x+labelWidth,y+labelHeight);
+                if(occupied.Any(peer=>peer.Left<box.Right&&peer.Right>box.Left&&peer.Top<box.Bottom&&peer.Bottom>box.Top))continue;
+                occupied.Add(box);
+            }
+            else if (cover)
             {
                 var color = SpatialText.Sample(crop, local);
                 background = $"#{color[0]:X2}{color[1]:X2}{color[2]:X2}";
@@ -48,7 +70,10 @@ internal static class SpatialLabelLayout
                     if (peer.Right <= text.Left + 1d / width) leftLimit = Math.Max(leftLimit, peer.Right + padding);
                     if (peer.Left >= text.Right - 1d / width) rightLimit = Math.Min(rightLimit, peer.Left - padding);
                 }
-                var desired = Math.Max((text.Right - text.Left) * 1.45, lineHeight * height / width * 4);
+                double labelHeight=font*1.65/height;
+                top=Math.Max(0,Middle(text)-labelHeight/2);
+                bottom=Math.Min(1,top+labelHeight);
+                var desired = Math.Max((text.Right - text.Left) * 1.45, font / width * 4);
                 var minimum = Math.Min(desired, Math.Max((text.Right - text.Left) * .78, lineHeight * height / width * 2.5));
                 var rightGap = rightLimit - rightEdge;
                 var leftGap = leftEdge - leftLimit;
@@ -61,7 +86,7 @@ internal static class SpatialLabelLayout
                 occupied.Add(box);
             }
             var letters = line.Text.Where(char.IsLetter).ToArray();
-            cells.Add(new(line.Text, "", box, background, foreground, fontPixels/height??lineHeight,
+            cells.Add(new(line.Text, "", box, background, foreground, font/height,
                 Heading: letters.Length > 0 && letters.All(char.IsUpper)));
         }
         // The paired TV already supports fixed geometry and per-cell backgrounds on map panels.

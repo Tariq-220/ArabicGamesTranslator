@@ -5,6 +5,18 @@ namespace GameTranslator.Core.Tests;
 
 public sealed class SpatialReadingTests
 {
+    [Fact]
+    public void HorizontalControlsRenderAboveTheNativeRow()
+    {
+        var first=new TextBox(.58,.91,.68,.94);
+        var second=new TextBox(.75,.91,.83,.94);
+        var reading=new Reading([new("SELECT",first),new("BACK",second)]);
+        var panel=SpatialLabelLayout.Build(Frame.Blank(1000,600),reading,reading,new(0,0,1,1),1000,600,
+            cover:false,kind:ReadingAreaKind.Controls);
+        Assert.Equal(2,panel.Cells.Count);
+        Assert.All(panel.Cells,cell=>Assert.True(cell.Box.Bottom<first.Top));
+    }
+
     [Theory]
     [InlineData(false, "none")]
     [InlineData(true, "source")]

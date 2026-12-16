@@ -177,6 +177,11 @@ public sealed class XboxTestWindow : Window
         ApplyDeepLMode();deepLMode.SelectionChanged+=(_,_)=>{controller.Stop();controller.DeepLModeChoice=deepLMode.SelectedIndex;ApplyDeepLMode();};root.Children.Add(deepLMode);
         cloudModel.SelectionChanged+=(_,_)=>{if(SelectedCloudModel is {} model){controller.Stop();SecureStore.Default.Save("arabic-cloud-model:"+CloudProvider.Id(),model);if(CloudProvider==AiProvider.Gemini)LiveServices.GeminiModel=model;}};
         root.Children.Add(engineHint);
+        var localFallback=new CheckBox{Content="استخدام QuickMT احتياطيًا عند تعطل DeepL",MinHeight=44,
+            IsChecked=SecureStore.Default.Load<bool>("deepl-quickmt-fallback"),Foreground=Brushes.White};
+        localFallback.Checked+=(_,_)=>{SecureStore.Default.Save("deepl-quickmt-fallback",true);};
+        localFallback.Unchecked+=(_,_)=>{SecureStore.Default.Save("deepl-quickmt-fallback",false);};
+        root.Children.Add(localFallback);
         localLauncher.Click+=(_,_)=>StartLocalModel();root.Children.Add(localLauncher);
         credentialPanel.Children.Add(Label("مفتاح API — اتركه فارغًا للاحتفاظ بالمفتاح المحفوظ"));credentialPanel.Children.Add(key);
         azureRegion.Text=SecureStore.Default.Load<string>("arabic-azure-region")??"";
@@ -337,11 +342,12 @@ public sealed class XboxTestWindow : Window
             string? target=(windows.SelectedItem as ComboBoxItem)?.Tag as string;
             if(DirectPs5){if(!controller.HasAccount||controller.Console==null||!GameTranslator.RemotePlay.StreamSession.IsNativeAvailable){status.Text="أكمل اقتران PS5 المباشر وتأكد من وجود المحرك الأصلي.";return;}}
             else if(target==null){status.Text="اختر نافذة البث أولًا.";return;}
+            ITextTranslator? quickFallback=engineChoice.SelectedIndex==1&&localFallback.IsChecked==true?ConfiguredQuickMt():null;
             if(!engineTestPassed&&controller.Settings.Style.Appearance?.ReviewedOnly!=true){
                 await SaveKey();
-                if(!engineTestPassed)return;
+                if(!engineTestPassed&&quickFallback is null)return;
             }
-            if((engineChoice.SelectedIndex==0||engineChoice.SelectedIndex==5)&&!controller.HasGeminiKey || UsesDeepL&&!controller.HasDeepLKey){status.Text="أدخل مفتاح المحرك المختار واحفظه أولًا؛ لن نستبدله بمترجم آخر تلقائيًا.";return;}
+            if((engineChoice.SelectedIndex==0||engineChoice.SelectedIndex==5)&&!controller.HasGeminiKey || UsesDeepL&&!controller.HasDeepLKey&&quickFallback is null){status.Text="أدخل مفتاح المحرك المختار واحفظه أولًا؛ لن نستبدله بمترجم آخر تلقائيًا.";return;}
             if(engineChoice.SelectedIndex==DeepLGeminiRaceEngine&&!controller.HasGeminiKey){status.Text="احفظ مفتاح Gemini من خيار Gemini أولًا ثم ارجع إلى سباق DeepL وGemini.";return;}
             if(engineChoice.SelectedIndex>=8 && !UsesDeepL && string.IsNullOrWhiteSpace(SecureStore.Default.Load<string>(ProviderKeyId))){status.Text="أدخل مفتاح هذا المزوّد واحفظه أولًا.";return;}
             try {
@@ -352,8 +358,11 @@ public sealed class XboxTestWindow : Window
                 10 or AzureRaceEngine=>MicrosoftTranslator(SecureStore.Default.Load<string>(ProviderKeyId)!),
                 8 or 9=>new AiTranslator(CloudProvider,SecureStore.Default.Load<string>(ProviderKeyId)!,SelectedCloudModel,null,game:LiveServices.DialogueGame),
                 7=>new GoogleGtxTranslator(),
+                1=>controller.HasDeepLKey?controller.CreateSavedDeepLTranslator():quickFallback,
                 _=>null
             };
+            if(controller.SessionTranslator is {} selectedTranslator)
+                controller.SessionTranslator=LiveServices.UseSessionMemory(selectedTranslator,ReferenceEquals(selectedTranslator,quickFallback)?null:quickFallback);
             } catch(Exception error) when(error is ArgumentException or InvalidOperationException){status.Text="راجع إعداد المحرك المختار ومفتاحه قبل بدء الترجمة.";return;}
             start.IsEnabled = false;
             try
@@ -531,8 +540,16 @@ public sealed class XboxTestWindow : Window
     { engineTestPassed=false;lastEngineCheck="لم يُختبر المحرك المختار بعد";key.Clear();controller.Stop();UpdateConnectionBar();controller.ArabicEngineChoice=UsesDeepL?1:engineChoice.SelectedIndex;controller.DeepLRaceEnabled=UsesDeepLRace;controller.DeepLRaceWithGemini=engineChoice.SelectedIndex==DeepLGeminiRaceEngine;LiveServices.GeminiModel=engineChoice.SelectedIndex==5?"gemini-3.5-flash-lite":null;controller.SessionTranslator=null;controller.Settings=controller.Settings with {Engine=UsesDeepL?TranslationEngine.DeepL:TranslationEngine.Gemini};RefreshCloudModels(); }
     private bool IsLocalModel => engineChoice.SelectedIndex is >=2 and <=4 or 6;
     private string LocalModel => engineChoice.SelectedIndex==6?"hy-mt": engineChoice.SelectedIndex==3?"jisr-msa":engineChoice.SelectedIndex==4?"jisr-saudi":"quickmt";
-    private ITextTranslator LocalTranslator()
-    {var path=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".arabicgames","local-token.txt");return new LocalBridgeTranslator(LocalModel,System.IO.File.ReadAllText(path).Trim());}
+    private static string LocalTokenPath()=>System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".arabicgames","local-token.txt");
+    private ITextTranslator LocalTranslator()=>new LocalBridgeTranslator(LocalModel,System.IO.File.ReadAllText(LocalTokenPath()).Trim());
+    private static ITextTranslator? ConfiguredQuickMt()
+    {
+        try {
+            var token=System.IO.File.ReadAllText(LocalTokenPath()).Trim();
+            return token.Length>0?new LocalBridgeTranslator("quickmt",token):null;
+        }
+        catch(Exception error) when(error is System.IO.IOException or UnauthorizedAccessException){return null;}
+    }
     private static string LocalError(Exception error) => error switch {
         System.Net.Http.HttpRequestException {StatusCode:System.Net.HttpStatusCode.BadRequest} => "اسم النموذج لا يطابق الخادم. أغلق نافذة المحرك السابق وشغّل المحرك المختار من البرنامج.",
         System.Net.Http.HttpRequestException {StatusCode:System.Net.HttpStatusCode.Unauthorized} => "رمز الربط المحلي لا يطابق الخادم. أعد تشغيل المحرك والبرنامج تحت مستخدم Windows نفسه.",
@@ -567,7 +584,7 @@ public sealed class XboxTestWindow : Window
             localEngineProcess=System.Diagnostics.Process.Start(options)
                 ??throw new InvalidOperationException("Local engine did not start.");
             runningLocalModel=model;
-            if(!IsLocalModel)engineChoice.SelectedIndex=2;
+            if(!IsLocalModel&&!(engineChoice.SelectedIndex==1&&SecureStore.Default.Load<bool>("deepl-quickmt-fallback")))engineChoice.SelectedIndex=2;
             status.Text=$"بدأ تشغيل {model}. عند ظهور Ready اضغط بدء الترجمة. قد ينزّل التشغيل الأول ملفات النموذج.";
         }catch{
             status.Text="تعذر تشغيل المحرك المحلي. تحقق من ملفات مثبت Dex.";

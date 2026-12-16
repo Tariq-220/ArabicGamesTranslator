@@ -40,7 +40,7 @@ public static class SourceCardLayout
   var rows=reading.Lines.Where(l=>l.Box is not null).OrderBy(l=>l.Box!.Value.Top).ToArray();
   var blocks=new List<List<TextLine>>();
   bool IsProse(TextLine line)=>MapFieldText.Role(line.Text).Length==0&&line.Text.Any(char.IsLower)&&
-      line.Text.Split(' ',StringSplitOptions.RemoveEmptyEntries).Length>=2;
+      line.Text.Any(char.IsLetter);
   foreach(var row in rows.Where(l=>!MapFieldText.NumericToken(l.Text)).Take(32))
   {
    var box=row.Box!.Value;
@@ -59,7 +59,7 @@ public static class SourceCardLayout
    var box=block.Select(l=>l.Box!.Value).Aggregate((a,b)=>a.Union(b));
    double height=block.Select(l=>l.LineHeight??l.Box!.Value.Bottom-l.Box.Value.Top).Min();
    var peers=rows.Where(l=>!block.Contains(l)).Select(l=>l.Box!.Value).ToArray();
-   double top=Math.Max(0,box.Top-height*.24),bottom=Math.Min(1,box.Bottom+height*.34);
+   double top=Math.Max(0,box.Top-Math.Max(2d/frame.Height,height*.28)),bottom=Math.Min(1,box.Bottom+Math.Max(3d/frame.Height,height*.45));
    double left=Math.Max(0,box.Left-height*frame.Height/frame.Width*.24);
    double right=Math.Min(1,box.Right+height*frame.Height/frame.Width*.32);
    foreach(var peer in peers)
@@ -84,11 +84,11 @@ public static class SourceCardLayout
 
  internal static PanelLayout MaskMapText(PanelLayout panel)
  {
-  var factor=Math.Min(1,Math.Min(960d/panel.Width,540d/panel.Height));
-  var mask=Frame.Blank(Math.Max(1,(int)(panel.Width*factor)),Math.Max(1,(int)(panel.Height*factor)));
+  var factor=Math.Min(1,Math.Min(1280d/panel.Width,720d/panel.Height));
+  var mask=Frame.Blank(Math.Max(1,(int)Math.Ceiling(panel.Width*factor)),Math.Max(1,(int)Math.Ceiling(panel.Height*factor)));
   foreach(var cell in panel.Cells.Where(c=>!string.IsNullOrWhiteSpace(c.Text)))
    SpatialText.Fill(mask,cell.Box,Convert.FromHexString(cell.Background.AsSpan(1)));
-  return panel with{Image=SpatialText.Png(mask,true,960,540)};
+  return panel with{Image=SpatialText.Png(mask,true,1280,720)};
  }
 
  public static PanelLayout BuildMap(Frame frame,Reading reading)

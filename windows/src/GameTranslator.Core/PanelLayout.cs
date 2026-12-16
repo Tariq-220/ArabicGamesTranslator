@@ -47,7 +47,8 @@ public static class SpatialText
                     &&advance>=Math.Min(line.LineHeight??h,g[^1].LineHeight??last.Bottom-last.Top)*frame.Height*.45
                     &&gap>=-Math.Min(h,last.Bottom-last.Top)*frame.Height*.65;
                 return (gap>=-h*frame.Height*.2||tiltedWrap)&&gap<=Math.Max(h,last.Bottom-last.Top)*frame.Height*.65
-                    &&overlap>Math.Min(last.Right-last.Left,b.Right-b.Left)*.45
+                    &&(overlap>Math.Min(last.Right-last.Left,b.Right-b.Left)*.45
+                        ||kind==ReadingAreaKind.Phone&&Math.Abs(last.Left-b.Left)*frame.Width<=Math.Max(h,last.Bottom-last.Top)*frame.Height*.85)
                     &&ColorDistance(Sample(frame,last),Sample(frame,b))<42
                     // Short menu entries remain separate; wrapped paragraphs and bubbles stay together.
                     &&(phoneLike||g[^1].Text.Length>36);
