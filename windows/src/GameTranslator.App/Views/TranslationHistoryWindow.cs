@@ -14,6 +14,17 @@ public sealed class TranslationHistoryWindow:Window {
   var choice=new ComboBox{MinHeight=48,Margin=new Thickness(5)};foreach(var row in records)choice.Items.Add(new ComboBoxItem{Content=row.Game+" · "+row.English[..Math.Min(100,row.English.Length)],Tag=row});root.Children.Add(choice);var english=Text("");english.FlowDirection=FlowDirection.LeftToRight;root.Children.Add(english);var original=Text("");root.Children.Add(original);var corrected=new TextBox{AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,MinHeight=90,MaxLength=3000,Margin=new Thickness(5)};root.Children.Add(Text("التصحيح العربي المقترح"));root.Children.Add(corrected);var state=Text("");
   Row? selected=null;choice.SelectionChanged+=(_,_)=>{selected=(choice.SelectedItem as ComboBoxItem)?.Tag as Row;english.Text=selected?.English??"";original.Text=selected?.Arabic??"";corrected.Text=selected?.Arabic??"";};
   void Button(string title,Action task){var button=new Button{Content=title,MinHeight=48,Margin=new Thickness(5)};button.Click+=(_,_)=>task();root.Children.Add(button);}
+  Button("تصدير التصحيحات إلى Dex على الجوال",()=>{
+   if(selected is null){state.Text="اختر سطرًا لتحديد اللعبة.";return;}
+   try{
+    var json=CommunityCorrections.ExportReviewedPhonePack(selected.Game);
+    var picker=new Microsoft.Win32.SaveFileDialog{FileName="Dex-Reviewed.json",Filter="JSON|*.json"};
+    if(picker.ShowDialog(this)==true){
+     System.IO.File.WriteAllText(picker.FileName,json);
+     state.Text="حُفظت التصحيحات الشخصية للعبة. افتح «استيراد تصحيحات Dex من ويندوز» في سجل الجوال.";
+    }
+   }catch{state.Text="تعذر التصدير. تأكد من وجود تصحيحات شخصية معتمدة لهذه اللعبة.";}
+  });
   Button("مقارنة QuickMT وDeepL على الحوار نفسه",()=>{var rows=records.Select(r=>r.Compare()).Select(r=>r with{Rating=EngineComparison.Rating(r)});MessageBox.Show(this,EngineComparison.Summary(rows),"مقارنة المحركين");});
   Button("تقييم: ترجمة صحيحة",()=>{if(selected==null)return;try{EngineComparison.Rate(selected.Compare(),1);state.Text="حُفظ تقييم الدقة محليًا؛ لا يُعتمد كتصحيح عام.";}catch{state.Text="تعذر حفظ التقييم.";}});
   Button("تقييم: فيها خطأ",()=>{if(selected==null)return;try{EngineComparison.Rate(selected.Compare(),-1);state.Text="حُفظ تقييم الخطأ؛ يمكنك تصحيح السطر أو إرساله للمراجعة.";}catch{state.Text="تعذر حفظ التقييم.";}});

@@ -11,6 +11,22 @@ final class PhoneMessageEvidence {
   return Math.max(left,right)*2>=rows.size();
  }
  static PhoneAreas.Row contact(List<PhoneAreas.Row> rows){for(PhoneAreas.Row r:rows.subList(0,Math.min(6,rows.size())))if(!r.source.contains(":")&&CaptionPolicy.name(r.source)!=null)return r;return null;}
+ static boolean inbox(List<PhoneAreas.Row> rows){
+  boolean suggested=rows.stream().anyMatch(row->row.source.trim().equalsIgnoreCase("Suggested"));
+  boolean messages=rows.stream().anyMatch(row->row.source.trim().equalsIgnoreCase("Messages"));
+  return suggested&&messages || (suggested||messages)&&rows.stream()
+      .filter(row->CaptionPolicy.name(row.source)!=null).count()>=2;
+ }
+ static PhoneAreas.Row threadHeader(List<PhoneAreas.Row> rows){
+  if(rows.isEmpty()||inbox(rows))return null;
+  PhoneAreas.Row first=rows.get(0);
+  if(first.box.top>.40f||first.box.height()>.11f||!CaptionPolicy.surface(first.background)
+      ||!CaptionPolicy.heading(first.source)||CaptionPolicy.body(first.source))return null;
+  if(CaptionPolicy.name(first.source)!=null)return first;
+  boolean paragraph=rows.stream().filter(row->row.box.top>=first.box.bottom&&CaptionPolicy.surface(row.background))
+      .filter(row->CaptionPolicy.body(row.source)).limit(2).count()==2;
+  return paragraph&&first.box.width()<.42f?first:null;
+ }
  static boolean coherent(List<PhoneAreas.Row> rows,int width,int height){
   PhoneAreas.Row header=contact(rows);if(header==null)return false;float center=header.box.centerX();double radius=Math.max(.16,Math.min(.43,header.box.height()*height/Math.max(1.,width)*11));
   List<PhoneAreas.Row> body=new ArrayList<>();for(PhoneAreas.Row r:rows)if(r!=header&&r.box.top>header.box.bottom&&Math.abs(r.box.centerX()-center)<radius&&!PhoneAreas.dialogue(r.source)&&CaptionPolicy.body(r.source))body.add(r);

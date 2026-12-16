@@ -46,6 +46,36 @@ public class PhoneStability089Test {
  @Test public void independentSecondReadingAtAnotherPlaceIsNotGloballySuppressed()throws Exception{
   ReadingCards.save(context,new JSONArray().put(phone("one",.05,.35).put("independent",true)).put(phone("two",.65,.95).put("independent",true)));List<JSONObject> events=new ArrayList<>();try(PhoneAreas areas=new PhoneAreas(context,s->CompletableFuture.completedFuture("ترجمة عربية واضحة."),events::add,null)){accept(areas,0,chat());Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150));accept(areas,1,chat());Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150));assertEquals(Set.of("one","two"),visible(events));}
  }
+ @Test public void inboxPreviewsDoNotBlockAnOpenThreadWithAnAttachment()throws Exception{
+  ReadingCards.save(context,new JSONArray().put(phone("phone",.30,.75)));
+  List<JSONObject> events=new ArrayList<>();
+  List<String> requested=new ArrayList<>();
+  try(PhoneAreas areas=new PhoneAreas(context,text->{
+   requested.add(text);
+   return CompletableFuture.completedFuture("ترجمة عربية واضحة.");
+  },events::add,null)){
+   accept(areas,0,List.of(
+       DetectionParity070Test.row("Suggested",.10f,.04f,.60f),
+       DetectionParity070Test.row("Jason",.10f,.12f,.45f),
+       DetectionParity070Test.row("Almost there!",.1f,.20f,.75f),
+       DetectionParity070Test.row("Messages",.10f,.31f,.60f),
+       DetectionParity070Test.row("Tyler",.1f,.40f,.42f)));
+   Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150));
+   assertTrue(requested.isEmpty());
+   accept(areas,0,List.of(
+       DetectionParity070Test.row("Tyler",.32f,.07f,.49f),
+       DetectionParity070Test.row("Hey, how are you doing?",.18f,.20f,.64f),
+       DetectionParity070Test.row("I wanted to tell you what happened.",.18f,.23f,.66f),
+       DetectionParity070Test.row("Meetup reminder",.22f,.62f,.61f)));
+   Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150));
+   assertTrue(requested.stream().anyMatch(text->text.contains("how are you doing")));
+   assertTrue(requested.contains("Meetup reminder"));
+   assertEquals(Set.of("phone"),visible(events));
+   accept(areas,0,List.of());
+   Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(310));
+   assertTrue(visible(events).isEmpty());
+  }
+ }
  @Test public void completeUnlabelledReplyAvoidsAnotherFrameButPartialAndMultilineStillSettle()throws Exception{assertEquals(0,DialogueRegion.settle("Sure, fine.",120));assertEquals(0,DialogueRegion.settle("Workers: It's whatever!",120));assertEquals(120,DialogueRegion.settle("I will go to",120));assertEquals(120,DialogueRegion.settle("A partial\nSecond line.",120));assertTrue(PhoneAreas.dialogue("Workers: Sure, fine."));JSONObject body=AiRequest.body(new AiPreferences.Config("deepl","auto","GTA6","key",true,true),"Sure, fine.",List.of("older → قديم","latest → آخر"));assertTrue(body.getString("context").length()<220);assertTrue(body.getString("context").contains("latest"));assertFalse(body.getString("context").contains("older"));assertFalse(body.has("model_type"));assertEquals("Sure, fine.",body.getJSONArray("text").getString(0));}
  static List<PhoneAreas.Row> chat(){return DetectionParity070Test.chat(.1f);}
  static Set<String> visible(List<JSONObject> events){Set<String> out=new HashSet<>();for(JSONObject event:events){if(event.optBoolean("clear"))out.remove(event.optString("id"));else out.add(event.optString("id"));}return out;}

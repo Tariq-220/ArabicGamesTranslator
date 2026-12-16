@@ -19,6 +19,8 @@ public final class HistoryActivity extends Activity {
   Ui.button(this,root,"مقارنة QuickMT وDeepL على الحوار نفسه",false,()->new AlertDialog.Builder(this).setTitle("مقارنة عادلة للمحركين").setMessage(EngineComparison.summary(DialogueStore.get(this).snapshot())).setPositiveButton("حسنًا",null).show());
   Ui.button(this,root,"تصدير سجل المقارنة مع الأوقات",false,this::exportLog);
   Ui.button(this,root,"تصدير حزمة اللعبة الحالية",false,()->new AlertDialog.Builder(this).setTitle("تصدير حزمة اللعبة الحالية").setItems(new String[]{"السطور التي صححتها فقط","الكل — ترجمة آلية تحتاج مراجعة"},(d,which)->export(which==0)).show());
+  Ui.button(this,root,"استيراد تصحيحات Dex من ويندوز",false,()->startActivityForResult(
+      new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json"),802));
   Ui.button(this,root,"مسح السجل المحلي",false,()->new AlertDialog.Builder(this).setMessage("مسح جميع أسطر السجل من هذا الجوال؟").setPositiveButton("مسح",(d,w)->{try{DialogueStore.get(this).clear();PipelineLog.clear(this);render();}catch(Exception e){status.setText("تعذر مسح السجل؛ أعد المحاولة.");}}).setNegativeButton("إلغاء",null).show());
   status=Ui.text(this,"",13);root.addView(status);rows=Ui.column(this);root.addView(rows);Ui.button(this,root,"رجوع",false,this::finish);
   ScrollView scroll=new ScrollView(this);scroll.addView(root);Ui.page(this,scroll);render();
@@ -44,5 +46,22 @@ public final class HistoryActivity extends Activity {
  }
  private void exportLog(){try{JSONArray entries=DialogueStore.get(this).snapshot();StringBuilder jsonl=new StringBuilder();jsonl.append(new JSONObject().put("type","session-metrics").put("provider",AiPreferences.provider(this)).put("version",Ui.version(this)).put("cards",ReadingCards.load(this)).put("effective_dialogue_region",new JSONArray(CaptureService.dialogueBounds()==null?ReadingCards.primary(this):CaptureService.dialogueBounds())).put("last_line",Status.metrics).put("last_inference",Status.cloudMetrics).put("frames",Status.framesRead).put("pipeline",PipelineMetrics.snapshot()).put("local_frame_ms",LocalTiming.interval(this)).put("local_settle_ms",LocalTiming.settle(this)).put("local_max_age_ms",LocalTiming.maxAge(this)).toString()).append('\n');for(int i=0;i<entries.length();i++)jsonl.append(entries.getJSONObject(i).toString()).append('\n');JSONArray events=PipelineLog.snapshot(this);for(int i=0;i<events.length();i++)jsonl.append(events.getJSONObject(i).toString()).append('\n');pendingExport=jsonl.toString();exportingLog=true;startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"comparison-phone.jsonl"),801);}catch(Exception e){status.setText("تعذر تصدير السجل.");}}
  private void export(boolean reviewed){try{exportingLog=false;String game=AiPreferences.game(this);pendingExport=DialogueStore.get(this).pack(game,reviewed);startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"ArabicGames-Pack.json"),801);}catch(Exception e){status.setText("لا توجد سطور مناسبة للعبة المختارة. صحّح سطرًا أو اختر تصدير الكل، وتأكد من اسم اللعبة في إعدادات المحرك.");}}
- @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request!=801)return;if(result==RESULT_OK&&data!=null&&pendingExport!=null){try(java.io.OutputStream out=getContentResolver().openOutputStream(data.getData())){out.write(pendingExport.getBytes(java.nio.charset.StandardCharsets.UTF_8));status.setText(exportingLog?"تم تصدير السجل مع أوقات القراءة والترجمة. لا يحتوي مفاتيح أو بيانات ربط.":"تم التصدير. يمكنك استيراد الحزمة من الصفحة الرئيسية لتسريع السطور المعروفة.");}catch(Exception e){status.setText("تعذر حفظ ملف الحزمة.");}}pendingExport=null;}
+ @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);
+  if(request==802&&result==RESULT_OK&&data!=null){importReviewed(data.getData());return;}
+  if(request!=801)return;if(result==RESULT_OK&&data!=null&&pendingExport!=null){try(java.io.OutputStream out=getContentResolver().openOutputStream(data.getData())){out.write(pendingExport.getBytes(java.nio.charset.StandardCharsets.UTF_8));status.setText(exportingLog?"تم تصدير السجل مع أوقات القراءة والترجمة. لا يحتوي مفاتيح أو بيانات ربط.":"تم التصدير. يمكنك استيراد الحزمة من الصفحة الرئيسية لتسريع السطور المعروفة.");}catch(Exception e){status.setText("تعذر حفظ ملف الحزمة.");}}pendingExport=null;}
+ private void importReviewed(android.net.Uri uri){
+  if(uri==null)return;
+  java.util.concurrent.CompletableFuture.supplyAsync(()->{
+   try(var input=getContentResolver().openInputStream(uri);var bytes=new java.io.ByteArrayOutputStream()){
+    if(input==null)throw new java.io.IOException("Missing pack");
+    byte[] chunk=new byte[8192];
+    for(int n;(n=input.read(chunk))!=-1;){
+     if(bytes.size()+n>2_000_000)throw new java.io.IOException("Pack too large");
+     bytes.write(chunk,0,n);
+    }
+    return "أُضيف "+DialogueStore.get(this).importReviewed(bytes.toString("UTF-8"))+" تصحيحًا.";
+   }catch(Exception error){return "تعذر استيراد الحزمة. اختر ملف التصحيحات المراجعة من Dex.";}
+  }).thenAccept(message->runOnUiThread(()->{if(!isDestroyed()&&!isFinishing())status.setText(message);}));
+ }
+
 }

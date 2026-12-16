@@ -155,6 +155,10 @@ public sealed class ReadingAreaSession : IDisposable
             }
             var allSpatialText=reading;
             if(verifyNotification)locatedNotification=true;
+            if(s.Area.Kind==ReadingAreaKind.Tip){
+                reading=TipReading.Select(crop,reading);
+                if(onMap){ClearConflicting(s);return;}
+            }
             if(s.Area.Kind==ReadingAreaKind.Menu&&s.Area.AutoDetect)reading=MenuReading.Select(crop,reading,!states.Any(x=>x.Area.Kind==ReadingAreaKind.MapCard));
             bool localMap=requireMapScene&&MapSceneEvidence.CardPresent(crop,reading);
             if(localMap&&s.Area.Kind==ReadingAreaKind.Phone){ClearConflicting(s);Status?.Invoke(s.Area.Id,"هذا وصف خريطة؛ بقي لبطاقة الخريطة.");return;}
@@ -486,7 +490,7 @@ public sealed class ReadingAreaSession : IDisposable
             if(text.Length<2)
             {
                 if(s.Misses==0)s.MissingSince=at;
-                var gone=s.Area.Kind==ReadingAreaKind.Notification?Math.Max(timing.GoneMs,s.Area.Appearance?.NotificationHoldMs??1200):s.Area.Kind==ReadingAreaKind.Phone?Math.Max(900,timing.GoneMs):timing.GoneMs;
+                var gone=s.Area.Kind is ReadingAreaKind.Menu or ReadingAreaKind.Controls or ReadingAreaKind.MapCard?Math.Min(250,timing.GoneMs):s.Area.Kind==ReadingAreaKind.Notification?Math.Max(timing.GoneMs,s.Area.Appearance?.NotificationHoldMs??1200):s.Area.Kind==ReadingAreaKind.Phone?Math.Max(900,timing.GoneMs):timing.GoneMs;
                 if((s.Visible||s.Candidate.Length>0)&&++s.Misses>=2&&at-s.MissingSince>=gone){s.Visible=false;s.Sent="";s.Candidate="";s.LastResult="";s.LastPanel=s.LastSourcePanel=null;s.PanelFrame=null;s.OwnedMessages=null;s.PhoneBounds=null;s.StrongPhone=false;s.MapEvidenceAt=s.MapProofAt=long.MinValue/2;s.Phone.Reset();s.Generation++;s.Revision++;clear=Make(s,"",true);}
             }
             else
@@ -495,7 +499,7 @@ public sealed class ReadingAreaSession : IDisposable
                 if(!TextMatch.IsSimilar(TextMatch.Normalize(text),TextMatch.Normalize(s.Candidate),.94)||s.Failures>0&&Key(text)!=Key(s.Candidate))
                 {s.Candidate=text;s.Since=at;s.RetryAt=0;s.Failures=0;s.TranslationError="";s.ConfirmNotification=s.Area.Kind==ReadingAreaKind.Notification;}
                 var cellsChanged=panel is not null&&s.LastSourcePanel is not null&&(!panel.Cells.Select(c=>c.Source).SequenceEqual(s.LastSourcePanel.Cells.Select(c=>c.Source))||MapOverlayMoved(s.Area,panel,s.LastSourcePanel));
-                if((at-s.Since>=timing.SettleMs||(panel is {Cells.Count:>0}?panel.Cells.All(c=>s.Cache.ContainsKey(Key(c.Source))):s.Cache.ContainsKey(Key(text))))&&(s.Candidate!=s.Sent||cellsChanged)&&!s.Busy&&at>=s.RetryAt){s.Busy=true;start=true;}
+                if((s.Area.Kind==ReadingAreaKind.Tip||at-s.Since>=timing.SettleMs||(panel is {Cells.Count:>0}?panel.Cells.All(c=>s.Cache.ContainsKey(Key(c.Source))):s.Cache.ContainsKey(Key(text))))&&(s.Candidate!=s.Sent||cellsChanged)&&!s.Busy&&at>=s.RetryAt){s.Busy=true;start=true;}
                 if(s.Visible&&s.LastResult.Length>0&&SharesVisibleContent(s.LastPanel,s.Panel,s.Sent==s.Candidate)&&at-s.LastEmit>=s.Area.DurationMs/2){s.LastEmit=at;s.Revision++;renewed=Make(s,s.LastResult) with{Panel=s.LastPanel,Appearance=Presentation(s.Area,s.LastPanel)};}
             }
         }
@@ -586,7 +590,7 @@ public sealed class ReadingAreaSession : IDisposable
         {
             var pieces=Pieces(s,source,panel);
             foreach(var piece in pieces){
-                var ready=s.Area.Kind==ReadingAreaKind.Controls?ControlPrompts.Ready(piece):s.Area.Kind==ReadingAreaKind.MapCard?MapFieldText.Ready(piece)??SourceCardLayout.Ready(piece):s.Area.Kind==ReadingAreaKind.Notification?NotificationReadingEvidence.Ready(piece):null;ready??=reviewed?.Invoke(piece);
+                var ready=s.Area.Kind==ReadingAreaKind.Controls?ControlPrompts.Ready(piece):s.Area.Kind==ReadingAreaKind.MapCard?MapFieldText.Ready(piece)??SourceCardLayout.Ready(piece):s.Area.Kind==ReadingAreaKind.Notification?NotificationReadingEvidence.Ready(piece):s.Area.Kind==ReadingAreaKind.Menu?MenuReading.Ready(piece):null;ready??=reviewed?.Invoke(piece);
                 if(ready is null&&panel is {Kind:"phone" or "notification"}&&panel.Cells.Any(c=>c.Heading&&Key(c.Source)==Key(piece)))ready=ArabicGameNames.Speaker(piece.Trim());
                 if(ready is null&&panel is {Kind:"notification"}&&panel.Cells.FirstOrDefault(c=>c.Heading&&Key(c.Source)==Key(piece)) is {} sender)ready=PhoneHeadingText(sender,allowUppercase:true);
                 if(ready is {Length:>0}){lock(gate)s.Cache[Key(piece)]=ready;}

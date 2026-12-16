@@ -113,3 +113,8 @@ finishEncode({size: 4});
 assert.equal(run().status, 'FRAME', 'A drain poll returns the already encoded full frame.');
 assert.equal(encodeCalls, beforeDrain, 'Draining does not draw or encode an additional frame.');
 context.window.__arabicDrainOnly = false;
+const beforeLock = encodeCalls;
+context.window.__arabicLocked = true;
+video.currentTime += .1;
+assert.equal(run().status, 'FRAME', 'Lock-screen capture delivers a frame without a background FileReader callback.');
+assert.equal(encodeCalls, beforeLock);

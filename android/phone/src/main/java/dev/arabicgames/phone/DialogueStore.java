@@ -25,6 +25,7 @@ final class DialogueStore {
    remember(entry.optString("game"),source,arabic,entry.optString("engine"),TranslationQuality.warning(source,arabic));
   }
  }
+ int importReviewed(String json)throws JSONException{return persistentReviewed.importPack(json);}
  String remembered(String game,String source){return memory.get(game,source);}
  void rememberArea(String game,String source,String arabic){
   if(TranslationQuality.warning(source,arabic).isEmpty()&&!FormalArabic.needsRephrase(source,arabic))

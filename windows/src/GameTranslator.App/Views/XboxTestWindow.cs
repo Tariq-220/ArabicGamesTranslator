@@ -285,6 +285,7 @@ public sealed class XboxTestWindow : Window
         Action packChanged=()=>Dispatcher.BeginInvoke(()=>packStatus.Text=ArabicGamePackStore.Shared.Status);
         if(!preview){ArabicGamePackStore.Shared.Changed+=packChanged;Loaded+=(_,_)=>_=ArabicGamePackStore.Shared.EnsureAsync();Closed+=(_,_)=>ArabicGamePackStore.Shared.Changed-=packChanged;}
         appearance.Children.Add(packEnabled);appearance.Children.Add(packStatus);
+        appearance.Children.Add(Button("استيراد تصحيحات Dex من الجوال",ImportPhoneCorrections));
         appearance.Children.Add(Button("فحص / تحديث الحزمة العربية",()=>_=ArabicGamePackStore.Shared.EnsureAsync(force:true)));
         appearance.Children.Add(Label("تُنزل مباشرة من خادم GameTranslator العام (نحو 20 MB أول مرة). المطابقة التامة قبل المحرك؛ النصوص غير الموجودة تستخدم المحرك المختار. لا يعني عدد المداخل ضمان دقة كل جملة.",13));
         appearance.Children.Add(recordComparison);appearance.Children.Add(logState);
@@ -330,9 +331,14 @@ public sealed class XboxTestWindow : Window
         start.Click += async (_, _) =>
         {
             if (controller.IsRunning) { controller.Stop();AreaOverlayWindow.ClearAll(); return; }
+            if(testingKey||controller.IsStarting)return;
             string? target=(windows.SelectedItem as ComboBoxItem)?.Tag as string;
             if(DirectPs5){if(!controller.HasAccount||controller.Console==null||!GameTranslator.RemotePlay.StreamSession.IsNativeAvailable){status.Text="أكمل اقتران PS5 المباشر وتأكد من وجود المحرك الأصلي.";return;}}
             else if(target==null){status.Text="اختر نافذة البث أولًا.";return;}
+            if(!engineTestPassed&&controller.Settings.Style.Appearance?.ReviewedOnly!=true){
+                await SaveKey();
+                if(!engineTestPassed)return;
+            }
             if((engineChoice.SelectedIndex==0||engineChoice.SelectedIndex==5)&&!controller.HasGeminiKey || UsesDeepL&&!controller.HasDeepLKey){status.Text="أدخل مفتاح المحرك المختار واحفظه أولًا؛ لن نستبدله بمترجم آخر تلقائيًا.";return;}
             if(engineChoice.SelectedIndex==DeepLGeminiRaceEngine&&!controller.HasGeminiKey){status.Text="احفظ مفتاح Gemini من خيار Gemini أولًا ثم ارجع إلى سباق DeepL وGemini.";return;}
             if(engineChoice.SelectedIndex>=8 && !UsesDeepL && string.IsNullOrWhiteSpace(SecureStore.Default.Load<string>(ProviderKeyId))){status.Text="أدخل مفتاح هذا المزوّد واحفظه أولًا.";return;}
@@ -374,6 +380,20 @@ public sealed class XboxTestWindow : Window
         };
         RefreshWindows();
     }
+    private void ImportPhoneCorrections()
+    {
+        var picker=new Microsoft.Win32.OpenFileDialog{Title="اختر الحزمة المراجعة المصدّرة من Dex على الجوال",Filter="JSON|*.json"};
+        if(picker.ShowDialog(this)!=true)return;
+        try{
+            var file=new System.IO.FileInfo(picker.FileName);
+            if(file.Length>2_000_000)throw new System.IO.InvalidDataException();
+            int added=CommunityCorrections.ImportReviewedPhonePack(System.IO.File.ReadAllText(file.FullName));
+            status.Text=$"أُضيف {added} تصحيحًا من حزمة الجوال.";
+        }catch{
+            status.Text="تعذر الاستيراد. صدّر «السطور التي صححتها فقط» من سجل Dex على الجوال.";
+        }
+    }
+
     private async Task CheckForUpdate()
     {
         if(checkingUpdate||readyInstaller!=null)return;
@@ -658,7 +678,16 @@ public sealed class XboxTestWindow : Window
     {
         var engineState = testingKey ? "جارٍ الاختبار" : !controller.IsRunning ? "متوقف" : controller.TranslatorStatus==TranslatorStatus.Ready ? "يعمل" : EngineStatus(controller.TranslatorStatus);
         var check=lastEngineCheck.Replace("\n"," · ");if(check.Length>150)check=check[..150]+"…";
-        bool connected=controller.TvClients>0;connectionBar.Background=new SolidColorBrush(testingKey?Color.FromRgb(255,226,154):engineTestPassed&&connected&&(!controller.IsRunning||controller.TranslatorStatus==TranslatorStatus.Ready)?Color.FromRgb(141,231,182):connected?Color.FromRgb(173,216,255):Color.FromRgb(227,232,242));connectionBar.Foreground=new SolidColorBrush(Color.FromRgb(18,34,48));connectionBar.FontWeight=FontWeights.Bold;connectionBar.Padding=new Thickness(10,6,10,6);
+        bool connected=controller.TvClients>0;
+        bool failed=controller.IsRunning&&controller.TranslatorStatus!=TranslatorStatus.Ready;
+        var color=testingKey?Color.FromRgb(173,216,255)
+            :failed||!engineTestPassed&&!controller.IsRunning?Color.FromRgb(244,195,226)
+            :!connected?Color.FromRgb(255,226,154)
+            :controller.IsRunning?Color.FromRgb(141,231,182):Color.FromRgb(173,216,255);
+        connectionBar.Background=new SolidColorBrush(color);
+        connectionBar.Foreground=new SolidColorBrush(Color.FromRgb(18,34,48));
+        connectionBar.FontWeight=FontWeights.Bold;
+        connectionBar.Padding=new Thickness(10,6,10,6);
         connectionBar.Text=$"المحرك: {engineState} | الشاشة: {(controller.TvClients>0 ? "متصلة ("+controller.TvClients+")" : "غير متصلة")} | الترجمة: {(controller.IsRunning ? "تعمل" : "متوقفة")}\nآخر اختبار: {check}";connectionBar.ToolTip=lastEngineCheck;
     }
     private void Changed(object? sender, PropertyChangedEventArgs e)

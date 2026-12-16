@@ -52,7 +52,7 @@ public final class CaptureService extends Service {
  private volatile ArabicPack pack=ArabicPack.empty();
  static void refreshPack(){CaptureService s=current;if(s!=null)s.loadPack();}
  private void loadPack(){try{java.io.File f=new java.io.File(getFilesDir(),"arabic-pack.json");if(f.exists())pack=PackFiles.parse(new String(java.nio.file.Files.readAllBytes(f.toPath()),java.nio.charset.StandardCharsets.UTF_8));}catch(Exception e){pack=ArabicPack.empty();}}
- private final Handler ui=new Handler(Looper.getMainLooper());
+ private final Handler ui=Build.VERSION.SDK_INT>=28?Handler.createAsync(Looper.getMainLooper()):new Handler(Looper.getMainLooper());
  private HandlerThread thread;private Handler frames;
  private String directSource="xbox";
  private MediaProjection projection;private VirtualDisplay display;private ImageReader reader;
@@ -67,12 +67,12 @@ public final class CaptureService extends Service {
  private boolean localOcrAllowed(){return SystemClock.elapsedRealtime()-lastLocalOcr>=(isLocal()?LocalTiming.interval(this):ReadingOptions.captureMs(this));}
  private final SubtitleGate gate=new SubtitleGate();
  private volatile AiPreferences.Config engine;
- private volatile float[] primaryRegion;private ByteBuffer ps5DialoguePixels;private PhoneAreas areas;private final java.util.concurrent.ExecutorService areaWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+ private volatile float[] primaryRegion;private ByteBuffer ps5DialoguePixels;private PhoneAreas areas;private final java.util.concurrent.ExecutorService areaWorker=java.util.concurrent.Executors.newFixedThreadPool(2);
  private final java.util.concurrent.ExecutorService tipWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
  private volatile LocalModels.Session localSession;private int localLoadEpoch=-1,modelGeneration;
  private final java.util.ArrayDeque<String> history=new java.util.ArrayDeque<>();
  private final java.util.concurrent.ExecutorService aiWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
- private long cloudRetryAfter;private int cloudFailures;
+ private volatile long cloudRetryAfter;private int cloudFailures;
  private long lastPresentedAt;
  private final dev.arabicgames.SubtitleLease lease=new dev.arabicgames.SubtitleLease();
  private volatile boolean closed,ready;private boolean modelDownloading;private long sampled,lastText,started;
@@ -232,7 +232,7 @@ public final class CaptureService extends Service {
   CaptureService service=current;
   return service!=null&&!service.closed&&service.lastLocalOcr>0&&SystemClock.elapsedRealtime()-service.lastLocalOcr<3000;
  }
- static boolean engineReady(){CaptureService s=current;return s!=null&&!s.closed&&s.ready;}
+ static boolean engineReady(){CaptureService s=current;return s!=null&&!s.closed&&s.ready&&SystemClock.elapsedRealtime()>=s.cloudRetryAfter;}
  static boolean xboxSessionAvailable(){
   CaptureService service=current;
   return service!=null&&!service.closed&&service.directActive&&"xbox".equals(service.directSource);
@@ -385,7 +385,7 @@ public final class CaptureService extends Service {
  private java.util.concurrent.CompletableFuture<java.util.List<String>> translateAreaBatch(java.util.List<String> texts){
   var result=new java.util.concurrent.CompletableFuture<java.util.List<String>>();AiPreferences.Config selected=engine;
   if(closed||!ready||selected==null||!AiPreferences.DEEPL.equals(selected.provider)){result.completeExceptionally(new IllegalStateException("Engine not ready"));return result;}
-  areaWorker.execute(()->{try{if(closed)throw new IllegalStateException("Closed");var translated=new java.util.ArrayList<String>();var missing=new java.util.ArrayList<String>();var indexes=new java.util.ArrayList<Integer>();for(int i=0;i<texts.size();i++){String known=knownArea(texts.get(i));translated.add(known==null?"":known);if(known==null){missing.add(texts.get(i));indexes.add(i);}}if(!missing.isEmpty()&&!AiPreferences.memoryOnly(this)){var values=AiClient.sendManyIndependent(selected,missing,AiClient.endpoint(selected));for(int i=0;i<values.size();i++)if(!values.get(i).isEmpty())translated.set(indexes.get(i),CaptionPolicy.repetition(missing.get(i),CaptionPolicy.localize(missing.get(i),FormalArabic.normalize(values.get(i)))));}result.complete(translated);}catch(Exception error){result.completeExceptionally(error);}});return result;
+  areaWorker.execute(()->{try{if(result.isCancelled())return;if(closed)throw new IllegalStateException("Closed");var translated=new java.util.ArrayList<String>();var missing=new java.util.ArrayList<String>();var indexes=new java.util.ArrayList<Integer>();for(int i=0;i<texts.size();i++){String known=knownArea(texts.get(i));translated.add(known==null?"":known);if(known==null){missing.add(texts.get(i));indexes.add(i);}}if(!missing.isEmpty()&&!AiPreferences.memoryOnly(this)){var values=AiClient.sendManyIndependent(selected,missing,AiClient.endpoint(selected));for(int i=0;i<values.size();i++)if(!values.get(i).isEmpty())translated.set(indexes.get(i),CaptionPolicy.repetition(missing.get(i),CaptionPolicy.localize(missing.get(i),FormalArabic.normalize(values.get(i)))));}result.complete(translated);}catch(Exception error){result.completeExceptionally(error);}});return result;
  }
  private String reviewedArea(String text){String known=DialogueStore.get(this).reviewed(AiPreferences.game(this),text);if(known==null)known=FormalArabic.ready(text);if(known==null)known=CommunityCorrections.find(this,AiPreferences.game(this),text);
   if(known==null&&GameNames.same(pack.game,AiPreferences.game(this))){
@@ -408,7 +408,7 @@ public final class CaptureService extends Service {
    translator.translate(text).addOnSuccessListener(result::complete).addOnFailureListener(result::completeExceptionally);return result;
   }
   java.util.concurrent.ExecutorService queue=selected.cloud()?cloudWorker:aiWorker;
-  queue.execute(()->{if(closed){result.completeExceptionally(new IllegalStateException("Closed"));return;}try{LocalModels.Session local=localSession;String arabic=AiPreferences.NATIVE.equals(selected.provider)?(local==null?"":local.translate(text)):translateIndependentArea(selected,text);if(arabic.trim().isEmpty())throw new java.io.IOException("Empty translation");result.complete(CaptionPolicy.repetition(text,CaptionPolicy.localize(text,FormalArabic.normalize(arabic))));}catch(Exception error){result.completeExceptionally(error);}});return result;
+  queue.execute(()->{if(result.isCancelled())return;if(closed){result.completeExceptionally(new IllegalStateException("Closed"));return;}try{LocalModels.Session local=localSession;String arabic=AiPreferences.NATIVE.equals(selected.provider)?(local==null?"":local.translate(text)):translateIndependentArea(selected,text);if(arabic.trim().isEmpty())throw new java.io.IOException("Empty translation");result.complete(CaptionPolicy.repetition(text,CaptionPolicy.localize(text,FormalArabic.normalize(arabic))));}catch(Exception error){result.completeExceptionally(error);}});return result;
  }
  private String translateIndependentArea(AiPreferences.Config config,String text)throws AiClient.Failure{
   if(!AiPreferences.DEEPL.equals(config.provider)||text.length()<160)return AiClient.translateIndependent(config,text);

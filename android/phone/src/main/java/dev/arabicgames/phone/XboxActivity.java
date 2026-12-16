@@ -19,6 +19,7 @@ public final class XboxActivity extends Activity {
  private AreaCaptionLayer areaLayer;private final java.util.Map<String,Long> areaRevisions=new java.util.HashMap<>();
  private SessionDashboard dashboard;private FrameLayout videoHost;private ReadingCardPanel cardEditor;private int originalOrientation;private double streamAspect;private XboxWebView browser;private FrameLayout sessionContent;private TextView status,caption;private Button startButton,stopButton,soundButton;
  private ProximityDisplay proximity;
+ private Button proximityButton;
  private View darkCover;private float previousBrightness;private int previousSystemUi;
  private String script,audioScript;private boolean phoneMuted=true;
  private final dev.arabicgames.ReadingSession reading=new dev.arabicgames.ReadingSession();
@@ -28,7 +29,7 @@ public final class XboxActivity extends Activity {
  private boolean drainingFrame;
  private static final String XBOX_REMOTE_PLAY="https://www.xbox.com/remoteplay";
  private Button retryXbox;
- private final Handler ui=new Handler(Looper.getMainLooper());
+ private final Handler ui=Build.VERSION.SDK_INT>=28?Handler.createAsync(Looper.getMainLooper()):new Handler(Looper.getMainLooper());
  private final BroadcastReceiver screenPower=new BroadcastReceiver(){
   @Override public void onReceive(Context context,Intent intent){
    if(lockedSession()){
@@ -143,10 +144,15 @@ public final class XboxActivity extends Activity {
   LinearLayout root=Ui.column(this);root.setBackgroundColor(Ui.BG);root.setPadding(Ui.dp(this,10),Ui.dp(this,4),Ui.dp(this,10),Ui.dp(this,6));
   LinearLayout heading=new LinearLayout(this);heading.setGravity(Gravity.CENTER_VERTICAL);TextView title=Ui.text(this,"Xbox · بدون كاميرا",16);heading.addView(title,new LinearLayout.LayoutParams(0,-2,1));
   Button display=new Button(this);display.setText("الشاشة");display.setMinHeight(Ui.dp(this,48));display.setOnClickListener(v->openTools(SecondScreenActivity.class));heading.addView(display,new LinearLayout.LayoutParams(Ui.dp(this,88),-2));
+  proximityButton=new Button(this);
+  proximityButton.setText("حساس القرب");
+  proximityButton.setContentDescription("إطفاء الشاشة بحساس القرب");
+  proximityButton.setOnClickListener(v->toggleProximity());
+  heading.addView(proximityButton,new LinearLayout.LayoutParams(-2,Ui.dp(this,48)));
   Button menu=new Button(this);menu.setText("⋮");menu.setTextSize(20);menu.setPadding(0,0,0,0);menu.setContentDescription("خيارات الجلسة");menu.setOnClickListener(v->menu(menu));heading.addView(menu,new LinearLayout.LayoutParams(Ui.dp(this,48),Ui.dp(this,48)));root.addView(heading);
   LinearLayout controls=new LinearLayout(this);controls.setTag("session-transport");controls.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);controls.setOrientation(LinearLayout.HORIZONTAL);
   startButton=Ui.button(this,controls,"بدء الترجمة",true,()->{reading.start();lockEligible=true;updateButtons();Status.message="جارٍ قراءة فيديو Xbox…";});weight(startButton,1);
-  stopButton=Ui.button(this,controls,"إيقاف",false,()->{reading.stop();releaseLockedWake();requestId++;pending=false;drainingFrame=false;CaptureService.pauseDirect();updateButtons();Status.message="الترجمة متوقفة بطلبك.";});weight(stopButton,.65f);
+  stopButton=Ui.button(this,controls,"إيقاف",false,()->{reading.stop();proximity.stop();proximityButton.setSelected(false);releaseLockedWake();requestId++;pending=false;drainingFrame=false;CaptureService.pauseDirect();updateButtons();Status.message="الترجمة متوقفة بطلبك.";});weight(stopButton,.65f);
   soundButton=Ui.button(this,controls,"",false,()->{phoneMuted=!phoneMuted;getPreferences(0).edit().putBoolean("phoneMuted",phoneMuted).apply();applyAudio();updateButtons();});weight(soundButton,1.4f);root.addView(controls);updateButtons();
   root.addView(new ConnectionBar(this));
   retryXbox=Ui.button(this,root,"إعادة اتصال Xbox",false,this::retryXboxConnection);
@@ -225,6 +231,19 @@ public final class XboxActivity extends Activity {
   menu.getMenu().add("إنهاء جلسة Xbox والعودة").setOnMenuItemClickListener(item->{finish();return true;});menu.show();
  }
  private void weight(Button b,float value){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,value);p.setMargins(Ui.dp(this,3),0,Ui.dp(this,3),0);b.setLayoutParams(p);b.setTextSize(13);}
+ private void toggleProximity(){
+  if(proximity.active()){
+   proximity.stop();proximityButton.setSelected(false);Status.message="أُوقف حساس القرب.";return;
+  }
+  if(!proximity.supported()){
+   new AlertDialog.Builder(this).setMessage("هذا الجهاز لا يدعم إطفاء الشاشة بحساس القرب.")
+    .setPositiveButton("حسنًا",null).show();return;
+  }
+  exitDarkMode();
+  boolean enabled=proximity.start();
+  proximityButton.setSelected(enabled);
+  Status.message=enabled?"غطِّ حساس القرب لإطفاء الشاشة واكشفه لإعادتها.":"تعذر تشغيل حساس القرب.";
+ }
  private void displayOptions(){
   String[] choices={proximity.active()?"إيقاف حساس القرب":"إطفاء الشاشة بحساس القرب — تجريبي","تعتيم OLED أسود — الشاشة تبقى مشغلة"};
   new AlertDialog.Builder(this).setTitle("شاشة الجوال أثناء الترجمة").setItems(choices,(dialog,which)->{
@@ -296,6 +315,7 @@ public final class XboxActivity extends Activity {
    return;
   }
   lockEligible=false;
+  if(proximity!=null){proximity.stop();if(proximityButton!=null)proximityButton.setSelected(false);}
   releaseLockedWake();
   reading.pause();requestId++;pending=false;drainingFrame=false;CaptureService.pauseDirect();
   ui.removeCallbacks(poll);
@@ -308,7 +328,6 @@ public final class XboxActivity extends Activity {
  }
  @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==LiveTools.REQUEST)toolsOpen=false;if(cardEditor!=null)cardEditor.onActivityResult(request,result,data);}
  @Override protected void onPause(){
-  if(proximity!=null)proximity.stop();
   resumed=false;
   if(!toolsOpen){
    ui.removeCallbacks(backgroundPause);

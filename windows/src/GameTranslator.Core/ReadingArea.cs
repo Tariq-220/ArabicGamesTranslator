@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 namespace GameTranslator.Core;
 
-public enum ReadingAreaKind { Dialogue, Phone, Menu, Instructions, Notification, MapCard, Text, Controls }
+public enum ReadingAreaKind { Dialogue, Phone, Menu, Instructions, Notification, MapCard, Text, Controls, Tip }
 
 /// <summary>Source coordinates and output placement are independent; all coordinates are normalized.</summary>
 public sealed record ReadingArea(string Id, string Name, ReadingAreaKind Kind, CropRegion Source,
@@ -72,9 +72,12 @@ public sealed record ReadingArea(string Id, string Name, ReadingAreaKind Kind, C
     }
     public static ReadingArea Instructions() => new(Guid.NewGuid().ToString("N"),"هدف المهمة",ReadingAreaKind.Instructions,
         new(.935,.995,.20,.80),new(.765,.815,.10,.90),DurationMs:5000,Appearance:new(Font:"tajawal",Backdrop:"none",Align:"center",Accent:true));
+    public static ReadingArea Tip()=>new(Guid.NewGuid().ToString("N"),"تلميحات اللعبة",ReadingAreaKind.Tip,
+        new(.10,.51,.02,.46),new(.14,.46,.02,.46),Background:78,DurationMs:2800,IntervalMs:350,
+        Appearance:new(Align:"right",Vertical:"top"));
     public static ReadingArea Notification()=>new(Guid.NewGuid().ToString("N"),"تنبيه / رسالة واردة",ReadingAreaKind.Notification,new(.65,.99,.68,.99),new(.40,.73,.68,.99),FontSize:28,DurationMs:6500,Appearance:new(Font:"tajawal",Align:"right",Vertical:"top"));
     public static ReadingArea MapCard()=>new(Guid.NewGuid().ToString("N"),"وصف المهمة بالخريطة",ReadingAreaKind.MapCard,new(.12,.36,.10,.49),new(.37,.64,.10,.49),Background:85,DurationMs:8000,AutoDetect:false,Appearance:new(Backdrop:"game",Align:"right",Vertical:"top"));
-    public static ReadingArea Restore(ReadingArea current){var preset=current.Kind switch{ReadingAreaKind.Phone=>current.Variant switch{"car"=>CarPhone(),"bike"=>BikePhone(),_=>Phone()},ReadingAreaKind.Notification=>Notification(),ReadingAreaKind.Instructions=>Instructions(),ReadingAreaKind.MapCard=>MapCard(),ReadingAreaKind.Menu=>Menu(),ReadingAreaKind.Controls=>Controls(),_=>new ReadingArea("dialogue","الحوار",ReadingAreaKind.Dialogue,new(.80,.918,.10,.90),new(.585,.785,.10,.90),FontSize:32,Background:72,Appearance:new(Position:"custom"))};return current with{Source=preset.Source,Output=preset.Output,Appearance=(current.Appearance??preset.Appearance??new()) with{Position=preset.Appearance?.Position??"custom"}};}
+    public static ReadingArea Restore(ReadingArea current){var preset=current.Kind switch{ReadingAreaKind.Phone=>current.Variant switch{"car"=>CarPhone(),"bike"=>BikePhone(),_=>Phone()},ReadingAreaKind.Notification=>Notification(),ReadingAreaKind.Tip=>Tip(),ReadingAreaKind.Instructions=>Instructions(),ReadingAreaKind.MapCard=>MapCard(),ReadingAreaKind.Menu=>Menu(),ReadingAreaKind.Controls=>Controls(),_=>new ReadingArea("dialogue","الحوار",ReadingAreaKind.Dialogue,new(.80,.918,.10,.90),new(.585,.785,.10,.90),FontSize:32,Background:72,Appearance:new(Position:"custom"))};return current with{Source=preset.Source,Output=preset.Output,Appearance=(current.Appearance??preset.Appearance??new()) with{Position=preset.Appearance?.Position??"custom"}};}
     public static ReadingArea Controls()=>new(Guid.NewGuid().ToString("N"),"تعليمات الأزرار يمين الشاشة",ReadingAreaKind.Controls,new(.40,.98,.70,.99),new(.40,.98,.44,.69),Enabled:false,FontSize:28,DurationMs:2000,Appearance:new(Font:"tajawal",Backdrop:"none",Align:"right",Vertical:"top",MatchSize:true),AutoDetect:false);
     public static ReadingArea Menu() => new(Guid.NewGuid().ToString("N"),"القائمة",ReadingAreaKind.Menu,
         new(.01,.99,.01,.99),new(.01,.99,.01,.99),Background:100,DurationMs:6000,Appearance:new(Backdrop:"source",Align:"right",Vertical:"top",Position:"cover"));

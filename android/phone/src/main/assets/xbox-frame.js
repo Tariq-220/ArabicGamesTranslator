@@ -56,6 +56,10 @@
     && Date.now() - completed.capturedAt <= (locked ? 650 : 450) ? completed : null;
   const available = status => frame ? output('FRAME', Object.assign(frame.payload,{encoding: !!state.pending, ageMs: Date.now() - frame.capturedAt})) : output(status);
   if (window.__arabicDrainOnly) return available(state.pending ? 'WAIT_CAPTURE' : 'WAIT_FRAME');
+  if (state.pending && locked) {
+    state.pending = null;
+    state.count = null;
+  }
   if (state.pending) {
     if (Date.now() - state.pending.at < 1000) return available('WAIT_CAPTURE');
     state.pending = null;
@@ -75,7 +79,7 @@
     const quality = locked ? .67 : .80;
     const payload = {full, aspect: video.videoWidth / video.videoHeight, dialogueBounds: window.__arabicBounds};
     const capturedAt = Date.now();
-    if (!state.useSync && typeof canvas.toBlob === 'function' && typeof FileReader !== 'undefined') {
+    if (!locked && !state.useSync && typeof canvas.toBlob === 'function' && typeof FileReader !== 'undefined') {
       const job = {at: capturedAt};
       state.pending = job;
       const active = () => state.pending === job && window.__arabicGameReader === state;

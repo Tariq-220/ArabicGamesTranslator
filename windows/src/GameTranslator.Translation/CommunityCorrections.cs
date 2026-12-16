@@ -25,6 +25,48 @@ public static class CommunityCorrections {
  public static string? FindPersonal(string game,string source){lock(Sync){Initialize();return personal!.GetValueOrDefault(Key(game,source));}}
  public static string? Find(string game,string source){lock(Sync){Initialize();var key=Key(game,source);return personal!.GetValueOrDefault(key)??(PublicEnabled?community!.GetValueOrDefault(key):null);}}
  public static void SavePersonal(string game,string source,string arabic){if(string.IsNullOrWhiteSpace(game)||game.Length>200||string.IsNullOrWhiteSpace(source)||source.Length>2000||string.IsNullOrWhiteSpace(arabic)||arabic.Length>3000)throw new ArgumentException("Invalid correction.");lock(Sync){Initialize();personal![Key(game,source)]=arabic.Trim();Directory.CreateDirectory(Root);var path=Path.Combine(Root,"personal-reviewed.json");File.WriteAllText(path+".tmp",JsonSerializer.Serialize(personal));File.Move(path+".tmp",path,true);}}
+ public static string ExportReviewedPhonePack(string game){
+  lock(Sync){
+   Initialize();
+   var prefix=GameKey(game)+"\n";
+   var lines=personal!.Where(entry=>entry.Key.StartsWith(prefix,StringComparison.Ordinal))
+       .ToDictionary(entry=>entry.Key[prefix.Length..],entry=>entry.Value);
+   if(lines.Count==0)throw new InvalidOperationException("No reviewed translations.");
+   return JsonSerializer.Serialize(new{format="arabic-games-pack-v1",game,source="en",target="ar",reviewed_only=true,lines});
+  }
+ }
+ public static int ImportReviewedPhonePack(string json){
+  using var document=JsonDocument.Parse(json);
+  var root=document.RootElement;
+  if(root.GetProperty("format").GetString()!="arabic-games-pack-v1"||
+     root.GetProperty("source").GetString()!="en"||root.GetProperty("target").GetString()!="ar"||
+     !root.GetProperty("reviewed_only").GetBoolean())throw new InvalidDataException("Expected reviewed phone pack.");
+  var game=root.GetProperty("game").GetString();
+  if(string.IsNullOrWhiteSpace(game)||game.Length>200)throw new InvalidDataException("Invalid game.");
+  var additions=new Dictionary<string,string>();
+  foreach(var entry in root.GetProperty("lines").EnumerateObject()){
+   var value=entry.Value.GetString();
+   if(string.IsNullOrWhiteSpace(entry.Name)||entry.Name.Length>2000||
+      string.IsNullOrWhiteSpace(value)||value.Length>3000||additions.Count>=10000)
+    throw new InvalidDataException("Invalid reviewed translation.");
+   additions.Add(Key(game,entry.Name),value.Trim());
+  }
+  lock(Sync){
+   Initialize();
+   var merged=new Dictionary<string,string>(personal!);
+   int added=0;
+   foreach(var pair in additions)if(merged.TryAdd(pair.Key,pair.Value))added++;
+   if(added==0)return 0;
+   Directory.CreateDirectory(Root);
+   var path=Path.Combine(Root,"personal-reviewed.json");
+   var data=JsonSerializer.SerializeToUtf8Bytes(merged);
+   if(data.Length>2_000_000)throw new InvalidDataException("Reviewed translations are too large.");
+   File.WriteAllBytes(path+".tmp",data);
+   File.Move(path+".tmp",path,true);
+   personal=merged;
+   return added;
+  }
+ }
  public static async Task<string> RefreshAsync(bool force=false){lock(Sync){Initialize();if(refreshing)return "تحديث التصحيحات جارٍ.";if(!force&&!Automatic)return "التحديث التلقائي متوقف.";var file=Path.Combine(Root,"community-reviewed.json");if(!force&&File.Exists(file)&&DateTime.UtcNow-File.GetLastWriteTimeUtc(file)<TimeSpan.FromHours(12))return "التصحيحات محدثة.";refreshing=true;}
   try{using var http=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromSeconds(20)};http.DefaultRequestHeaders.UserAgent.ParseAdd("ArabicGames-Reviewed/1");using var response=await http.GetAsync(Url,HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);if(response.StatusCode!=HttpStatusCode.OK)return "تعذر تحديث التصحيحات: HTTP "+(int)response.StatusCode;await using var input=await response.Content.ReadAsStreamAsync().ConfigureAwait(false);using var memory=new MemoryStream();var buffer=new byte[8192];int n;while((n=await input.ReadAsync(buffer).ConfigureAwait(false))>0){if(memory.Length+n>1_000_000)throw new InvalidDataException();memory.Write(buffer,0,n);}var json=System.Text.Encoding.UTF8.GetString(memory.ToArray());var updated=Parse(json);lock(Sync){if(!IsCurrentRevision(RevisionOf(json),revision))return "التصحيحات الموجودة أحدث من الخادم.";}Directory.CreateDirectory(Root);var path=Path.Combine(Root,"community-reviewed.json");await File.WriteAllTextAsync(path+".tmp",json).ConfigureAwait(false);File.Move(path+".tmp",path,true);lock(Sync){community=updated;rules=ReviewedLanguage.Parse(json);revision=RevisionOf(json);}return "تم تحديث التصحيحات المراجعة: "+updated.Count+" سطرًا. ستُستخدم قبل المحرك.";}catch{return "تعذر التنزيل؛ التصحيحات الموجودة محفوظة وتعمل.";}finally{lock(Sync)refreshing=false;}
  }
