@@ -55,18 +55,18 @@ public class PhoneStability089Test {
    return CompletableFuture.completedFuture("ترجمة عربية واضحة.");
   },events::add,null)){
    accept(areas,0,List.of(
-       DetectionParity070Test.row("Suggested",.10f,.04f,.60f),
-       DetectionParity070Test.row("Jason",.10f,.12f,.45f),
-       DetectionParity070Test.row("Almost there!",.1f,.20f,.75f),
-       DetectionParity070Test.row("Messages",.10f,.31f,.60f),
-       DetectionParity070Test.row("Tyler",.1f,.40f,.42f)));
+       lightPhoneRow("Suggested",.10f,.04f,.60f),
+       lightPhoneRow("Jason",.10f,.12f,.45f),
+       lightPhoneRow("Almost there!",.1f,.20f,.75f),
+       lightPhoneRow("Messages",.10f,.31f,.60f),
+       lightPhoneRow("Tyler",.1f,.40f,.42f)));
    Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150));
    assertTrue(requested.isEmpty());
    accept(areas,0,List.of(
-       DetectionParity070Test.row("Tyler",.32f,.07f,.49f),
-       DetectionParity070Test.row("Hey, how are you doing?",.18f,.20f,.64f),
-       DetectionParity070Test.row("I wanted to tell you what happened.",.18f,.23f,.66f),
-       DetectionParity070Test.row("Meetup reminder",.22f,.62f,.61f)));
+       lightPhoneRow("Tyler",.32f,.07f,.49f),
+       lightPhoneRow("Hey, how are you doing?",.18f,.20f,.64f),
+       lightPhoneRow("I wanted to tell you what happened.",.18f,.23f,.66f),
+       lightPhoneRow("Meetup reminder",.22f,.62f,.61f)));
    Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150));
    assertTrue(requested.stream().anyMatch(text->text.contains("how are you doing")));
    assertTrue(requested.contains("Meetup reminder"));
@@ -75,6 +75,9 @@ public class PhoneStability089Test {
    Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(310));
    assertTrue(visible(events).isEmpty());
   }
+ }
+ private static PhoneAreas.Row lightPhoneRow(String source,float left,float top,float right){
+  return new PhoneAreas.Row(source,new RectF(left,top,right,top+.028f),"#DDE4EE","#20232A",false);
  }
  @Test public void completeUnlabelledReplyAvoidsAnotherFrameButPartialAndMultilineStillSettle()throws Exception{assertEquals(0,DialogueRegion.settle("Sure, fine.",120));assertEquals(0,DialogueRegion.settle("Workers: It's whatever!",120));assertEquals(120,DialogueRegion.settle("I will go to",120));assertEquals(120,DialogueRegion.settle("A partial\nSecond line.",120));assertTrue(PhoneAreas.dialogue("Workers: Sure, fine."));JSONObject body=AiRequest.body(new AiPreferences.Config("deepl","auto","GTA6","key",true,true),"Sure, fine.",List.of("older → قديم","latest → آخر"));assertTrue(body.getString("context").length()<220);assertTrue(body.getString("context").contains("latest"));assertFalse(body.getString("context").contains("older"));assertFalse(body.has("model_type"));assertEquals("Sure, fine.",body.getJSONArray("text").getString(0));}
  static List<PhoneAreas.Row> chat(){return DetectionParity070Test.chat(.1f);}

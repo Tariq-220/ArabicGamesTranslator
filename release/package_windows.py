@@ -1,6 +1,28 @@
 """Build the complete installer ZIP and corresponding source; never include credentials."""
 from pathlib import Path
-import argparse, hashlib, io, json, zipfile
+import argparse, hashlib, io, json, os, shutil, subprocess, tempfile, zipfile
+
+def build_setup(root, archive, output, version):
+    compiler = shutil.which('ISCC.exe')
+    if compiler is None:
+        compiler = Path(os.environ['ProgramFiles(x86)']) / 'Inno Setup 6' / 'ISCC.exe'
+    if not Path(compiler).is_file():
+        raise RuntimeError('Inno Setup 6 is required for the Windows installer.')
+    with tempfile.TemporaryDirectory(prefix='dex-setup-') as payload:
+        # Only extract the archive that this packaging process wrote and checked.
+        with zipfile.ZipFile(archive) as source:
+            for name in source.namelist():
+                if name != 'START-HERE-ar.txt' and not name.startswith('ArabicGames-Source-'):
+                    source.extract(name, payload)
+        subprocess.run([
+            str(compiler), f'/O{output.resolve()}', f'/DDexVersion={version}',
+            f'/DPayloadDir={payload}', str(root / 'installer' / 'Dex-Setup.iss'),
+        ], check=True)
+    setup = output / 'Dex-Setup.exe'
+    if not setup.is_file():
+        raise RuntimeError('Inno Setup did not produce Dex-Setup.exe.')
+    return setup
+
 
 def package(root,publish,runtime,output):
     info=json.loads((root/'release'/'version.json').read_text());version=info['version']
@@ -40,9 +62,15 @@ def package(root,publish,runtime,output):
     with zipfile.ZipFile(activation,'w',zipfile.ZIP_DEFLATED) as z:
         for name in ['Enable-AutoUpdate.cmd','Enable-AutoUpdate.ps1']:z.write(root/'release'/name,name)
         z.writestr('START-HERE-ar.txt','فك الضغط وشغّل Enable-AutoUpdate.cmd مرة واحدة. ينزّل أحدث نسخة متحققًا من بصمتها ويثبتها. بعد ذلك يفحص التطبيق وينزّل التحديثات خارج اللعب، وتثبتها من زر التطبيق. لا يحتاج مفتاح GitHub.\n')
-    digest=hashlib.sha256(archive.read_bytes()).hexdigest()
-    (output/'SHA256SUMS.txt').write_text(digest+'  '+archive.name+'\n',encoding='ascii')
-    print(archive,archive.stat().st_size,digest)
+    checksum_files = [archive]
+    if os.name == 'nt':
+        checksum_files.append(build_setup(root, archive, output, version))
+    with (output/'SHA256SUMS.txt').open('w', encoding='ascii') as checksums:
+        for path in checksum_files:
+            with path.open('rb') as stream:
+                digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+            checksums.write(f'{digest}  {path.name}\n')
+            print(path, path.stat().st_size, digest)
     return archive
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--publish',required=True);p.add_argument('--runtime',required=True);p.add_argument('--output',required=True);a=p.parse_args()
