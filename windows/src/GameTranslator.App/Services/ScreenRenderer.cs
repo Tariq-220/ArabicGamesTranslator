@@ -173,6 +173,7 @@ public static class ScreenRenderer
                 var window=new XboxTestWindow(controller,preview:true){Width=variant<5?960:700,Height=variant<5?850:700,Left=-10000,Top=-10000,ShowActivated=false};
                 var grid=(System.Windows.Controls.Grid)window.Content;
                 var tabs=grid.Children.OfType<System.Windows.Controls.TabControl>().Single();tabs.SelectedIndex=selected;
+                if(tabs.TabStripPlacement!=System.Windows.Controls.Dock.Right)throw new InvalidOperationException("Main setup navigation must stay on the right.");
                 window.Show();window.UpdateLayout();
                 var release=LogicalElements(grid).OfType<System.Windows.Controls.TextBlock>().SelectMany(t=>t.Inlines.OfType<System.Windows.Documents.Run>()).Single(r=>Equals(r.Tag,"release-version"));
                 if(release.Text!=ArabicRelease.Version||release.FlowDirection!=FlowDirection.LeftToRight||!release.Language.IetfLanguageTag.Equals("en-US",StringComparison.OrdinalIgnoreCase)||release.Text.Any(c=>c is >= '\u0660' and <= '\u0669'))throw new InvalidOperationException($"Release version must use left-to-right ASCII digits: {release.Text}, {release.FlowDirection}, {release.Language.IetfLanguageTag}.");
@@ -191,7 +192,7 @@ public static class ScreenRenderer
                     engines.SelectedIndex=2;window.UpdateLayout();
                     if(credentials.Visibility!=Visibility.Collapsed||launcher.Visibility!=Visibility.Visible)throw new InvalidOperationException("Local engine credential controls are incorrect.");
                     engines.SelectedIndex=10;window.UpdateLayout();
-                    if(credentials.Visibility!=Visibility.Visible||launcher.Visibility!=Visibility.Collapsed)throw new InvalidOperationException("Azure credential controls are incorrect.");
+                    if(credentials.Visibility!=Visibility.Visible||launcher.Visibility!=Visibility.Visible)throw new InvalidOperationException("Cloud credentials or the local launch shortcut are hidden.");
                     if(!LogicalElements(grid).Any(x=>Equals(x.Tag,"azure-region")&&x.IsVisible))throw new InvalidOperationException("Azure region is not accessible.");
                 }
                 foreach(var element in LogicalElements(grid).Where(x=>x.IsVisible&&(Equals(x.Tag,"capture-window")||Equals(x.Tag,"engine-choice")||Equals(x.Tag,"engine-test")))){
