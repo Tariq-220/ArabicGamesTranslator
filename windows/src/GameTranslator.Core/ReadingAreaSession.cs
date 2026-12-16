@@ -641,7 +641,7 @@ public sealed class ReadingAreaSession : IDisposable
     }
     private static CaptionAppearance? Presentation(ReadingArea area,PanelLayout? panel)=>
         area.UsesSpatialLabels&&panel?.Kind=="map"?SpatialPresentation(area,panel):
-        area.UsesMapOverlay&&panel?.Kind=="map"?(area.Appearance??new()) with{Backdrop="source",Outline=false,Accent=false,Align="right",Vertical="center"}:area.Kind==ReadingAreaKind.Tip?new(Font:"noto",Backdrop:"source",Align:"right",Vertical:"center",Outline:false,FadeMs:0):area.Kind==ReadingAreaKind.Notification?(area.Appearance??new()) with{Font=panel?.Kind=="map"?"noto":area.Appearance?.Font??"noto",Backdrop="source",Align="right",Vertical="center",Outline=false,Accent=false,SpeakerColors=false,FadeMs=0}:panel?.Kind=="map"?(area.Appearance??new()) with{Backdrop="source",Accent=false,Outline=false}:area.Appearance;
+        area.UsesMapOverlay&&panel?.Kind=="map"?(area.Appearance??new()) with{Backdrop="source",Outline=false,Accent=false,Align="right",Vertical="center"}:area.Kind==ReadingAreaKind.Tip?new(Font:"noto",Backdrop:"source",Align:"right",Vertical:"center",Outline:false,FadeMs:0):area.Kind==ReadingAreaKind.Notification?(area.Appearance??new()) with{Font=area.AutoDetect&&panel?.Image is null?"noto":area.Appearance?.Font??"noto",Backdrop="source",Align="right",Vertical="center",Outline=false,Accent=false,SpeakerColors=false,FadeMs=0}:panel?.Kind=="map"?(area.Appearance??new()) with{Backdrop="source",Accent=false,Outline=false}:area.Appearance;
 
     private static CaptionAppearance SpatialPresentation(ReadingArea area,PanelLayout panel)
     {

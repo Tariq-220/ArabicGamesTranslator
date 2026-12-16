@@ -44,7 +44,7 @@ public static class CaptionVisual
         bool phone=panel.Kind is "phone" or "notification";bool floating=panel.Kind=="phone"&&area.Appearance?.PhoneStyle=="floating";
         bool sourceNotice=panel.Kind=="notification"&&panel.Image is {Length:>0};
         var o=area.PresentationOutput();double scale=Math.Max(.01,Math.Min((o.Right-o.Left)*targetWidth/panel.Width,(o.Bottom-o.Top)*targetHeight/panel.Height));
-        var canvas=new Canvas{Width=panel.Width,Height=panel.Height,ClipToBounds=true,Background=phone&&!floating&&!sourceNotice?Brushes.White:Brushes.Transparent};
+        var canvas=new Canvas{Width=panel.Width,Height=panel.Height,ClipToBounds=true,Background=panel.Kind=="phone"&&!floating?Brushes.White:Brushes.Transparent};
         if(panel.Image is {Length:>0 and <1600000} encoded){try{using var stream=new MemoryStream(Convert.FromBase64String(encoded));var bmp=new BitmapImage();bmp.BeginInit();bmp.CacheOption=BitmapCacheOption.OnLoad;bmp.StreamSource=stream;bmp.EndInit();bmp.Freeze();canvas.Children.Add(new Image{Source=bmp,Width=panel.Width,Height=panel.Height,Stretch=Stretch.Fill});}catch(FormatException){}}
         foreach(var cell in panel.Cells)
         {

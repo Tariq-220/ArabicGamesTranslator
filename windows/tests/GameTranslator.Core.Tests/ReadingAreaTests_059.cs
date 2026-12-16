@@ -12,6 +12,16 @@ public class ReadingAreaTests_059
     {
         public Task<string> TranslateAsync(string text,CancellationToken token=default)=>Task.FromResult(text=="A garbled unreadable row."?"":text=="Lucia"?"لوسيا":"قابلني في المنزل.");
     }
+    [Fact]
+    public async Task PhoneGeometryCannotClaimDifferentMapText()
+    {
+        using var session=new ReadingAreaSession([ReadingArea.Phone() with{AutoDetect=false,Source=new(.1,.9,.6,.95)}],
+            ()=>new Messages(),new Partial(),()=>0);
+        await session.ProcessAsync(PhoneFrames.Light(500,500));
+        var different=new TextLine("Head to Abe's office to finalize the deal.",new(.64,.26,.91,.32));
+        Assert.Single(session.WithoutMessageText(new([different]),new(0,0,1,1),false,requireTextMatch:true).Lines);
+    }
+
     [Theory][InlineData(ReadingAreaKind.Phone)][InlineData(ReadingAreaKind.Notification)]
     public async Task ARejectedCellCannotHideOtherTranslatedMessages(ReadingAreaKind kind)
     {

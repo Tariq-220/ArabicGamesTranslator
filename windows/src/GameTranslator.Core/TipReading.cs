@@ -58,7 +58,7 @@ internal static class TipReading
                 Background=cells[0].Background,Foreground=cells[0].Foreground,Bubble=false,LineHeight=glyph/total});
             y=end;
         }
-        return (new(Math.Max(1,(int)((right-left)*width)),Math.Max(1,(int)(fitted*height)),"map",null,result),
+        return (new(Math.Max(1,(int)((right-left)*width)),Math.Max(1,(int)(fitted*height)),"notification",null,result),
             new(top,top+fitted,left,right));
     }
 

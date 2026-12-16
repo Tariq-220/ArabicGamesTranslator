@@ -86,7 +86,8 @@ public static class ScreenRenderer
         session.ProcessAsync(frame).GetAwaiter().GetResult();at=500;session.ProcessAsync(frame).GetAwaiter().GetResult();shown.Task.WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
         if(engine.Calls==0)throw new InvalidOperationException("A real OCR notification must reach translation.");
         var delivered=shown.Task.GetAwaiter().GetResult();
-        if(delivered.Panel?.Kind=="map"&&(delivered.Output.Bottom>=source.Top||!delivered.Panel.Cells.Any(cell=>!cell.Heading&&cell.Text.Length>0)))
+        if(delivered.Panel is not {Image:null}||delivered.Output.Bottom>=source.Top+.05||
+           !delivered.Panel.Cells.Any(cell=>!cell.Heading&&cell.Text.Length>0))
             throw new InvalidOperationException("Paired TV alert must appear above the source with a translated body.");
         if(!tall){var caption=shown.Task.GetAwaiter().GetResult();var visual=GameTranslator.App.Controls.CaptionVisual.Panel(caption.Panel!,ReadingArea.Notification() with{Output=caption.Output,Appearance=caption.Appearance});visual.Measure(new Size(600,300));visual.Arrange(new Rect(0,0,600,300));visual.UpdateLayout();var result=new RenderTargetBitmap(600,300,96,96,PixelFormats.Pbgra32);result.Render(visual);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(result));using var file=File.Create(Path.Combine(folder,"notification-079.png"));encoder.Save(file);}
 
