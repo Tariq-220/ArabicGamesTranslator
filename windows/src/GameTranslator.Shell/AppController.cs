@@ -1170,7 +1170,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         current.Caption+=caption=>{
             lock(areaPresentationGate){
                 if(!ReferenceEquals(areaSession,current))return;
-                var picture=capturePicture;\n                server.SendArea(picture is {} target?CapturePicture.Project(caption,target):caption);
+                var picture=capturePicture;
+                server.SendArea(picture is {} target?CapturePicture.Project(caption,target):caption);
             }
             post(()=>{if(ReferenceEquals(areaSession,current))AreaCaptionShown?.Invoke(caption);});
         };

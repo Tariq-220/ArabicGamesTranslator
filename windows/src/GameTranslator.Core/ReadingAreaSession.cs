@@ -191,7 +191,8 @@ public sealed class ReadingAreaSession : IDisposable
             // claim must never remove the very map text needed to reclaim it.
             if(requireMapScene&&s.Area.Kind==ReadingAreaKind.MapCard&&(mapSceneVerified||HeaderHasInk(frame))&&MapVisible(frame,true))ClearPhoneOwners();
             if(s.Area.Kind is not (ReadingAreaKind.Phone or ReadingAreaKind.Notification)&&!mapProof){
-                var originalCount=reading.Lines.Count;reading=WithoutMessageText(reading,actualSource,false,verifiedOnly:s.Area.Kind==ReadingAreaKind.MapCard,\n                    requireTextMatch:s.Area.Kind is ReadingAreaKind.MapCard or ReadingAreaKind.Menu or ReadingAreaKind.Tip);
+                var originalCount=reading.Lines.Count;reading=WithoutMessageText(reading,actualSource,false,verifiedOnly:s.Area.Kind==ReadingAreaKind.MapCard,
+                    requireTextMatch:s.Area.Kind is ReadingAreaKind.MapCard or ReadingAreaKind.Menu or ReadingAreaKind.Tip);
                 if(originalCount>0&&reading.Lines.Count==0){ClearConflicting(s);return;}
             }
             if(s.Area.Kind==ReadingAreaKind.Instructions){
@@ -545,7 +546,10 @@ public sealed class ReadingAreaSession : IDisposable
         if(start)_=Task.Run(()=>Translate(s));
     }
 
-    private static bool SourceMoved(State state)=>Math.Abs(state.SourceBounds.Left-state.DisplayedSourceBounds.Left)*state.FullWidth>1||\n        Math.Abs(state.SourceBounds.Top-state.DisplayedSourceBounds.Top)*state.FullHeight>1;\n\n    private static bool MapOverlayMoved(ReadingArea area,PanelLayout panel,PanelLayout previous)=>
+    private static bool SourceMoved(State state)=>Math.Abs(state.SourceBounds.Left-state.DisplayedSourceBounds.Left)*state.FullWidth>1||
+        Math.Abs(state.SourceBounds.Top-state.DisplayedSourceBounds.Top)*state.FullHeight>1;
+
+    private static bool MapOverlayMoved(ReadingArea area,PanelLayout panel,PanelLayout previous)=>
         (area.UsesMapOverlay||area.UsesSpatialLabels)&&(panel.Width!=previous.Width||panel.Height!=previous.Height||
             !panel.Cells.Select(c=>c.Box).SequenceEqual(previous.Cells.Select(c=>c.Box)));
 
