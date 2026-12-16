@@ -64,7 +64,9 @@ public sealed class XboxTestWindow : Window
     private readonly InputBox azureRegion=new(){MinHeight=48,FlowDirection=FlowDirection.LeftToRight,MaxLength=64,Tag="azure-region"};
     private readonly StackPanel credentialPanel=new(){Tag="engine-credentials"};
     private readonly TextBlock engineHint=Label("");
-    private readonly Button localLauncher=new(){Content="تنزيل / تشغيل النموذج المحلي",MinHeight=48,Margin=new Thickness(4),Tag="local-launcher"};
+    private System.Diagnostics.Process? localEngineProcess;
+    private string? runningLocalModel;
+    private readonly Button localLauncher=new(){Content="تشغيل المحرك المحلي",MinHeight=48,Margin=new Thickness(4),Tag="local-launcher"};
     private readonly Button testEngine=new(){Content="حفظ واختبار المحرك",MinHeight=48,Margin=new Thickness(4),Tag="engine-test"};
     private bool resetWindowPreference;private FrameworkElement? capturePicker;
     private bool DirectPs5=>controller.PreferPlayStation&&controller.NativePlayStationEnabled;
@@ -100,7 +102,7 @@ public sealed class XboxTestWindow : Window
         var automaticUpdates=new CheckBox{Content="فحص وتنزيل التحديث تلقائيًا خارج اللعب",IsChecked=controller.AutoUpdateEnabled,Margin=new Thickness(4),MinHeight=40};automaticUpdates.Checked+=(_,_)=>controller.AutoUpdateEnabled=true;automaticUpdates.Unchecked+=(_,_)=>controller.AutoUpdateEnabled=false;root.Children.Add(automaticUpdates);
         if(!preview)Loaded+=async(_,_)=>{_=CommunityCorrections.RefreshAsync();if(controller.AutoUpdateEnabled)await CheckForUpdate();};
         root.Children.Add(Label("1 · مصدر اللعبة — Xbox أو PS5"));
-        var consoleActions=Row();consoleActions.Children.Add(Button("Xbox — فتح البث داخل التطبيق",OpenXboxPlayer));consoleActions.Children.Add(Button("تجربة تسجيل Xbox · تحرير البث",async()=>await PauseXboxForRecording()));var replayButton=Button("تسجيل آخر لقطة من البث",OpenReplay);replayButton.Tag="replay-open";consoleActions.Children.Add(replayButton);
+        var consoleActions=new StackPanel();consoleActions.Children.Add(Button("Xbox — فتح البث داخل التطبيق",OpenXboxPlayer));consoleActions.Children.Add(Button("تجربة تسجيل Xbox · تحرير البث",async()=>await PauseXboxForRecording()));var replayButton=Button("تسجيل آخر لقطة من البث",OpenReplay);replayButton.Tag="replay-open";consoleActions.Children.Add(replayButton);
         consoleActions.Children.Add(Button("اختيار نافذة بث خارجية",()=>{resetWindowPreference=true;RefreshWindows();UpdateConsoleHelp();}));
         consoleActions.Children.Add(Button("PS5 — فتح البث داخل التطبيق",OpenPlayStationPlayer));consoleActions.Children.Add(Button("PS5 — اقتران مباشر",ConfigurePlayStation));root.Children.Add(consoleActions);
         var consoleDetails=new StackPanel();consoleDetails.Children.Add(consoleHelp);UpdateConsoleHelp();
@@ -168,7 +170,7 @@ public sealed class XboxTestWindow : Window
         engineChoice.SelectedIndex=selectedEngine;
         bool allEngines=false;
         var extraEngines=Button("عرض المحركات الإضافية والتجريبية",()=>{allEngines=!allEngines;for(int i=0;i<engineChoice.Items.Count;i++)((ComboBoxItem)engineChoice.Items[i]).Visibility=allEngines||i is 0 or 1 or 2 or AzureRaceEngine or DeepLRaceEngine or DeepLGeminiRaceEngine||i==engineChoice.SelectedIndex?Visibility.Visible:Visibility.Collapsed;});
-        engineChoice.SelectionChanged+=(_,_)=>ChooseEngine();var engineRow=new WrapPanel();engineRow.Children.Add(engineChoice);engineRow.Children.Add(engineHelp);engineHelp.Click+=(_,_)=>OpenEnginePage();root.Children.Add(engineRow);root.Children.Add(cloudModel);
+        engineChoice.SelectionChanged+=(_,_)=>ChooseEngine();var engineRow=new StackPanel();engineRow.Children.Add(engineChoice);engineRow.Children.Add(engineHelp);engineHelp.Click+=(_,_)=>OpenEnginePage();root.Children.Add(engineRow);root.Children.Add(cloudModel);
         foreach(var label in new[]{"DeepL: تلقائي — إعداد الخدمة الحالي","DeepL: أسرع — latency_optimized","DeepL: تفضيل الجودة — prefer_quality_optimized"})deepLMode.Items.Add(label);
         deepLMode.SelectedIndex=Math.Clamp(controller.DeepLModeChoice,0,2);
         void ApplyDeepLMode(){LiveServices.DeepLModelType=deepLMode.SelectedIndex==1?"latency_optimized":deepLMode.SelectedIndex==2?"prefer_quality_optimized":null;}
@@ -240,7 +242,7 @@ public sealed class XboxTestWindow : Window
         var ambient=new Border{CornerRadius=new CornerRadius(18),Padding=new Thickness(6),Margin=new Thickness(0,0,0,12),Background=new LinearGradientBrush(Color.FromRgb(34,54,77),Color.FromRgb(39,32,65),0),Child=heading};
         shell.Children.Add(ambient);
         var actions=new WrapPanel{Margin=new Thickness(0,0,0,10)};
-        actions.Children.Add(start);actions.Children.Add(testEngine);
+        actions.Children.Add(start);actions.Children.Add(localLauncher);actions.Children.Add(testEngine);
         var quickTest=Button("اختبار العربية على الشاشة",()=>{controller.SendTestSubtitle();status.Text="أُرسلت جملة اختبار للربط فقط. لترجمة اللعبة اضغط بدء الترجمة.";});quickTest.Tag="screen-test";actions.Children.Add(quickTest);
         actions.Children.Add(Button("خطوات التفعيل",ShowActivationSteps));actions.Children.Add(updateButton);
         Grid.SetRow(actions,1);shell.Children.Add(actions);
@@ -255,10 +257,10 @@ public sealed class XboxTestWindow : Window
                 if(n==cropAt){n=controlsAt;continue;}
                 if(items[n] is FrameworkElement obsolete && Equals(obsolete.Tag,"reading-recovery"))continue;
                 if(items[n] is Border oldMode && ReferenceEquals(oldMode.Child,quickReading))continue;
-                if(items[n]==controls||items[n]==testEngine)continue;
+                if(items[n]==controls||items[n]==testEngine||items[n]==localLauncher)continue;
                 var element=items[n];
                 bool daily=sourceTab?ReferenceEquals(element,consoleActions)||ReferenceEquals(element,sourceInstruction)||ReferenceEquals(element,pick)||ReferenceEquals(element,show)
-                    :title.StartsWith("②")?ReferenceEquals(element,gameName)||ReferenceEquals(element,gamePresets)||ReferenceEquals(element,engineRow)||ReferenceEquals(element,cloudModel)||ReferenceEquals(element,deepLMode)||ReferenceEquals(element,engineHint)||ReferenceEquals(element,localLauncher)||ReferenceEquals(element,credentialPanel)
+                    :title.StartsWith("②")?ReferenceEquals(element,gameName)||ReferenceEquals(element,gamePresets)||ReferenceEquals(element,engineRow)||ReferenceEquals(element,cloudModel)||ReferenceEquals(element,deepLMode)||ReferenceEquals(element,engineHint)||ReferenceEquals(element,credentialPanel)
                     :ReferenceEquals(element,connectionInfo)||element is Button button&&(button.Content?.ToString()?.Contains("برمز الشاشة")==true||button.Content?.ToString()?.Contains("اختبار وصول")==true);
                 if(sourceTab&&element is Button previewAction&&previewAction.Content?.ToString()?.StartsWith("معاينة المصدر")==true)daily=true;
                 (daily?content:advanced).Children.Add(element);
@@ -371,6 +373,7 @@ public sealed class XboxTestWindow : Window
         };
         Closed += (_, _) =>
         {
+            localEngineProcess?.Dispose();
             xboxPlayer?.Close();
             updateCancel.Cancel();
             controller.AreasCleared-=AreaOverlayWindow.ClearAll;
@@ -540,10 +543,35 @@ public sealed class XboxTestWindow : Window
         _ => "تعذر الاتصال بالمحرك المحلي. اترك نافذته مفتوحة وتأكد من ظهور Ready." };
     private void StartLocalModel()
     {
-        if(!IsLocalModel){status.Text="اختر QuickMT أو Jisr أو HY-MT من قائمة المحرك أولًا.";return;}
+        if(testingKey||controller.IsStarting||controller.IsRunning){
+            status.Text="أوقف جلسة الترجمة قبل تغيير المحرك المحلي.";
+            return;
+        }
         var launcher=System.IO.Path.Combine(AppContext.BaseDirectory,"local-engine","Start-Local.cmd");
-        try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(launcher,LocalModel){UseShellExecute=true,WorkingDirectory=System.IO.Path.GetDirectoryName(launcher)!});status.Text="انتظر Ready في نافذة الخادم. أول تشغيل يحتاج Python وتنزيل النموذج. بعدها اضغط حفظ واختبار لفحص المحرك المحلي.";}
-        catch{status.Text="ملفات تشغيل النموذج غير موجودة بجانب البرنامج. فك حزمة التحديث كاملة في مجلد البرنامج.";}
+        if(!System.IO.File.Exists(launcher)){
+            status.Text="ملفات المحرك المحلي غير مكتملة. استخدم مثبت Dex الكامل.";
+            return;
+        }
+        var model=IsLocalModel?LocalModel:"quickmt";
+        try{
+            if(localEngineProcess is {HasExited:false}){
+                status.Text=runningLocalModel==model
+                    ?$"{model} يعمل أو جارٍ تجهيزه. اضغط بدء الترجمة عند ظهور Ready."
+                    :$"المحرك {runningLocalModel} يعمل. أغلق نافذته قبل تشغيل {model}.";
+                return;
+            }
+            localEngineProcess?.Dispose();
+            localEngineProcess=null;
+            var options=new System.Diagnostics.ProcessStartInfo(launcher,model)
+                {UseShellExecute=true,WorkingDirectory=System.IO.Path.GetDirectoryName(launcher)!};
+            localEngineProcess=System.Diagnostics.Process.Start(options)
+                ??throw new InvalidOperationException("Local engine did not start.");
+            runningLocalModel=model;
+            if(!IsLocalModel)engineChoice.SelectedIndex=2;
+            status.Text=$"بدأ تشغيل {model}. عند ظهور Ready اضغط بدء الترجمة. قد ينزّل التشغيل الأول ملفات النموذج.";
+        }catch{
+            status.Text="تعذر تشغيل المحرك المحلي. تحقق من ملفات مثبت Dex.";
+        }
     }
     private async Task SaveKey(){
         if(testingKey)return;engineTestPassed=false;testingKey=true;lastEngineCheck="جارٍ اختبار المحرك…";UpdateConnectionBar();start.IsEnabled=false;testEngine.IsEnabled=false;azureRegion.IsEnabled=false;engineChoice.IsEnabled=false;cloudModel.IsEnabled=false;deepLMode.IsEnabled=false;key.IsEnabled=false;
@@ -730,7 +758,6 @@ public sealed class XboxTestWindow : Window
     private void RefreshCloudModels()
     {
         credentialPanel.Visibility=IsLocalModel||engineChoice.SelectedIndex==7?Visibility.Collapsed:Visibility.Visible;
-        localLauncher.Visibility=IsLocalModel?Visibility.Visible:Visibility.Collapsed;
         foreach(var element in credentialPanel.Children.OfType<FrameworkElement>())if(Equals(element.Tag,"azure-region-group"))element.Visibility=UsesAzure?Visibility.Visible:Visibility.Collapsed;
         testEngine.Content=IsLocalModel?"اختبار النموذج المحلي":engineChoice.SelectedIndex==7?"اختبار Google بدون مفتاح":"حفظ واختبار المحرك";
         engineHint.Text=engineChoice.SelectedIndex switch{
