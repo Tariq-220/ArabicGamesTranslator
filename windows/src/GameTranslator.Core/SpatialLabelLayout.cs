@@ -28,6 +28,8 @@ internal static class SpatialLabelLayout
             if (line.Box is not { } local || local.Right <= local.Left || local.Bottom <= local.Top) continue;
             var text = local.PlacedIn(source);
             var lineHeight = (line.LineHeight ?? local.Bottom - local.Top) * (source.Bottom - source.Top);
+            var ready=kind==ReadingAreaKind.Controls?ControlPrompts.Ready(line.Text):MenuReading.Ready(line.Text);
+            var labelPixels=font*Math.Max(4,((ready?.Length??line.Text.Length)*.54+.9));
             var padding = Math.Max(2d / width, lineHeight * height / width * .20);
             var top = Math.Max(0, text.Top - lineHeight * .24);
             var bottom = Math.Min(1, text.Bottom + lineHeight * .34);
@@ -40,7 +42,7 @@ internal static class SpatialLabelLayout
                 double center=(text.Left+text.Right)/2;
                 double slot=rows.Where(peer=>peer!=text&&Math.Abs(Middle(peer)-Middle(text))<lineHeight)
                     .Select(peer=>Math.Abs((peer.Left+peer.Right)/2-center)-4d/width).DefaultIfEmpty(1).Min();
-                double labelWidth=Math.Min(slot,Math.Max((text.Right-text.Left)*1.48,font*4/width));
+                double labelWidth=Math.Min(slot,Math.Max((text.Right-text.Left)*1.48,labelPixels/width));
                 double labelHeight=font*1.65/height;
                 double y=below?text.Bottom+padding:text.Top-padding-labelHeight;
                 if(labelWidth<=0||y<0||y+labelHeight>1)continue;
@@ -78,7 +80,7 @@ internal static class SpatialLabelLayout
                 double labelHeight=font*1.65/height;
                 top=Math.Max(0,Middle(text)-labelHeight/2);
                 bottom=Math.Min(1,top+labelHeight);
-                var desired = Math.Max((text.Right - text.Left) * 1.65, font / width * 6);
+                var desired = Math.Max((text.Right - text.Left) * 1.65, labelPixels/width);
                 var minimum = Math.Min(desired, Math.Max((text.Right - text.Left) * .78, lineHeight * height / width * 2.5));
                 var rightGap = rightLimit - rightEdge;
                 var leftGap = leftEdge - leftLimit;
