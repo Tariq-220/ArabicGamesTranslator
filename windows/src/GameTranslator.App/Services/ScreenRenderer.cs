@@ -82,9 +82,12 @@ public static class ScreenRenderer
         var bitmap=new RenderTargetBitmap(1280,720,96,96,PixelFormats.Pbgra32);bitmap.Render(drawing);var pixels=new byte[1280*720*4];bitmap.CopyPixels(pixels,1280*4,0);var frame=new Frame(pixels,1280,720,1280*4);
         var crop=RegionCropper.Crop(frame,source);if(SpatialText.FindMessage(crop) is not null||(SpatialText.FindExtendedMessage(crop) is null)!=tall)throw new InvalidOperationException("Notification probe must exercise the selected clipped-card path.");
         long at=0;var engine=new EvidenceTranslator();using var session=new ReadingAreaSession([ReadingArea.Notification() with{Source=source}],()=>reader,engine,()=>at);
-        var shown=new TaskCompletionSource<AreaCaption>(TaskCreationOptions.RunContinuationsAsynchronously);session.Caption+=c=>{if(!c.Clear&&c.Panel?.Kind is "notification" or "source-notification")shown.TrySetResult(c);};
+        var shown=new TaskCompletionSource<AreaCaption>(TaskCreationOptions.RunContinuationsAsynchronously);session.Caption+=c=>{if(!c.Clear&&c.Panel?.Kind is "notification" or "source-notification" or "map")shown.TrySetResult(c);};
         session.ProcessAsync(frame).GetAwaiter().GetResult();at=500;session.ProcessAsync(frame).GetAwaiter().GetResult();shown.Task.WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
         if(engine.Calls==0)throw new InvalidOperationException("A real OCR notification must reach translation.");
+        var delivered=shown.Task.GetAwaiter().GetResult();
+        if(delivered.Panel?.Kind=="map"&&(delivered.Output.Bottom>=source.Top||!delivered.Panel.Cells.Any(cell=>!cell.Heading&&cell.Text.Length>0)))
+            throw new InvalidOperationException("Paired TV alert must appear above the source with a translated body.");
         if(!tall){var caption=shown.Task.GetAwaiter().GetResult();var visual=GameTranslator.App.Controls.CaptionVisual.Panel(caption.Panel!,ReadingArea.Notification() with{Output=caption.Output,Appearance=caption.Appearance});visual.Measure(new Size(600,300));visual.Arrange(new Rect(0,0,600,300));visual.UpdateLayout();var result=new RenderTargetBitmap(600,300,96,96,PixelFormats.Pbgra32);result.Render(visual);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(result));using var file=File.Create(Path.Combine(folder,"notification-079.png"));encoder.Save(file);}
 
         File.AppendAllText(Path.Combine(folder,"ocr-probe.txt"),tall?"\nTall selected-box notification passed real Windows OCR and live message session.":"\nEdge-clipped notification passed real Windows OCR and live message session.");

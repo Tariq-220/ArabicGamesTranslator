@@ -1186,7 +1186,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         ActiveSourceLanguage = settings.SourceLanguage;
         var reader = services.MakeReader(settings.SourceLanguage,DialogueOcrReader);
         activeReader = reader;
-        OcrMissing = reader is null || !services.HasOcrLanguage(settings.SourceLanguage);
+        OcrMissing = reader is null || !(DialogueOcrReader=="paddle"&&HasPaddleOcr&&settings.SourceLanguage.StartsWith("en",StringComparison.OrdinalIgnoreCase))&&!services.HasOcrLanguage(settings.SourceLanguage);
         if (reader is null) return;
         var engine=MakeTranslator();
         translationQueue?.Dispose();translationQueue=new TranslationWorkQueue(engine);

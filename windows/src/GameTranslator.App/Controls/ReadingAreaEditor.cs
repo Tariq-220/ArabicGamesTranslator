@@ -145,7 +145,7 @@ public sealed class ReadingAreaEditor : UserControl
 
         var presets=new UniformGrid{Columns=2};
         presets.Children.Add(Action("+ قوائم اللعبة",()=>Add(ReadingArea.Menu())));
-        presets.Children.Add(Action("+ وصف مهمة الخريطة",()=>Add(ReadingArea.MapCard())));
+        presets.Children.Add(Action("+ وصف مهمة الخريطة",()=>Add(ReadingArea.MapCard() with{MapStyle="overlay"})));
         presets.Children.Add(Action("+ تلميحات اللعبة",()=>Add(ReadingArea.Tip())));
         presets.Children.Add(Action("+ جوال اللعبة",()=>Add(ReadingArea.Phone())));
         var carButton=Action("+ جوال السيارة",()=>Add(ReadingArea.CarPhone()));carButton.Tag="add-car-phone";
