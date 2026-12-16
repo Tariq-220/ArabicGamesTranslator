@@ -64,7 +64,16 @@ def package(root,publish,runtime,output):
         z.writestr('START-HERE-ar.txt','فك الضغط وشغّل Enable-AutoUpdate.cmd مرة واحدة. ينزّل أحدث نسخة متحققًا من بصمتها ويثبتها. بعد ذلك يفحص التطبيق وينزّل التحديثات خارج اللعب، وتثبتها من زر التطبيق. لا يحتاج مفتاح GitHub.\n')
     checksum_files = [archive]
     if os.name == 'nt':
-        checksum_files.append(build_setup(root, archive, output, version))
+        setup = build_setup(root, archive, output, version)
+        checksum_files.append(setup)
+        if os.environ.get('CI') == 'true':
+            # Existing draft-release jobs transfer ZIP assets. Keep the EXE
+            # intact for attaching as a direct download to the draft.
+            transport = output / 'Dex-Setup-Preview.zip'
+            with zipfile.ZipFile(transport, 'w', zipfile.ZIP_STORED) as preview:
+                preview.write(setup, setup.name)
+                for screen in sorted((root/'ui-preview').glob('arabic-*.png')):
+                    preview.write(screen, 'preview/' + screen.name)
     with (output/'SHA256SUMS.txt').open('w', encoding='ascii') as checksums:
         for path in checksum_files:
             with path.open('rb') as stream:
