@@ -24,6 +24,13 @@ public static class MenuReading
 
     public static string? Ready(string text)=>Arabic.GetValueOrDefault(Label(text));
 
+    private static readonly HashSet<string> CheatTabs=new(["PLAYER","COMBAT","SPAWN VEHICLE","ENVIRONMENT","SCREEN FILTERS"]);
+    internal static bool IsCheats(Reading reading)
+    {
+        var upper=reading.Lines.Where(line=>line.Box is {} box&&box.Top<.15).Select(line=>Label(line.Text)).ToArray();
+        return upper.Any(line=>Regex.IsMatch(line,@"(^|\W)CHEATS($|\W)"))||upper.Count(CheatTabs.Contains)>=3;
+    }
+
     public static bool SettingsPage(Reading reading)=>reading.Lines.Any(l=>l.Box is {} b&&b.Top<.16&&System.Text.RegularExpressions.Regex.IsMatch(Label(l.Text),@"\b(?:SETTINGS|HELP|AUDIO|DISPLAY|GRAPHICS|CONTROLS|ACCESSIBILITY)\b"));
     public static Reading Select(Frame frame,Reading reading,bool includeDescription=true)
     {
@@ -33,10 +40,14 @@ public static class MenuReading
         bool robberies=reading.Lines.Any(l=>l.Box is {} b&&b.Left<.28&&b.Top<.18&&Label(l.Text)=="ROBBERIES");
         if(robberies)return new(reading.Lines.Where(l=>l.Box is {} b&&b.Bottom<.13&&
             (Label(l.Text) is "MAP" or "BRIEF" or "PROGRESS" or "JASON & LUCIA")));
-        bool cheats=reading.Lines.Any(l=>l.Box is {} b&&b.Top<.15&&Term(Label(l.Text),"CHEATS"));
-        if(cheats)return new(reading.Lines.Where(l=>l.Box is {} b&&b.Top<.82&&ControlPrompts.Ready(l.Text) is null)
-            .Select(l=>l.Box is {} b&&b.Left<.5&&b.Top>=.15
-                ? l with{Text=Regex.Replace(l.Text,@"^[6aAgG]\s+(?=[A-Z])","")} : l));
+        if(IsCheats(reading)){
+            var rows=reading.Lines.Where(l=>l.Box is {} b&&b.Top<.82&&l.Text.Any(char.IsLetter)&&ControlPrompts.Ready(l.Text) is null).ToArray();
+            return new(rows.Select(l=>{
+                if(l.Box is not {} b||b.Left>=.5||b.Top<.15)return l;
+                var prefix=Regex.Match(l.Text,@"^[6aAgG]\s+(?=[A-Z])");
+                return prefix.Success?l with{Text=l.Text[prefix.Length..],Box=b with{Left=b.Left+(b.Right-b.Left)*prefix.Length/l.Text.Length}}:l;
+            }));
+        }
         if(!topHeader&&!labels.Any(Headers.Contains))return Reading.Empty;
         bool map=labels.Any(x=>Term(x,"MAP"))&&(labels.Any(x=>x.Contains("RECENTER")||x.Contains("ADD MARKER")||x.Contains("WAYPOINT"))||labels.Any(x=>Term(x,"BRIEF")||Term(x,"PROGRESS")));
         if(!map)return reading;

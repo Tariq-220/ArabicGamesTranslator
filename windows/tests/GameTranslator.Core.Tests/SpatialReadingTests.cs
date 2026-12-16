@@ -17,6 +17,25 @@ public sealed class SpatialReadingAreaTests
         Assert.All(panel.Cells,cell=>Assert.True(cell.Box.Bottom<first.Top));
     }
 
+    [Fact]
+    public void CheatDescriptionUsesParagraphBelowEnglishAndLeavesNativeRowsClean()
+    {
+        var frame=Flat();
+        var reading=new Reading([
+            new("PROGRESS / CHEATS",new(.02,.03,.20,.05)),
+            new("PLAYER",new(.06,.08,.14,.10)),
+            new("6 Raise Wanted Level",new(.045,.31,.20,.34)),
+            new("Raises your wanted level across the",new(.62,.27,.87,.30)),
+            new("map.",new(.62,.31,.68,.34))]);
+        var menu=MenuReading.Select(frame,reading);
+        var panel=SpatialLabelLayout.Build(frame,menu,reading,new(0,0,1,1),frame.Width,frame.Height,cover:false);
+        var description=Assert.Single(panel.Cells,c=>c.Role=="menu-description");
+        Assert.Equal("Raises your wanted level across the map.",description.Source);
+        Assert.True(description.Box.Top>=.52);
+        var row=Assert.Single(panel.Cells,c=>c.Source=="Raise Wanted Level");
+        Assert.True(row.Box.Left>=.20);
+    }
+
     [Theory]
     [InlineData(false, "none")]
     [InlineData(true, "source")]

@@ -17,10 +17,14 @@ internal static class SpatialLabelLayout
         static double Middle(TextBox box)=>(box.Top+box.Bottom)/2;
         bool horizontal=kind==ReadingAreaKind.Controls&&rows.Any(box=>Middle(box)>.78&&
             rows.Count(peer=>Math.Abs(Middle(peer)-Middle(box))<=Math.Max(peer.Bottom-peer.Top,box.Bottom-box.Top)*.7)>=2);
-        bool upperTabs=kind==ReadingAreaKind.Menu&&labels.Lines.Any(line=>line.Box is {} box&&Middle(box.PlacedIn(source))<.145&&
-            TextMatch.Normalize(line.Text) is "brief" or "progress");
+        bool cheats=kind==ReadingAreaKind.Menu&&MenuReading.IsCheats(labels);
+        bool upperTabs=kind==ReadingAreaKind.Menu&&(cheats||labels.Lines.Any(line=>line.Box is {} box&&Middle(box.PlacedIn(source))<.145&&
+            TextMatch.Normalize(line.Text) is "brief" or "progress"));
+        bool CheatDescription(TextLine line)=>cheats&&line.Box is {} box&&box.PlacedIn(source) is {Left:>.57} full&&Middle(full) is >=.25 and <.56;
+        var descriptions=labels.Lines.Where(CheatDescription).OrderBy(line=>line.Box!.Value.Top).ToArray();
         foreach (var line in labels.Lines.Take(48))
         {
+            if(CheatDescription(line))continue;
             if (line.Box is not { } local || local.Right <= local.Left || local.Bottom <= local.Top) continue;
             var text = local.PlacedIn(source);
             var lineHeight = (line.LineHeight ?? local.Bottom - local.Top) * (source.Bottom - source.Top);
@@ -44,7 +48,7 @@ internal static class SpatialLabelLayout
                 if(occupied.Any(peer=>peer.Left<box.Right&&peer.Right>box.Left&&peer.Top<box.Bottom&&peer.Bottom>box.Top))continue;
                 occupied.Add(box);
             }
-            else if (cover)
+            else if (cover&&!cheats)
             {
                 var color = SpatialText.Sample(crop, local);
                 background = $"#{color[0]:X2}{color[1]:X2}{color[2]:X2}";
@@ -77,7 +81,7 @@ internal static class SpatialLabelLayout
                 var minimum = Math.Min(desired, Math.Max((text.Right - text.Left) * .78, lineHeight * height / width * 2.5));
                 var rightGap = rightLimit - rightEdge;
                 var leftGap = leftEdge - leftLimit;
-                if (rightGap >= desired || rightGap >= minimum && rightGap >= leftGap)
+                if (rightGap >= desired || rightGap >= minimum && (cheats||rightGap >= leftGap))
                     box = new(rightEdge, top, Math.Min(rightLimit, rightEdge + desired), bottom);
                 else if (leftGap >= minimum)
                     box = new(Math.Max(leftLimit, leftEdge - desired), top, leftEdge, bottom);
@@ -88,6 +92,12 @@ internal static class SpatialLabelLayout
             var letters = line.Text.Where(char.IsLetter).ToArray();
             cells.Add(new(line.Text, "", box, background, foreground, font/height,
                 Heading: letters.Length > 0 && letters.All(char.IsUpper)));
+        }
+        if(descriptions.Length>0){
+            var description=string.Join(' ',descriptions.Select(line=>line.Text.Trim()));
+            double top=Math.Max(.52,descriptions.Max(line=>line.Box!.Value.PlacedIn(source).Bottom)+.075);
+            if(top<.79&&description.Count(char.IsLetter)>=10)
+                cells.Add(new(description,"",new(.61,top,.977,.82),"#161C28","#FFFFFF",.022,Role:"menu-description"));
         }
         // The paired TV already supports fixed geometry and per-cell backgrounds on map panels.
         return new(width, height, "map", null, cells);

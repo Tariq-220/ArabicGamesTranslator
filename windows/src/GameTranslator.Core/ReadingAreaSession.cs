@@ -584,8 +584,16 @@ public sealed class ReadingAreaSession : IDisposable
         if(finalStatus is not null)Status?.Invoke(s.Area.Id,finalStatus);
     }
     private static CaptionAppearance? Presentation(ReadingArea area,PanelLayout? panel)=>
-        area.UsesSpatialLabels&&panel?.Kind=="map"?(area.Appearance??new()) with{Backdrop=area.SpatialStyle=="cover"?"source":"none",Outline=area.SpatialStyle!="cover"&&area.Appearance?.Outline!=false,Accent=false,Align="center",Vertical="center",Position="custom"}:
+        area.UsesSpatialLabels&&panel?.Kind=="map"?SpatialPresentation(area,panel):
         area.UsesMapOverlay&&panel?.Kind=="map"?(area.Appearance??new()) with{Backdrop="source",Outline=false,Accent=false,Align="right",Vertical="center"}:area.Kind==ReadingAreaKind.Notification?(area.Appearance??new()) with{Backdrop="source",Outline=false,Accent=false,SpeakerColors=false}:panel?.Kind=="map"?(area.Appearance??new()) with{Backdrop="source",Accent=false,Outline=false}:area.Appearance;
+
+    private static CaptionAppearance SpatialPresentation(ReadingArea area,PanelLayout panel)
+    {
+        bool details=panel.Cells.Any(cell=>cell.Role=="menu-description");
+        bool cover=area.SpatialStyle=="cover"&&!details;
+        return (area.Appearance??new()) with{Backdrop=cover?"source":"none",Outline=!cover&&area.Appearance?.Outline!=false,
+            Accent=false,Align=details?"right":"center",Vertical=details?"top":"center",Position="custom",BoldLabels=true};
+    }
 
     private async Task Translate(State s)
     {
