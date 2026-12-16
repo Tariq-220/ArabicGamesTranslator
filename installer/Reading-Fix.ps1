@@ -2,7 +2,9 @@
 $ErrorActionPreference='Stop'
 $allowed=@('GameTranslator.exe','GameTranslator.dll','GameTranslator.Core.dll','GameTranslator.Shell.dll','GameTranslator.Translation.dll','GameTranslator.RemotePlay.dll','GameTranslator.TvInstall.dll','gametranslator_native.dll','Native-LICENSES.txt','GameTranslator.deps.json','GameTranslator.runtimeconfig.json','local-engine/server.py','local-engine/Start-Local.cmd','local-engine/requirements.txt','local-engine/hymt_engine.py','Assets/Fonts/NotoSansArabic-OFL.txt','Assets/Fonts/Tajawal-OFL.txt','Assets/Fonts/Cairo-OFL.txt','Assets/Fonts/Changa-OFL.txt','Assets/Fonts/Lalezar-OFL.txt')
 try {
+    $paddle=@('paddle-ocr/detection.onnx','paddle-ocr/english.onnx','paddle-ocr/english.txt','paddle-ocr/LICENSE.txt','paddle-ocr/NOTICE.txt','paddle-ocr/ONNX-Runtime-LICENSE.txt')
     $manifest=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'patch.json') -Raw | ConvertFrom-Json
+    if($manifest.version -match '^\d+\.\d+\.\d+$' -and [version]$manifest.version -ge [version]'0.5.39'){$allowed+=$paddle}
     if($manifest.version -notmatch '^\d+\.\d+\.\d+$' -or @($manifest.files).Count -ne $allowed.Count){throw 'Invalid repair manifest.'}
     if($RollbackTo0532 -and $manifest.version -ne '0.5.32'){throw 'Rollback only supports Windows 0.5.32.'}
     $seen=@{}

@@ -307,7 +307,17 @@ public sealed class ReadingAreaSession : IDisposable
         Status?.Invoke(s.Area.Id,status);
     }
 
+    private Frame? mapProbeFrame;
+    private bool mapProbeControls,mapProbeForced,mapProbeResult;
     private bool MapVisible(Frame frame,bool force,bool allowControls=true)
+    {
+        if(ReferenceEquals(mapProbeFrame,frame)&&(!allowControls||mapProbeControls)&&(!force||mapProbeForced))
+            return mapProbeResult;
+        mapProbeFrame=frame;mapProbeControls=allowControls;mapProbeForced=force;
+        return mapProbeResult=ProbeMap(frame,force,allowControls);
+    }
+
+    private bool ProbeMap(Frame frame,bool force,bool allowControls)
     {
         // Inspect only the navigation strip, only after an area has plausible
         // content. Identical headers and stable phone pages reuse their proof.
@@ -572,8 +582,15 @@ public sealed class ReadingAreaSession : IDisposable
             if(panel is {Kind:"notification"}){
                 var body=panel.Cells.Where(c=>!c.Heading).ToArray();if(body.Length==0)body=panel.Cells.ToArray();if(!body.Any(c=>!string.IsNullOrWhiteSpace(c.Text)))return;
                 if(body.Any(c=>string.IsNullOrWhiteSpace(c.Text))&&!final)return;
-                var o=area.PresentationOutput();panel=frame is not null&&reading.Lines.Any(l=>l.Words is {Count:>0})?notificationLayout(frame,reading,panel):SpatialText.TrimNotification(panel);
-                var fitted=Math.Min(1,Math.Min((o.Right-o.Left)*fullWidth/panel.Width,(o.Bottom-o.Top)*fullHeight/panel.Height));output=new(o.Top,o.Top+panel.Height*fitted/fullHeight,o.Right-panel.Width*fitted/fullWidth,o.Right);
+                if(area.AutoDetect&&TipReading.PlaceNotice(panel,sourceBounds,fullWidth,fullHeight,area.FontSize,
+                    area.Appearance?.MatchSize!=false) is {} adjacentNotice)
+                {
+                    (panel,output)=adjacentNotice;
+                }
+                else{
+                    var o=area.PresentationOutput();panel=frame is not null&&reading.Lines.Any(l=>l.Words is {Count:>0})?notificationLayout(frame,reading,panel):SpatialText.TrimNotification(panel);
+                    var fitted=Math.Min(1,Math.Min((o.Right-o.Left)*fullWidth/panel.Width,(o.Bottom-o.Top)*fullHeight/panel.Height));output=new(o.Top,o.Top+panel.Height*fitted/fullHeight,o.Right-panel.Width*fitted/fullWidth,o.Right);
+                }
             }
             if(panel is {Kind:"phone"}){
                 if(!panel.Cells.Where(PhonePanelTracker.Body).Any(c=>!string.IsNullOrWhiteSpace(c.Text)))return;
@@ -615,7 +632,7 @@ public sealed class ReadingAreaSession : IDisposable
     }
     private static CaptionAppearance? Presentation(ReadingArea area,PanelLayout? panel)=>
         area.UsesSpatialLabels&&panel?.Kind=="map"?SpatialPresentation(area,panel):
-        area.UsesMapOverlay&&panel?.Kind=="map"?(area.Appearance??new()) with{Backdrop="source",Outline=false,Accent=false,Align="right",Vertical="center"}:area.Kind==ReadingAreaKind.Tip?new(Font:"noto",Backdrop:"source",Align:"right",Vertical:"center",Outline:false,FadeMs:0):area.Kind==ReadingAreaKind.Notification?(area.Appearance??new()) with{Backdrop="source",Outline=false,Accent=false,SpeakerColors=false}:panel?.Kind=="map"?(area.Appearance??new()) with{Backdrop="source",Accent=false,Outline=false}:area.Appearance;
+        area.UsesMapOverlay&&panel?.Kind=="map"?(area.Appearance??new()) with{Backdrop="source",Outline=false,Accent=false,Align="right",Vertical="center"}:area.Kind==ReadingAreaKind.Tip?new(Font:"noto",Backdrop:"source",Align:"right",Vertical:"center",Outline:false,FadeMs:0):area.Kind==ReadingAreaKind.Notification?(area.Appearance??new()) with{Font=panel?.Kind=="map"?"noto":area.Appearance?.Font??"noto",Backdrop="source",Align="right",Vertical="center",Outline=false,Accent=false,SpeakerColors=false,FadeMs=0}:panel?.Kind=="map"?(area.Appearance??new()) with{Backdrop="source",Accent=false,Outline=false}:area.Appearance;
 
     private static CaptionAppearance SpatialPresentation(ReadingArea area,PanelLayout panel)
     {

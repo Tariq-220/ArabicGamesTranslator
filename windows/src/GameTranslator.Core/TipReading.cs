@@ -31,6 +31,37 @@ internal static class TipReading
         return Reading.Empty;
     }
 
+    internal static (PanelLayout Panel,CropRegion Output)? PlaceNotice(PanelLayout panel,TextBox roi,int width,int height,int fontSize,bool match)
+    {
+        var cells=panel.Cells.Where(cell=>!string.IsNullOrWhiteSpace(cell.Text)).OrderBy(cell=>cell.Box.Top).ToArray();
+        if(cells.Length==0)return null;
+        var source=panel.Cells.Select(cell=>cell.Box).Aggregate((first,next)=>first.Union(next)).PlacedIn(roi);
+        double w=Math.Min(.32,source.Right-source.Left+.016),right=Math.Min(.996,source.Right+.006);
+        double left=Math.Max(.004,right-w),total=.006;
+        var metrics=new List<(double Font,double Height)>();
+        foreach(var cell in cells){
+            double glyph=Math.Clamp(cell.LineHeight*(roi.Bottom-roi.Top),.008,.020);
+            if(!match)glyph=Math.Min(glyph*1.25,fontSize/1080d);
+            double lines=Math.Max(1,Math.Ceiling(cell.Text.Length*glyph*.54*height/(Math.Max(.01,w-.016)*width)));
+            double row=glyph*(lines*1.30+.38);
+            metrics.Add((glyph,row));total+=row;
+        }
+        double fitted=Math.Min(.11,Math.Min(total,source.Bottom-source.Top+.013));
+        double top=source.Top-.008-fitted;
+        if(top<0)top=source.Bottom+.008;
+        if(top+fitted>1)return null;
+        double y=.003;
+        var result=new List<PanelCell>();
+        for(int i=0;i<cells.Length;i++){
+            var (glyph,row)=metrics[i];double end=y+row;
+            result.Add(cells[i] with{Box=new(.018,i==0?0:y/total,.982,i+1==cells.Length?1:end/total),
+                Background=cells[0].Background,Foreground=cells[0].Foreground,Bubble=false,LineHeight=glyph/total});
+            y=end;
+        }
+        return (new(Math.Max(1,(int)((right-left)*width)),Math.Max(1,(int)(fitted*height)),"map",null,result),
+            new(top,top+fitted,left,right));
+    }
+
     internal static (PanelLayout Panel,CropRegion Output)? Arrange(Frame crop,TextLine line,TextBox roi,string text,int width,int height,bool above)
     {
         if(line.Box is not {} box)return null;

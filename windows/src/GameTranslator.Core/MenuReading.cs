@@ -11,7 +11,7 @@ public static class MenuReading
     {
         ["MAP"]="الخريطة", ["GAME"]="اللعبة", ["STORE"]="المتجر", ["HELP"]="المساعدة",
         ["PHOTO STUDIO"]="استوديو التصوير", ["SETTINGS"]="الإعدادات", ["BRIEF"]="الموجز",
-        ["PROGRESS"]="التقدّم", ["CHEATS"]="رموز الغش", ["PLAYER"]="اللاعب",
+        ["PROGRESS"]="التقدّم", ["STORY RECAP"]="ملخّص القصة", ["CHALLENGES"]="التحدّيات", ["STATS"]="الإحصائيات", ["CHEATS"]="رموز الغش", ["PLAYER"]="اللاعب",
         ["COMBAT"]="القتال", ["SPAWN VEHICLE"]="استدعاء مركبة", ["ENVIRONMENT"]="البيئة",
         ["SCREEN FILTERS"]="مرشّحات الشاشة", ["STORY"]="القصة", ["OPTIONAL"]="اختياري",
         ["ACTIVITIES"]="الأنشطة", ["STATISTICS"]="الإحصائيات", ["VEHICLES"]="المركبات",
@@ -34,6 +34,15 @@ public static class MenuReading
     public static bool SettingsPage(Reading reading)=>reading.Lines.Any(l=>l.Box is {} b&&b.Top<.16&&System.Text.RegularExpressions.Regex.IsMatch(Label(l.Text),@"\b(?:SETTINGS|HELP|AUDIO|DISPLAY|GRAPHICS|CONTROLS|ACCESSIBILITY)\b"));
     public static Reading Select(Frame frame,Reading reading,bool includeDescription=true)
     {
+        reading=new Reading(reading.Lines.SelectMany(line=>{
+            if(line.Box is not {Top:<.15}||line.Words is not {Count:>1} words||
+               !words.Any(word=>Label(word.Text)=="MAP")||!words.Any(word=>Label(word.Text) is "BRIEF" or "PROGRESS"))return [line];
+            var tabs=words.Where(word=>Label(word.Text) is "MAP" or "BRIEF" or "PROGRESS")
+                .Select(word=>line with{Text=word.Text,Box=word.Box,Words=[word]}).ToList();
+            var names=words.Where(word=>Label(word.Text) is "JASON" or "LUCIA").ToArray();
+            if(names.Length==2)tabs.Add(line with{Text="JASON & LUCIA",Box=names[0].Box.Union(names[1].Box),Words=names});
+            return tabs;
+        }));
         var labels=reading.Lines.Select(l=>Label(l.Text)).ToArray();
         bool Term(string text,string term)=>System.Text.RegularExpressions.Regex.IsMatch(text,@"(?<![A-Z])"+term+@"(?![A-Z])");
         bool topHeader=reading.Lines.Any(l=>l.Box is {} b&&b.Top<.15&&Headers.Any(h=>Term(Label(l.Text),h)));

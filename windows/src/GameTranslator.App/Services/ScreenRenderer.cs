@@ -29,6 +29,11 @@ public static class ScreenRenderer
         var reader=WindowsOcrReader.Create("en");if(reader is null){File.WriteAllText(Path.Combine(folder,"ocr-probe.txt"),"English OCR unavailable on this runner; live recognition probe skipped.");return;}
         var drawing=new DrawingVisual();using(var dc=drawing.RenderOpen()){dc.DrawRectangle(Brushes.White,null,new Rect(0,0,640,120));dc.DrawText(new FormattedText("Coming home with Lucia.",System.Globalization.CultureInfo.GetCultureInfo("en-US"),FlowDirection.LeftToRight,new Typeface("Segoe UI"),36,Brushes.Black,1),new Point(18,24));}
         var bitmap=new RenderTargetBitmap(640,120,96,96,PixelFormats.Pbgra32);bitmap.Render(drawing);var bytes=new byte[640*120*4];bitmap.CopyPixels(bytes,640*4,0);
+        if(!GameTranslator.Translation.PaddleTextReader.IsAvailable)
+            throw new InvalidOperationException("PaddleOCR models missing from the Windows build.");
+        var paddle=GameTranslator.Translation.PaddleTextReader.Instance.ReadSpatial(new Frame(bytes,640,120,640*4));
+        if(!TextMatch.Normalize(paddle.Text).Contains("coming home")||paddle.Lines.All(line=>line.Words is not {Count:>1}))
+            throw new InvalidOperationException("PaddleOCR did not read the English fixture and its word positions: "+paddle.Text);
         var opaque=reader.ReadSpatial(new Frame(bytes,640,120,640*4)).Text;var zero=(byte[])bytes.Clone();for(int i=3;i<zero.Length;i+=4)zero[i]=0;var ignored=reader.ReadSpatial(new Frame(zero,640,120,640*4)).Text;
         if(string.IsNullOrWhiteSpace(opaque)||TextMatch.Normalize(opaque)!=TextMatch.Normalize(ignored))throw new InvalidOperationException("OCR must read RGB text consistently regardless of undefined capture alpha.");
         var game=new DrawingVisual();using(var dc=game.RenderOpen()){dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(53,91,158)),null,new Rect(0,0,960,130));var line=new FormattedText("Billy: Now, you couldn't pay me to go.",System.Globalization.CultureInfo.GetCultureInfo("en-US"),FlowDirection.LeftToRight,new Typeface("Segoe UI"),32,Brushes.White,1);line.SetForegroundBrush(Brushes.LightGreen,0,6);dc.DrawText(line,new Point(20,30));}
