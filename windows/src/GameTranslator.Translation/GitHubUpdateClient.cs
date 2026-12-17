@@ -16,17 +16,24 @@ public sealed class GitHubUpdateClient {
   this.repository=repository;http=client??Shared;
  }
  private static HttpRequestMessage Request(Uri url){var request=new HttpRequestMessage(HttpMethod.Get,url);request.Headers.UserAgent.ParseAdd("ArabicGames-Updater/1.0");return request;}
- public async Task<ReleaseDownload?> CheckAsync(Version current,CancellationToken cancellation=default){
+ public async Task<ReleaseDownload?> CheckAsync(Version current,CancellationToken cancellation=default,bool preview=false){
   using var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancellation);timeout.CancelAfter(TimeSpan.FromSeconds(15));
-  using var request=Request(new Uri($"https://api.github.com/repos/{repository}/releases/latest"));using var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,timeout.Token);
+  var route=preview?"releases?per_page=30":"releases/latest";
+  using var request=Request(new Uri($"https://api.github.com/repos/{repository}/{route}"));using var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,timeout.Token);
   if(response.StatusCode==HttpStatusCode.NotFound)return null;
   response.EnsureSuccessStatusCode();if(response.Content.Headers.ContentLength>1024*1024)throw new InvalidDataException("Release metadata too large.");
   using var stream=await response.Content.ReadAsStreamAsync(timeout.Token);using var memory=new MemoryStream();var bytes=new byte[8192];int n;
   while((n=await stream.ReadAsync(bytes,timeout.Token))>0){if(memory.Length+n>1024*1024)throw new InvalidDataException("Release metadata too large.");memory.Write(bytes,0,n);}
-  using var json=JsonDocument.Parse(memory.ToArray());var root=json.RootElement;
-  if(root.TryGetProperty("draft",out var draft)&&draft.GetBoolean()||root.TryGetProperty("prerelease",out var pre)&&pre.GetBoolean())return null;
+  using var json=JsonDocument.Parse(memory.ToArray());
+  return preview?json.RootElement.EnumerateArray().Select(root=>ReadRelease(root,current,true)).OfType<ReleaseDownload>()
+       .OrderByDescending(release=>release.Version).FirstOrDefault():ReadRelease(json.RootElement,current,false);
+ }
+ private ReleaseDownload? ReadRelease(JsonElement root,Version current,bool preview){
+  if(root.TryGetProperty("draft",out var draft)&&draft.GetBoolean()||(root.TryGetProperty("prerelease",out var pre)&&pre.GetBoolean())!=preview)return null;
   var tag=root.GetProperty("tag_name").GetString()??"";
-  if(!Regex.IsMatch(tag,@"^v\d+\.\d+\.\d+$")||!Version.TryParse(tag[1..],out var version)||version<=current)return null;
+  var prefix=preview?"preview-":"v";
+  if(!tag.StartsWith(prefix,StringComparison.Ordinal)||!Regex.IsMatch(tag[prefix.Length..],@"^\d+\.\d+\.\d+$")
+     ||!Version.TryParse(tag[prefix.Length..],out var version)||version<=current)return null;
   var filenames=new[]{$"ArabicGames-Windows-{version}-Update.zip",$"ArabicGames-Windows-{version}-Full-Install.zip"};
   foreach(var filename in filenames)foreach(var asset in root.GetProperty("assets").EnumerateArray()){
    if(asset.GetProperty("name").GetString()!=filename)continue;

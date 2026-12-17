@@ -100,6 +100,20 @@ public sealed class XboxTestWindow : Window
         root.Children.Add(updateLabel);root.Children.Add(updateButton);
         updateButton.Click+=async(_,_)=>{if(checkingUpdate){activeUpdateDownload?.Cancel();return;}if(readyInstaller!=null)InstallReadyUpdate();else await CheckForUpdate();};
         var automaticUpdates=new CheckBox{Content="فحص وتنزيل التحديث تلقائيًا خارج اللعب",IsChecked=controller.AutoUpdateEnabled,Margin=new Thickness(4),MinHeight=40};automaticUpdates.Checked+=(_,_)=>controller.AutoUpdateEnabled=true;automaticUpdates.Unchecked+=(_,_)=>controller.AutoUpdateEnabled=false;root.Children.Add(automaticUpdates);
+        var previewUpdates=new CheckBox{Content="تلقي تحديثات Dex التجريبية (Preview)",IsChecked=controller.PreviewUpdates,Margin=new Thickness(4),MinHeight=40};
+        void SetUpdateChannel(bool enabled){
+            controller.PreviewUpdates=enabled;
+            readyInstaller=null;
+            activeUpdateDownload?.Cancel();
+            updateButton.Content="فحص التحديث";
+            updateLabel.Text=enabled?"قناة التحديث التجريبية مفعّلة.":"قناة التحديث المستقرة مفعّلة.";
+        }
+        previewUpdates.Checked+=(_,_)=>SetUpdateChannel(true);
+        previewUpdates.Unchecked+=(_,_)=>SetUpdateChannel(false);
+        root.Children.Add(previewUpdates);
+        var rollbackInstalled=new Button{Content="الرجوع إلى النسخة السابقة المحفوظة",MinHeight=46,Margin=new Thickness(4)};
+        rollbackInstalled.Click+=(_,_)=>RestorePreviousWindows();
+        root.Children.Add(rollbackInstalled);
         if(!preview)Loaded+=async(_,_)=>{_=CommunityCorrections.RefreshAsync();if(controller.AutoUpdateEnabled)await CheckForUpdate();};
         root.Children.Add(Label("1 · مصدر اللعبة — Xbox أو PS5"));
         var consoleActions=new StackPanel();consoleActions.Children.Add(Button("Xbox — فتح البث داخل التطبيق",OpenXboxPlayer));consoleActions.Children.Add(Button("تجربة تسجيل Xbox · تحرير البث",async()=>await PauseXboxForRecording()));var replayButton=Button("تسجيل آخر لقطة من البث",OpenReplay);replayButton.Tag="replay-open";consoleActions.Children.Add(replayButton);
@@ -437,10 +451,11 @@ public sealed class XboxTestWindow : Window
         try {
             updateLabel.Text="جارٍ فحص إصدارات GitHub…";
             var client=new GitHubUpdateClient(ArabicRelease.Repository);
-            var release=await client.CheckAsync(Version.Parse(ArabicRelease.Version),operation.Token);
+            var release=await client.CheckAsync(Version.Parse(ArabicRelease.Version),operation.Token,controller.PreviewUpdates);
             if(release==null){updateLabel.Text="لا يوجد تحديث أحدث من نسختك — "+ArabicRelease.Version;return;}
             updateLabel.Text="يتوفر "+release.Version+"؛ جارٍ التنزيل التلقائي…";
             var extracted=await StageUpdateAsync(client,release,"تنزيل التحديث",operation.Token);
+            operation.Token.ThrowIfCancellationRequested();
             readyInstaller=System.IO.File.Exists(System.IO.Path.Combine(extracted,"Reading-Fix.ps1"))?System.IO.Path.Combine(extracted,"Reading-Fix.ps1"):System.IO.Path.Combine(extracted,"Install.ps1");
             updateLabel.Text="التحديث "+release.Version+" جاهز ومتحقق منه. ثبته عندما تنتهي من اللعب.";
             updateButton.Content="تثبيت التحديث وإعادة التشغيل";
@@ -459,6 +474,36 @@ public sealed class XboxTestWindow : Window
         await Task.Run(()=>GitHubUpdateClient.Extract(zip,extracted),token);
         token.ThrowIfCancellationRequested();
         return extracted;
+    }
+
+    private void RestorePreviousWindows()
+    {
+        if(checkingUpdate||controller.IsRunning||controller.IsStarting){
+            updateLabel.Text="أنه جلسة اللعب والفحص الجاري قبل الرجوع.";
+            return;
+        }
+        var stateRoot=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ArabicGamesLauncher");
+        if(!System.IO.File.Exists(System.IO.Path.Combine(stateRoot,"previous.json"))){
+            updateLabel.Text="لا توجد نسخة سابقة مسجّلة على هذا الجهاز.";
+            return;
+        }
+        if(MessageBox.Show(this,"سيفتح Dex الإصدار السابق المحفوظ على هذا الجهاز. تبقى الإعدادات والسجل والمفاتيح في مكانها. هل تريد المتابعة؟","الرجوع إلى النسخة السابقة",
+             MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        try{
+            var scriptPath=System.IO.Path.Combine(stateRoot,"Restore-PreviousWindows.ps1");
+            using(var script=typeof(XboxTestWindow).Assembly.GetManifestResourceStream("Dex.Restore-PreviousWindows.ps1")
+                    ??throw new InvalidOperationException("Rollback script missing."))
+            using(var target=System.IO.File.Create(scriptPath))
+                script.CopyTo(target);
+            var launch=new System.Diagnostics.ProcessStartInfo("powershell.exe"){UseShellExecute=false};
+            foreach(var arg in new[]{"-NoProfile","-ExecutionPolicy","Bypass","-File",scriptPath,
+                "-StateRoot",stateRoot,"-ExpectedCurrent",AppContext.BaseDirectory.TrimEnd(System.IO.Path.DirectorySeparatorChar),
+                "-AppPid",Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture)})
+                launch.ArgumentList.Add(arg);
+            using var process=System.Diagnostics.Process.Start(launch)??throw new InvalidOperationException("Rollback did not start.");
+            Close();
+        }
+        catch{updateLabel.Text="تعذر تشغيل الرجوع إلى النسخة السابقة.";}
     }
 
     private async Task RollbackAsync(Button rollback)

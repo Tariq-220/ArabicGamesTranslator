@@ -1287,6 +1287,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public bool HasGeminiKey => store.Load<string>(StoreKeys.GeminiKey) is { Length: > 0 };
 
     /// <summary>Gemini anahtarını dener; geçerliyse kaydeder ve Gemini'yi aktif model yapar.</summary>
+    public bool PreviewUpdates { get=>store.Load<bool?>("previewUpdates")??false; set {store.Save("previewUpdates",value);Changed();} }
     public bool AutoUpdateEnabled { get=>store.Load<bool?>("autoUpdate")??true; set {store.Save("autoUpdate",value);Changed();} }
     public bool NativePlayStationEnabled {get=>store.Load<bool>("NativePlayStationEnabled");set=>store.Save("NativePlayStationEnabled",value);}
     public bool PreferPlayStation {get=>store.Load<bool>("PreferPlayStation");set=>store.Save("PreferPlayStation",value);}
