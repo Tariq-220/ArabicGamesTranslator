@@ -61,6 +61,24 @@ public class DialogueFlow090Test {
   assertTrue(PipelineLog.snapshot(context).toString().contains("displayed"));JSONObject local=Status.areaCaptions.get("dialogue");assertNotNull(local);AreaCaptionLayer layer=new AreaCaptionLayer(context);PhoneRepair086Test.layout(layer,1280,720);layer.apply(local);assertTrue(layer.getChildCount()>0);assertTrue(((TextView)layer.getChildAt(0)).getText().toString().contains("الدراجة"));
   String url="http://127.0.0.1:"+relay.getListeningPort()+"/latest?code=12345678";JSONObject data=new JSONObject(new String(new URL(url).openStream().readAllBytes(),StandardCharsets.UTF_8));assertTrue(data.toString().contains("الدراجة"));assertTrue(DialogueStore.get(context).snapshot().toString().contains(selected.text));
  });}
+ @Test public void importedDialoguePrefersDeviceMemoryAndAnUnknownLineFallsBackToDeepL()throws Exception{withProvider(200,(service,calls,relay)->{
+  String saved="We'll meet by the station.";
+  var row=new JSONObject().put("Game","GTA6").put("English",saved).put("Arabic","سنلتقي قرب المحطة.");
+  try(var input=new java.io.BufferedReader(new java.io.StringReader(row.toString()))){
+   assertEquals(1,DialogueStore.get(context).importComparisonHistory(input));
+  }
+  float[] roi=ReadingCards.primary(context);
+  var first=select(List.of(line(saved,110,70,700,90)),800,110,roi,false);
+  service.processRecognized(saved,first,800,110,roi,SystemClock.elapsedRealtime(),0);
+  assertEquals("سنلتقي قرب المحطة.",Status.arabic);
+  assertEquals(0,calls.get());
+  String fresh="The purple bicycle is behind the station.";
+  var second=select(List.of(line(fresh,110,70,700,90)),800,110,roi,false);
+  org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(30));
+  service.processRecognized(fresh,second,800,110,roi,SystemClock.elapsedRealtime(),0);
+  await(()->Status.arabic.contains("الدراجة"));
+  assertEquals(1,calls.get());
+ });}
  @Test public void sameUnlabelledLineWithDifferentPunctuationKeepsItsFirstDeepLTranslation()throws Exception{withProvider(200,(service,calls,relay)->{
   float[] roi=ReadingCards.primary(context);
   String full="We can still meet at the old station.";

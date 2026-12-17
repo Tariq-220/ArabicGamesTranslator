@@ -7,7 +7,7 @@ import android.widget.*;
 import org.json.*;
 
 public final class HistoryActivity extends Activity {
- private LinearLayout rows;private TextView status;private String pendingExport;private boolean exportingLog,diagnostics;private TextView diagnosticText;private final android.os.Handler live=new android.os.Handler(android.os.Looper.getMainLooper());private final Runnable refreshDiagnostics=new Runnable(){public void run(){if(diagnostics)renderDiagnostics();live.postDelayed(this,1200);}};
+ private LinearLayout rows;private TextView status;private CheckBox savedLocal;private String pendingExport;private boolean exportingLog,diagnostics;private TextView diagnosticText;private final android.os.Handler live=new android.os.Handler(android.os.Looper.getMainLooper());private final Runnable refreshDiagnostics=new Runnable(){public void run(){if(diagnostics)renderDiagnostics();live.postDelayed(this,1200);}};
  @Override public void onCreate(Bundle saved){LiveTools.theme(this);super.onCreate(saved);PipelineLog.bind(this);
   LinearLayout root=Ui.column(this);root.setBackgroundColor(Ui.BG);root.setPadding(Ui.dp(this,16),Ui.dp(this,16),Ui.dp(this,16),Ui.dp(this,16));root.addView(Ui.text(this,"سجل الترجمة وتشخيص القراءة",24));
   root.addView(Ui.text(this,"آخر 200 سطر محفوظة على هذا الجوال فقط. تصحيحك المعتمد يُستخدم تلقائيًا عند تكرار النص نفسه في اللعبة نفسها؛ لا نعتمد ناتج AI كتصحيح. التصحيحات المعتمدة محفوظة منفصلة حتى لو خرج السطر من آخر 200 سطر؛ المسح الصريح يحذفها أيضًا. السطور الآلية قد تكون خاطئة. لا يوجد رفع جماعي تلقائي.",14));
@@ -21,7 +21,7 @@ public final class HistoryActivity extends Activity {
   Ui.button(this,root,"تصدير حزمة اللعبة الحالية",false,()->new AlertDialog.Builder(this).setTitle("تصدير حزمة اللعبة الحالية").setItems(new String[]{"السطور التي صححتها فقط","الكل — ترجمة آلية تحتاج مراجعة"},(d,which)->export(which==0)).show());
   Ui.button(this,root,"استيراد تصحيحات Dex من ويندوز",false,()->startActivityForResult(
       new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json"),802));
-  CheckBox savedLocal=new CheckBox(this);savedLocal.setText("استخدام الترجمات المحفوظة قبل المحرك");
+  savedLocal=new CheckBox(this);savedLocal.setText("استخدام الترجمات المحفوظة قبل المحرك");
   savedLocal.setTextColor(Ui.TEXT);savedLocal.setChecked(AiPreferences.preferSaved(this));
   savedLocal.setOnCheckedChangeListener((b,on)->AiPreferences.prefs(this).edit().putBoolean("preferSaved",on).apply());root.addView(savedLocal);
   Ui.button(this,root,"استيراد سجل الجوال أو ويندوز إلى الذاكرة المحلية (JSONL)",false,()->startActivityForResult(
@@ -62,10 +62,17 @@ public final class HistoryActivity extends Activity {
    try(var input=getContentResolver().openInputStream(uri)){
     if(input==null)throw new java.io.IOException("No history file");
     var reader=new java.io.BufferedReader(new java.io.InputStreamReader(input,java.nio.charset.StandardCharsets.UTF_8));
-    int count=DialogueStore.get(this).importComparisonHistory(reader);
-    return count>0?"أُضيف "+count+" سطرًا إلى الذاكرة المحلية.":"لم تُضف سطور جديدة. اختر سجل المقارنة JSONL المصدّر من الجوال أو ويندوز.";
-   }catch(Exception error){return "تعذر إكمال استيراد سجل المقارنة.";}
-  }).thenAccept(message->runOnUiThread(()->{if(!isDestroyed()&&!isFinishing())status.setText(message);}));
+    return DialogueStore.get(this).importComparisonHistory(reader);
+   }catch(Exception error){return -1;}
+  }).thenAccept(count->runOnUiThread(()->{
+   if(count>0)AiPreferences.prefs(this).edit().putBoolean("preferSaved",true).apply();
+   if(isDestroyed()||isFinishing())return;
+   if(count>0){
+    savedLocal.setChecked(true);
+    status.setText("أُضيف "+count+" سطرًا. تُستخدم الذاكرة المحلية قبل المحرك.");
+   }else if(count==0)status.setText("لم تُضف سطور جديدة. اختر سجل المقارنة JSONL المصدّر من الجوال أو ويندوز.");
+   else status.setText("تعذر إكمال استيراد سجل المقارنة.");
+  }));
  }
  private void importReviewed(android.net.Uri uri){
   if(uri==null)return;
