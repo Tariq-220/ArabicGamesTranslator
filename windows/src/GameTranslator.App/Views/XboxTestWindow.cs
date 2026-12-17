@@ -306,18 +306,36 @@ public sealed class XboxTestWindow : Window
         if(!preview){ArabicGamePackStore.Shared.Changed+=packChanged;Loaded+=(_,_)=>_=ArabicGamePackStore.Shared.EnsureAsync();Closed+=(_,_)=>ArabicGamePackStore.Shared.Changed-=packChanged;}
         appearance.Children.Add(packEnabled);appearance.Children.Add(packStatus);
         appearance.Children.Add(Button("استيراد تصحيحات Dex من الجوال",ImportPhoneCorrections));
-        var importHistory=new Button{Content="إضافة ترجمات السجل السابق إلى الذاكرة المحلية",MinHeight=44};
-        importHistory.Click+=async(_,_)=>{
-            importHistory.IsEnabled=false;
-            try{
+        async Task ImportHistory(string path)
+        {
+            try
+            {
                 var game=controller.DialogueGame;
-                int count=await Task.Run(()=>LiveServices.ImportSessionHistory(comparison.FilePath,game));
-                logState.Text=$"أُضيفت {count} ترجمة محفوظة للعبة الحالية.";
+                int count=await Task.Run(()=>LiveServices.ImportSessionHistory(path,game));
+                logState.Text=count>0?$"أُضيفت {count} ترجمة محفوظة للعبة الحالية ({game}).":
+                    $"لم تُضف ترجمات حوار جديدة للعبة الحالية ({game}).";
             }
-            catch(Exception error) when(error is System.IO.IOException or UnauthorizedAccessException){logState.Text="تعذّر قراءة سجل الترجمة.";}
-            finally{importHistory.IsEnabled=true;}
+            catch(Exception error) when(error is System.IO.IOException or UnauthorizedAccessException)
+            {
+                logState.Text="تعذّر قراءة سجل الترجمة.";
+            }
+        }
+        var importHistory=new Button{Content="إضافة ترجمات سجل هذا الجهاز إلى الذاكرة المحلية",MinHeight=44};
+        var importFile=new Button{Content="استيراد سجل الحوار من الجوال أو ويندوز (JSONL)",MinHeight=44};
+        async Task ImportOnce(string path)
+        {
+            importHistory.IsEnabled=importFile.IsEnabled=false;
+            try{await ImportHistory(path);}
+            finally{importHistory.IsEnabled=importFile.IsEnabled=true;}
+        }
+        importHistory.Click+=async(_,_)=>await ImportOnce(comparison.FilePath);
+        importFile.Click+=async(_,_)=>
+        {
+            var picker=new Microsoft.Win32.OpenFileDialog{Filter="سجل المقارنة (*.jsonl)|*.jsonl",CheckFileExists=true};
+            if(picker.ShowDialog(this)==true)await ImportOnce(picker.FileName);
         };
         appearance.Children.Add(importHistory);
+        appearance.Children.Add(importFile);
         appearance.Children.Add(Button("فحص / تحديث الحزمة العربية",()=>_=ArabicGamePackStore.Shared.EnsureAsync(force:true)));
         appearance.Children.Add(Label("تُنزل مباشرة من خادم GameTranslator العام (نحو 20 MB أول مرة). المطابقة التامة قبل المحرك؛ النصوص غير الموجودة تستخدم المحرك المختار. لا يعني عدد المداخل ضمان دقة كل جملة.",13));
         appearance.Children.Add(recordComparison);appearance.Children.Add(logState);

@@ -73,6 +73,7 @@ public sealed class SessionTranslationMemory(ITextTranslator primary, Translatio
     public static int ImportDialogueHistory(string path,string game,TranslationCache cache)
     {
         var pairs=new Dictionary<string,string>(StringComparer.Ordinal);
+        var selectedGame=CommunityCorrections.GameKey(game);
         foreach(var file in new[]{path+".previous",path})
         {
             if(!File.Exists(file))continue;
@@ -82,15 +83,41 @@ public sealed class SessionTranslationMemory(ITextTranslator primary, Translatio
             while(reader.ReadLine() is {} line)
             {
                 if(line.Length>32_000)continue;
-                ComparisonEntry? entry;
-                try{entry=JsonSerializer.Deserialize<ComparisonEntry>(line);}catch(JsonException){continue;}
-                if(entry is not {Method:"engine_or_cache" or "reviewed_dictionary",English.Length:>0 and <=2000,Arabic.Length:>0 and <=3000}||
-                   !string.IsNullOrEmpty(entry.AreaId)||(entry.Game is null||PackKey.Canon(entry.Game)!=PackKey.Canon(game)))continue;
-                pairs[ArabicOutputQuality.DialogueInput(entry.English)]=entry.Arabic;
+                try
+                {
+                    using var document=JsonDocument.Parse(line);
+                    var row=document.RootElement;
+                    if(row.ValueKind!=JsonValueKind.Object)continue;
+                    bool phone=row.TryGetProperty("id",out var id)&&id.ValueKind==JsonValueKind.Number
+                        &&row.TryGetProperty("mode",out _)&&!row.TryGetProperty("type",out _);
+                    string? entryGame, source, arabic;
+                    if(phone)
+                    {
+                        if(ReadString(row,"mode")!="subtitles"||string.IsNullOrWhiteSpace(ReadString(row,"engine"))
+                           ||row.TryGetProperty("reported",out var reported)&&reported.ValueKind==JsonValueKind.True
+                           ||row.TryGetProperty("rating",out var rating)&&rating.ValueKind==JsonValueKind.Number&&rating.TryGetInt32(out int stars)&&stars<0
+                           ||!string.IsNullOrWhiteSpace(ReadString(row,"quality_warning")))continue;
+                        (entryGame,source,arabic)=(ReadString(row,"game"),ReadString(row,"source"),ReadString(row,"arabic"));
+                    }
+                    else
+                    {
+                        var entry=row.Deserialize<ComparisonEntry>();
+                        if(entry is not { Method:"engine_or_cache" or "reviewed_dictionary" }
+                           ||!string.IsNullOrEmpty(entry.AreaId)||!string.IsNullOrWhiteSpace(entry.Error))continue;
+                        (entryGame,source,arabic)=(entry.Game,entry.English,entry.Arabic);
+                    }
+                    if(entryGame is null||CommunityCorrections.GameKey(entryGame)!=selectedGame
+                       ||source is not {Length:>0 and <=2000}||arabic is not {Length:>0 and <=3000})continue;
+                    pairs[ArabicOutputQuality.DialogueInput(source)]=arabic;
+                }
+                catch(JsonException){}
             }
         }
         return cache.ImportMissing(pairs);
     }
+
+    private static string? ReadString(JsonElement row,string name) =>
+        row.TryGetProperty(name,out var value)&&value.ValueKind==JsonValueKind.String?value.GetString():null;
 
     private string? FindPrevious(string source)
     {
