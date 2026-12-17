@@ -24,7 +24,7 @@ public final class HistoryActivity extends Activity {
   CheckBox savedLocal=new CheckBox(this);savedLocal.setText("استخدام الترجمات المحفوظة قبل المحرك");
   savedLocal.setTextColor(Ui.TEXT);savedLocal.setChecked(AiPreferences.preferSaved(this));
   savedLocal.setOnCheckedChangeListener((b,on)->AiPreferences.prefs(this).edit().putBoolean("preferSaved",on).apply());root.addView(savedLocal);
-  Ui.button(this,root,"استيراد سجل ويندوز إلى الذاكرة المحلية (JSONL)",false,()->startActivityForResult(
+  Ui.button(this,root,"استيراد سجل الجوال أو ويندوز إلى الذاكرة المحلية (JSONL)",false,()->startActivityForResult(
       new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),803));
   Ui.button(this,root,"مسح السجل المحلي",false,()->new AlertDialog.Builder(this).setMessage("مسح جميع أسطر السجل من هذا الجوال؟").setPositiveButton("مسح",(d,w)->{try{DialogueStore.get(this).clear();PipelineLog.clear(this);render();}catch(Exception e){status.setText("تعذر مسح السجل؛ أعد المحاولة.");}}).setNegativeButton("إلغاء",null).show());
   status=Ui.text(this,"",13);root.addView(status);rows=Ui.column(this);root.addView(rows);Ui.button(this,root,"رجوع",false,this::finish);
@@ -53,18 +53,18 @@ public final class HistoryActivity extends Activity {
  private void export(boolean reviewed){try{exportingLog=false;String game=AiPreferences.game(this);pendingExport=DialogueStore.get(this).pack(game,reviewed);startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"ArabicGames-Pack.json"),801);}catch(Exception e){status.setText("لا توجد سطور مناسبة للعبة المختارة. صحّح سطرًا أو اختر تصدير الكل، وتأكد من اسم اللعبة في إعدادات المحرك.");}}
  @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);
   if(request==802&&result==RESULT_OK&&data!=null){importReviewed(data.getData());return;}
-  if(request==803&&result==RESULT_OK&&data!=null){importWindowsHistory(data.getData());return;}
+  if(request==803&&result==RESULT_OK&&data!=null){importComparisonHistory(data.getData());return;}
   if(request!=801)return;if(result==RESULT_OK&&data!=null&&pendingExport!=null){try(java.io.OutputStream out=getContentResolver().openOutputStream(data.getData())){out.write(pendingExport.getBytes(java.nio.charset.StandardCharsets.UTF_8));status.setText(exportingLog?"تم تصدير السجل مع أوقات القراءة والترجمة. لا يحتوي مفاتيح أو بيانات ربط.":"تم التصدير. يمكنك استيراد الحزمة من الصفحة الرئيسية لتسريع السطور المعروفة.");}catch(Exception e){status.setText("تعذر حفظ ملف الحزمة.");}}pendingExport=null;}
- private void importWindowsHistory(android.net.Uri uri){
+ private void importComparisonHistory(android.net.Uri uri){
   if(uri==null)return;
   status.setText("جارٍ استيراد السجل على الجوال…");
   java.util.concurrent.CompletableFuture.supplyAsync(()->{
    try(var input=getContentResolver().openInputStream(uri)){
     if(input==null)throw new java.io.IOException("No history file");
     var reader=new java.io.BufferedReader(new java.io.InputStreamReader(input,java.nio.charset.StandardCharsets.UTF_8));
-    int count=DialogueStore.get(this).importWindowsHistory(reader);
-    return count>0?"أُضيف "+count+" سطرًا إلى الذاكرة المحلية.":"لم تُضف سطور جديدة. اختر سجل المقارنة JSONL المصدّر من ويندوز.";
-   }catch(Exception error){return "تعذر إكمال استيراد سجل ويندوز.";}
+    int count=DialogueStore.get(this).importComparisonHistory(reader);
+    return count>0?"أُضيف "+count+" سطرًا إلى الذاكرة المحلية.":"لم تُضف سطور جديدة. اختر سجل المقارنة JSONL المصدّر من الجوال أو ويندوز.";
+   }catch(Exception error){return "تعذر إكمال استيراد سجل المقارنة.";}
   }).thenAccept(message->runOnUiThread(()->{if(!isDestroyed()&&!isFinishing())status.setText(message);}));
  }
  private void importReviewed(android.net.Uri uri){

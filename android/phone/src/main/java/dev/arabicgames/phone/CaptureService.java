@@ -37,6 +37,8 @@ public final class CaptureService extends Service {
   float[] tracked=recoveredRegion;
   if(tracked!=null)return tracked.clone();
   float[] primary=primaryRegion==null?ReadingCards.primary(this):primaryRegion.clone();
+  if(GameNames.key(AiPreferences.game(this)).equals("gta6")&&getSharedPreferences("reading",0).getBoolean("dialogueRecovery",true))
+   primary=DialogueRegion.paddedLiveBounds(primary);
   long now=SystemClock.elapsedRealtime();
   if(!recoverDialogue||now<nextRecoveryProbe)return primary;
   nextRecoveryProbe=now+1050;
@@ -367,7 +369,8 @@ public final class CaptureService extends Service {
      String known=gate.cached(text);
      if(known!=null){publishReady(text,known,now,readDone,generation,"ذاكرة الترجمة");return;}
      int settle=isLocal()?LocalTiming.settle(this):ReadingOptions.settleMs(this);
-     if(!gate.accept(text,now,DialogueRegion.liveSettle(text,settle,selection.labelled))){CardDiagnostics.state("dialogue","بانتظار استقرار الحوار");PipelineLog.event("dialogue","settling","بانتظار ثبات النص قبل إرساله",text);busy.set(false);return;}
+     if(!gate.accept(text,now,DialogueRegion.liveSettle(selection,text,settle,bitmapWidth,bitmapHeight,region))){CardDiagnostics.state("dialogue","بانتظار استقرار الحوار");PipelineLog.event("dialogue","settling","بانتظار ثبات النص قبل إرساله",text);busy.set(false);return;}
+     retirePreviousDialogue(readDone,generation);
      Status.source=text;
      CardDiagnostics.state("dialogue","جارٍ الترجمة");
      if(engine!=null&&(engine.cloud()||AiPreferences.NATIVE.equals(engine.provider)||AiPreferences.LOCAL.equals(engine.provider))){
@@ -375,6 +378,15 @@ public final class CaptureService extends Service {
      }
      translator.translate(text).addOnSuccessListener(arabic->publish(text,arabic,now,readDone,SystemClock.elapsedRealtime(),generation,"النموذج المحلي"))
       .addOnFailureListener(e->{PipelineMetrics.failures.incrementAndGet();gate.retry();Status.message="تعذرت ترجمة هذا السطر محليًا؛ ستُعاد المحاولة.";busy.set(false);});
+ }
+ private synchronized void retirePreviousDialogue(long readDone,int generation){
+  if(Status.arabic.isEmpty()||!presentationInOrder(generation,readDone))return;
+  lastPresentedGeneration=generation;
+  lastPresentedRead=readDone;
+  gate.absent();
+  lease.clear();
+  Status.arabic="";
+  if(server!=null)server.clear();
  }
  private void publishReady(String source,String arabic,long captured,long readDone,int generation,String origin){Status.source=source;publish(source,arabic,captured,readDone,readDone,generation,origin);}
  private void drainLocalQueue(){
@@ -386,8 +398,21 @@ public final class CaptureService extends Service {
   }catch(Exception e){PipelineMetrics.failures.incrementAndGet();PipelineLog.event("dialogue","request_failed","فشل طلب المحرك",job.source,"",PipelineLog.failure(e));ui.post(()->{if(!closed&&job.generation==epoch&&localQueue.current(job)){gate.retry();long delay=1000;if(e instanceof AiClient.Failure){AiClient.Failure failure=(AiClient.Failure)e;delay=failure.status==0?0:AiClient.retryDelay(failure,cloudFailures++);Status.message=failure.getMessage();}else Status.message="تعذرت ترجمة السطر محليًا؛ ستُعاد المحاولة دون تراكم طلبات.";cloudRetryAfter=SystemClock.elapsedRealtime()+delay;CardDiagnostics.state("dialogue",Status.message);}});}finally{ui.post(()->{localQueue.finish(job);drainLocalQueue();});}});
  }
  private DialogueRegion.Selection selectDialogue(com.google.mlkit.vision.text.Text result,int width,int height,float[] region){
-  if(!DialogueProfile.rdr2(AiPreferences.game(this)))return areas==null?DialogueRegion.select(result,width,height,region,recoveryRegion(region),(text,box)->false):areas.selectDialogue(result,width,height,region,recoveryRegion(region));
+  String game=AiPreferences.game(this);
+  if(!DialogueProfile.rdr2(game)){
+   boolean recovery=recoveryRegion(region);
+   DialogueRegion.Selection selected=selectDialogueRegion(result,width,height,region,recovery);
+   if(recovery&&"recovery_requires_speaker".equals(selected.reason)&&GameNames.key(game).equals("gta6")){
+    DialogueRegion.Selection lower=selectDialogueRegion(result,width,height,region,false);
+    if(DialogueRegion.knownRecoveryCandidate(lower,width,height,region)
+        &&knownArea(DialogueProfile.english(lower.text,game))!=null)return lower;
+   }
+   return selected;
+  }
   java.util.List<DialogueRegion.Line> lines=DialogueRegion.lines(result);StringBuilder text=new StringBuilder();for(DialogueRegion.Line line:lines){Rect box=line.box;float center=box==null?0:region[0]+region[2]*box.exactCenterX()/Math.max(1,width);if(DialogueProfile.interactionPrompt(line.text,center))continue;if(text.length()>0)text.append('\n');text.append(line.text);}return new DialogueRegion.Selection(text.toString(),text.length()==0?"empty_ocr":"selected",lines.size(),lines.size(),null,false);
+ }
+ private DialogueRegion.Selection selectDialogueRegion(com.google.mlkit.vision.text.Text result,int width,int height,float[] region,boolean recovery){
+  return areas==null?DialogueRegion.select(result,width,height,region,recovery,(text,box)->false):areas.selectDialogue(result,width,height,region,recovery);
  }
  private java.util.concurrent.CompletableFuture<java.util.List<String>> translateAreaBatch(java.util.List<String> texts){
   var result=new java.util.concurrent.CompletableFuture<java.util.List<String>>();AiPreferences.Config selected=engine;

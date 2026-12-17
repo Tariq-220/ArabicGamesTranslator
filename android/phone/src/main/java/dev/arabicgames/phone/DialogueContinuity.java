@@ -13,8 +13,14 @@ final class DialogueContinuity {
   }
   return String.join("\n",lines);
  }
- private String previous="";private long seen;private int epoch=-1;
- String filter(String text,long now,int generation){if(generation!=epoch){previous="";epoch=generation;}if(text.isEmpty()){if(now-seen>650)previous="";return text;}if(!previous.isEmpty()&&now-seen<=2000&&!text.contains("\n")&&!previous.contains("\n")){
+ private String previous="";private long seen,changedAt;private int epoch=-1;
+ String filter(String text,long now,int generation){if(generation!=epoch){previous="";epoch=generation;}if(text.isEmpty()){if(now-seen>650)previous="";return text;}if(!previous.isEmpty()&&now-seen<=2000&&CaptionPolicy.key(previous).equals(CaptionPolicy.key(text))){
+  text=previous;
+ }else if(!previous.isEmpty()&&now-seen<=2000&&previous.indexOf(':')<0&&text.indexOf(':')<0
+     &&previous.contains("?")==text.contains("?")
+     &&(ocrVariant(previous,text)||now-changedAt<=480&&previous.matches("(?s).*[.!…]$")&&ocrFragment(previous,text))){
+  text=previous;
+ }else if(!previous.isEmpty()&&now-seen<=2000&&!text.contains("\n")&&!previous.contains("\n")){
   int a=previous.indexOf(':'),b=text.indexOf(':');
   String priorLabel=a>0&&a<45?previous.substring(0,a).trim():"",nextLabel=b>0&&b<45?text.substring(0,b).trim():"";
   String oldText=priorLabel.isEmpty()?previous:previous.substring(a+1).trim();
@@ -25,13 +31,13 @@ final class DialogueContinuity {
       &&(priorLabel.isEmpty()||nextLabel.isEmpty()||CaptionPolicy.key(priorLabel).equals(CaptionPolicy.key(nextLabel)))
       &&oldText.contains("?")==newText.contains("?")
       &&(CaptionPolicy.key(oldText).equals(CaptionPolicy.key(newText))||ocrVariant(oldText,newText)
-         ||now-seen<=480&&ocrFragment(oldText,newText)))text=previous;
+         ||now-changedAt<=480&&ocrFragment(oldText,newText)))text=previous;
   else if(a>0&&a<45){String author=previous.substring(0,a),oldBody=previous.substring(a+1).trim(),label=b>0&&b<45?text.substring(0,b).trim():"",body=b>0&&b<45?text.substring(b+1).trim():text;
    boolean same=CaptionPolicy.key(oldBody).equals(CaptionPolicy.key(body));
    if(CaptionPolicy.name(author)!=null&&(label.isEmpty()&&same||CaptionPolicy.name(label)==null&&same&&near(label,author)))text=previous;
    else if(label.isEmpty()&&oldBody.split("\\s+").length>=5&&body.split("\\s+").length>=4&&body.length()>=oldBody.length()*.8&&CaptionPolicy.negation(body.toLowerCase())==CaptionPolicy.negation(oldBody.toLowerCase())&&digits(body).equals(digits(oldBody))&&body.contains("?")==oldBody.contains("?")&&oldBody.toLowerCase().startsWith("hey, ")&&CaptionPolicy.key(oldBody.substring(5)).equals(CaptionPolicy.key(body)))text=previous;
   }
- }if(!text.isEmpty()){previous=text;seen=now;}return text;}
+ }if(!text.isEmpty()){if(!text.equals(previous))changedAt=now;previous=text;seen=now;}return text;}
  private static boolean ocrFragment(String previous,String fragment){
   String full=CaptionPolicy.key(previous),shortened=CaptionPolicy.key(fragment);
   if(fragment.matches("(?s).*[.!?…]$")||shortened.split("\\s+").length<4

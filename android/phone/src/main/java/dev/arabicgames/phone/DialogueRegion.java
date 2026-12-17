@@ -13,6 +13,28 @@ final class DialogueRegion{
    return Math.min(55,configured);
   return configured;
  }
+ static float[] paddedLiveBounds(float[] box){
+  float bottom=box[1]+box[3], center=box[0]+box[2]/2;
+  if(box[1]<.79f||bottom<.90f||box[2]<.66f||center<.43f||center>.57f||box[3]>.17f)return box;
+  float left=Math.max(0,box[0]-.035f),top=box[1]-.05f;
+  return new float[]{left,top,Math.min(1,box[0]+box[2]+.035f)-left,Math.min(.995f,bottom+.025f)-top};
+ }
+ static boolean knownRecoveryCandidate(Selection selection,int width,int height,float[] roi){
+  if(selection.bounds==null||selection.text.trim().split("\\s+").length<5)return false;
+  Rect bounds=selection.bounds;
+  float center=roi[0]+roi[2]*bounds.exactCenterX()/Math.max(1,width);
+  float top=roi[1]+roi[3]*bounds.top/Math.max(1,height);
+  return center>=.36f&&center<=.64f&&top>=.79f&&top<=.95f;
+ }
+ static int liveSettle(Selection selection,String text,int configured,int width,int height,float[] roi){
+  int settled=liveSettle(text,configured,selection.labelled);
+  if(settled<=0||roi[1]<.73f||selection.bounds==null||text.lines().count()!=2||text.length()>220
+      ||text.trim().split("\\s+").length<5||!text.matches("(?s).*[.!?…]$"))return settled;
+  Rect bounds=selection.bounds;
+  float center=roi[0]+roi[2]*bounds.exactCenterX()/Math.max(1,width);
+  float bottom=roi[1]+roi[3]*bounds.bottom/Math.max(1,height);
+  return center>=.36f&&center<=.64f&&bottom>=.84f&&bottom<=.985f?0:settled;
+ }
  static int liveSettle(String text,int configured,boolean anchored){
   int settled=settle(text,configured);
   if(anchored&&settled>0&&text.length()<=220&&!text.contains("\n")

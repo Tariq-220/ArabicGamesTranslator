@@ -13,6 +13,44 @@ public class DialogueFlow090Test {
  @Test public void wrappedDialogueKeepsContinuationButNotTheObjectiveOrSideHud(){float[] roi={.1f,.62f,.8f,.35f};var s=select(List.of(line("Lucia: The purple bicycle",150,60,650,82),line("is behind the station.",180,87,660,109),line("Find the bicycle",150,250,650,275),line("BACK B",930,80,995,100)),1000,350,roi,false);assertEquals("Lucia: The purple bicycle\nis behind the station.",s.text);assertEquals(0,DialogueRegion.settle(s.text,120));}
  @Test public void recoveryRequiresASpeakerInsteadOfTreatingMapOrPhoneTextAsDialogue(){for(String text:List.of("SECURITY HIGH","TAKE VALUE $2,000","Jason","I will come meet you.")){var s=select(List.of(line(text,150,270,650,295)),800,410,DialogueRegion.RECOVERY,true);assertTrue(s.text.isEmpty());assertEquals("recovery_requires_speaker",s.reason);}}
  @Test public void lowerSubtitleOutsideSavedBoxIsRecoveredThenAnUnlabelledReplyIsAccepted(){float[] roi=DialogueRegion.RECOVERY;var s=select(List.of(line("Workers: Sure, fine.",180,350,650,375)),800,410,roi,true);assertEquals("Workers: Sure, fine.",s.text);float[] tracked=DialogueRegion.tracked(s,800,410,roi);assertNotNull(tracked);assertTrue(tracked[1]>.80);assertTrue(tracked[1]+tracked[3]<=1);var reply=select(List.of(line("It is whatever.",180,70,650,95)),800,140,tracked,false);assertEquals("It is whatever.",reply.text);}
+ @Test public void fastWrappedDialogueUsesBothLinesWithoutChangingTheAuthoredRegion(){
+  float[] original={.098f,.844f,.80f,.11f};
+  float[] padded=DialogueRegion.paddedLiveBounds(original);
+  assertTrue(padded[1]<.81f);
+  assertEquals(.844f,original[1],.0001f);
+  assertTrue(padded[1]+padded[3]<=.99501f);
+  float[] custom={.55f,.40f,.44f,.13f};
+  assertSame(custom,DialogueRegion.paddedLiveBounds(custom));
+  var full=select(List.of(line("I think you should check",110,36,740,57),
+      line("the station before dawn.",190,77,680,98)),870,185,padded,false);
+  assertEquals("I think you should check\nthe station before dawn.",full.text);
+  assertEquals(0,DialogueRegion.liveSettle(full,full.text,120,870,185,padded));
+  var unfinished=select(List.of(line("I think you should check",110,36,740,57),
+      line("the station before",190,77,680,98)),870,185,padded,false);
+  assertEquals(120,DialogueRegion.liveSettle(unfinished,unfinished.text,120,870,185,padded));
+ }
+ @Test public void knownSceneLinesReplaceOneAnotherWithoutCallingDeepL()throws Exception{withProvider(200,(service,calls,relay)->{
+  AiPreferences.prefs(context).edit().putString("game","Grand Theft Auto VI").commit();
+  float[] roi=DialogueRegion.paddedLiveBounds(ReadingCards.primary(context));
+  String first="Give me that. I'll put you in front of a judge.";
+  var s=select(List.of(line(first,70,82,800,99)),870,185,roi,false);
+  service.processRecognized(first,s,870,185,roi,SystemClock.elapsedRealtime(),0);
+  assertTrue(Status.arabic.contains("قاض"));
+  String thread="Your boyfriend's probably gonna have to do some time,";
+  var full=select(List.of(line(thread,60,53,810,73),line("someone has to.",240,81,610,101)),870,185,roi,false);
+  service.processRecognized(full.text,full,870,185,roi,SystemClock.elapsedRealtime(),0);
+  assertTrue(Status.arabic.contains("السجن"));
+  assertEquals(0,calls.get());
+ });}
+ @Test public void unlabelledClippingDoesNotReplaceThePreviousCompleteLineOrHideTheNextLine(){
+  DialogueContinuity continuity=new DialogueContinuity();
+  String full="We can wait behind the station tonight.";
+  String clipped="We can wait behind the station";
+  assertEquals(full,continuity.filter(full,100,0));
+  assertEquals(full,continuity.filter(clipped,400,0));
+  assertEquals(clipped,continuity.filter(clipped,650,0));
+  assertEquals("Should we leave?",continuity.filter("Should we leave?",660,0));
+ }
  @Test public void speakerAloneDoesNotCallTheTranslationProvider(){var s=select(List.of(line("Lucia:",5,10,75,30)),800,110,new float[]{.1f,.79f,.8f,.11f},false);assertTrue(s.text.isEmpty());assertEquals("speaker_without_body",s.reason);}
  @Test public void recoveryDoesNotPersistOverTheUsersSavedGeometry()throws Exception{var controller=Robolectric.buildService(CaptureService.class).create();try{
   CaptureService service=controller.get();CaptureService.current=service;float[] authored=ReadingCards.primary(context);org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(1700));service.processRecognized("BACK",new DialogueRegion.Selection("","outside_dialogue_region",1,0,null,false),800,110,authored,SystemClock.elapsedRealtime(),0);assertArrayEquals(DialogueRegion.RECOVERY,CaptureService.dialogueBounds(),.00001f);assertArrayEquals(authored,ReadingCards.primary(context),.00001f);assertTrue(PipelineLog.snapshot(context).toString().contains("outside_dialogue_region"));
@@ -22,6 +60,20 @@ public class DialogueFlow090Test {
   service.processRecognized("Lucia:\nThe purple bicycle is behind the station.",selected,800,110,roi,SystemClock.elapsedRealtime(),0);await(()->!Status.arabic.isEmpty());assertEquals(1,calls.get());assertTrue(Status.arabic.contains("الدراجة"));assertEquals(selected.text,Status.source);
   assertTrue(PipelineLog.snapshot(context).toString().contains("displayed"));JSONObject local=Status.areaCaptions.get("dialogue");assertNotNull(local);AreaCaptionLayer layer=new AreaCaptionLayer(context);PhoneRepair086Test.layout(layer,1280,720);layer.apply(local);assertTrue(layer.getChildCount()>0);assertTrue(((TextView)layer.getChildAt(0)).getText().toString().contains("الدراجة"));
   String url="http://127.0.0.1:"+relay.getListeningPort()+"/latest?code=12345678";JSONObject data=new JSONObject(new String(new URL(url).openStream().readAllBytes(),StandardCharsets.UTF_8));assertTrue(data.toString().contains("الدراجة"));assertTrue(DialogueStore.get(context).snapshot().toString().contains(selected.text));
+ });}
+ @Test public void sameUnlabelledLineWithDifferentPunctuationKeepsItsFirstDeepLTranslation()throws Exception{withProvider(200,(service,calls,relay)->{
+  float[] roi=ReadingCards.primary(context);
+  String full="We can still meet at the old station.";
+  var first=select(List.of(line(full,110,70,700,90)),800,110,roi,false);
+  service.processRecognized(full,first,800,110,roi,SystemClock.elapsedRealtime(),0);
+  await(()->!Status.arabic.isEmpty());
+  String original=Status.arabic;
+  String variant="We can stiil meet at the old station!";
+  var repeated=select(List.of(line(variant,110,70,700,90)),800,110,roi,false);
+  service.processRecognized(variant,repeated,800,110,roi,SystemClock.elapsedRealtime(),0);
+  assertEquals(full,Status.source);
+  assertEquals(original,Status.arabic);
+  assertEquals(1,calls.get());
  });}
  @Test public void savedLineKeepsPendingWorkAndRejectsAnOlderPresentation()throws Exception{
   var controller=Robolectric.buildService(CaptureService.class).create();

@@ -1,9 +1,51 @@
 {
   "format": "arabic-games-reviewed-v1",
-  "revision": 13,
+  "revision": 14,
   "source": "en",
   "target": "ar",
   "entries": [
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Give me that. I'll put you in front of a judge.",
+      "arabic": "أعطيني هذا، وسأجعلك تمثلين أمام قاضٍ.",
+      "reviewed": true,
+      "reason": "Exact source and context verified in the supplied subtitle sample."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "get you in the witness protection program...",
+      "arabic": "وأُدخلكِ في برنامج حماية الشهود…",
+      "reviewed": true,
+      "reason": "Exact source and context verified in the supplied subtitle sample."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Your boyfriend's probably gonna have to do some time, someone has to.",
+      "arabic": "على الأرجح سيقضي حبيبك بعض الوقت في السجن. فلا بد أن يُسجن أحد.",
+      "reviewed": true,
+      "reason": "Exact source and context verified in the supplied subtitle sample."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "But you, you and your kid...",
+      "arabic": "أما أنتِ وطفلكِ…",
+      "reviewed": true,
+      "reason": "Exact source and context verified in the supplied subtitle sample."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "you'll get a new life. Immunity.",
+      "arabic": "ستبدآن حياةً جديدة، وستحصلين على حصانة.",
+      "reviewed": true,
+      "reason": "Exact source and context verified in the supplied subtitle sample."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Wait, so Jason would go down for everything?",
+      "arabic": "لحظة، يعني أن جيسون سيتحمّل التبعات كلها؟",
+      "reviewed": true,
+      "reason": "Exact source and context verified in the supplied subtitle sample."
+    },
     {
       "game": "Red Dead Redemption 2",
       "source": "Keep going. Through the palms.",

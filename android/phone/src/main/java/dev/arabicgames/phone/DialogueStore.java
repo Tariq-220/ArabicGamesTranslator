@@ -26,7 +26,7 @@ final class DialogueStore {
   }
  }
  int importReviewed(String json)throws JSONException{return persistentReviewed.importPack(json);}
- int importWindowsHistory(BufferedReader input)throws IOException{
+ int importComparisonHistory(BufferedReader input)throws IOException{
   int imported=0;
   long characters=0;
   for(String line;(line=input.readLine())!=null;){
@@ -35,7 +35,10 @@ final class DialogueStore {
    if(line.length()>32_000)continue;
    try{
     JSONObject row=new JSONObject(line);
-    String game=row.optString("Game"),source=row.optString("English").trim(),arabic=row.optString("Arabic").trim();
+    boolean phone=row.has("id")&&row.has("mode")&&row.has("engine")&&!row.has("type");
+    if(phone&&(row.optBoolean("reported")||row.optInt("rating")<0||!row.optString("quality_warning").isBlank()))continue;
+    String game=row.optString(phone?"game":"Game");
+    String source=row.optString(phone?"source":"English").trim(),arabic=row.optString(phone?"arabic":"Arabic").trim();
     if(game.isBlank()||game.length()>200||source.isEmpty()||source.length()>1200||arabic.isEmpty()||arabic.length()>1800
         ||!row.isNull("Error")&&!row.optString("Error").isBlank()
         ||!TranslationQuality.warning(source,arabic).isEmpty()||FormalArabic.needsRephrase(source,arabic))continue;

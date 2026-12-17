@@ -52,15 +52,22 @@ final class DialogueMemory {
         String exact = get(game, source);
         if (exact != null) return exact;
         String trimmed = source.trim();
-        if (trimmed.isEmpty() || trimmed.endsWith("?")) return null;
-        String stem = trimmed.replaceFirst("[.!]+$", "");
+        if (trimmed.isEmpty()) return null;
+        if (trimmed.endsWith("?")) {
+            String straight = get(game, trimmed.replace('’', '\''));
+            String curly = get(game, trimmed.replace('\'', '’'));
+            return straight == null ? curly : curly == null || straight.equals(curly) ? straight : null;
+        }
+        String stem = trimmed.replaceFirst("[.!…]+$", "");
         if (stem.isEmpty() || stem.endsWith("?")) return null;
         String candidate = null;
-        for (String spelling : new String[]{stem, stem + ".", stem + "!"}) {
-            String found = get(game, spelling);
-            if (found == null) continue;
-            if (candidate != null && !candidate.equals(found)) return null;
-            candidate = found;
+        for (String version : new String[]{stem, stem.replace('’', '\''), stem.replace('\'', '’')}) {
+            for (String spelling : new String[]{version, version + ".", version + "!", version + "...", version + "…"}) {
+                String found = get(game, spelling);
+                if (found == null) continue;
+                if (candidate != null && !candidate.equals(found)) return null;
+                candidate = found;
+            }
         }
         return candidate;
     }

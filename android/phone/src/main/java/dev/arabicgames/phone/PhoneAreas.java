@@ -59,6 +59,9 @@ final class PhoneAreas implements AutoCloseable {
    if(changed*2<s.witnesses.size()+1){
     boolean waiting=s.awaitingVisual||now-s.lastVisualMatchAt>650;
     s.lastVisualMatchAt=now;s.awaitingVisual=false;s.visualMisses=0;
+    // Matching a few pixels cannot cancel negative OCR evidence on scene-bound cards.
+    String kind=s.card.optString("kind");
+    if(s.missingSince>0&&(LabelPlacement.applies(kind)||"map".equals(kind)||"instructions".equals(kind)))continue;
     s.missedFrames=0;cancelMissing(s);
     if(s==mapObserver&&"map".equals(s.card.optString("kind"))){mapSeen=now;mapMisses=0;}
     if(!s.detailWitnesses.isEmpty()){

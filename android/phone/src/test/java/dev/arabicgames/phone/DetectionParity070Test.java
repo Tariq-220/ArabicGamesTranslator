@@ -45,6 +45,35 @@ public class DetectionParity070Test {
   advance(1500);accept(areas,new ArrayList<>(chat(.1f).subList(1,3)));JSONObject shown=output.get(output.size()-1);assertEquals(4,shown.getJSONObject("panel").getJSONArray("cells").length());
   for(int i=0;i<5;i++){advance(1000);accept(areas,new ArrayList<>(chat(.1f).subList(1,3)));}assertEquals(3,output.get(output.size()-1).getJSONObject("panel").getJSONArray("cells").length());areas.close();
  }
+ @Test public void matchingPixelsCannotKeepAMenuAfterRepeatedNegativeReads()throws Exception{
+  Context c=RuntimeEnvironment.getApplication();
+  var box=ReadingCards.box(0,0,1,1);
+  ReadingCards.save(c,new JSONArray().put(ReadingCards.card("menu","القائمة","menu",box,box,true)));
+  List<JSONObject> output=new ArrayList<>();
+  try(PhoneAreas areas=new PhoneAreas(c,s->CompletableFuture.completedFuture("ترجمة"),output::add,null)){
+   Object state=org.robolectric.util.ReflectionHelpers.<List<?>>getField(areas,"states").get(0);
+   var frame=android.graphics.Bitmap.createBitmap(120,50,android.graphics.Bitmap.Config.ARGB_8888);
+   frame.eraseColor(android.graphics.Color.BLACK);
+   for(int x=60;x<120;x++)for(int y=0;y<50;y++)frame.setPixel(x,y,android.graphics.Color.WHITE);
+   var screen=new RectF(0,0,1,1);
+   var witness=CaptionWitness.from(frame,screen,screen);
+   assertNotNull(witness);
+   var rows=new ArrayList<>(List.of(row("Progress",.1f,.2f,.5f)));
+   org.robolectric.util.ReflectionHelpers.setField(state,"rows",rows);
+   org.robolectric.util.ReflectionHelpers.setField(state,"witnesses",List.of(witness));
+   org.robolectric.util.ReflectionHelpers.setField(state,"visible",true);
+   advance(200);
+   areas.verifyFrame(frame);
+   accept(areas,List.of());
+   assertTrue(output.isEmpty());
+   advance(180);
+   areas.verifyFrame(frame);
+   accept(areas,List.of());
+   Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(275));
+   assertTrue(output.stream().anyMatch(v->v.optBoolean("clear")));
+   frame.recycle();
+  }
+ }
  @Test public void ManualObjectiveTopIsNotMovedBackAboveItsReadingBox()throws Exception{
   JSONObject card=ReadingCards.card("mission","المهمة","instructions",ReadingCards.box(.1,.8,.9,.9),ReadingCards.box(.2,.94,.8,.99),true).put("fontSize",28);
   assertEquals(.94,CaptionPolicy.objective(card,"Go there","اذهب إلى هناك").getJSONObject("output").getDouble("top"),.0001);
