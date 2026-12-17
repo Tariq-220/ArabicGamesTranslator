@@ -10,7 +10,7 @@
     const r = v.getBoundingClientRect();
     const tracks = v.srcObject && typeof v.srcObject.getVideoTracks === 'function' ? v.srcObject.getVideoTracks() : [];
     if (!tracks.some(t => t.readyState === 'live') || !(locked ? previous && previous.video === v : r.width > 0 && r.height > 0)) return false;
-    if (locked && window.__arabicWakeRecovery && v.paused && v === previous.video && typeof v.play === 'function') {
+    if (window.__arabicWakeRecovery && previous && v.paused && v === previous.video && typeof v.play === 'function') {
       const now = Date.now();
       if (!previous.lastResume || now - previous.lastResume > 1000) {
         previous.lastResume = now;

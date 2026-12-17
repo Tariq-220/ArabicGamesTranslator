@@ -7,6 +7,24 @@ public class PhoneStability089Test {
  Context context;
  @Before public void reset(){context=RuntimeEnvironment.getApplication();context.getSharedPreferences("reading",0).edit().clear().commit();context.getSharedPreferences("area-memory",0).edit().clear().commit();AiPreferences.clearSession();Status.areaCaptions.clear();PhoneVideoPreview.latest=null;ReadingCardsActivity.previewActive=false;}
  @After public void release(){PhoneVideoPreview.latest=null;ReadingCardsActivity.previewActive=false;}
+ @Test public void rendererFailureKeepsTheActivityAndAllowsReconnection(){
+  try(var controller=Robolectric.buildActivity(XboxActivity.class).setup()){
+   XboxActivity activity=controller.get();
+   XboxWebView initial=ReflectionHelpers.getField(activity,"browser");
+   assertNotNull(initial);
+   controller.pause();
+   ReflectionHelpers.callInstanceMethod(activity,"rendererStopped",
+       ReflectionHelpers.ClassParameter.from(boolean.class,true));
+   assertNull(ReflectionHelpers.getField(activity,"browser"));
+   assertFalse(activity.isFinishing());
+   Button retry=ReflectionHelpers.getField(activity,"retryXbox");
+   assertEquals(View.VISIBLE,retry.getVisibility());
+   retry.performClick();
+   XboxWebView restored=ReflectionHelpers.getField(activity,"browser");
+   assertNotNull(restored);
+   assertNotSame(initial,restored);
+  }
+ }
  @Test public void editingAlwaysCapturesAWholePictureEvenBetweenAuxiliaryReads(){assertFalse(XboxActivity.fullFrameForCapture());ReadingCardsActivity.previewActive=true;assertTrue(XboxActivity.fullFrameForCapture());ReadingCardsActivity.previewActive=false;assertFalse(XboxActivity.fullFrameForCapture());}
  @Test public void editorRespectsAnExactPlayerHeightInsteadOfResizingIt()throws Exception{CardPreview editor=new CardPreview(context,ReadingCards.dialogue(context),Ui.ACCENT,()->{});editor.measure(View.MeasureSpec.makeMeasureSpec(720,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(300,View.MeasureSpec.EXACTLY));assertEquals(300,editor.getMeasuredHeight());editor.measure(View.MeasureSpec.makeMeasureSpec(720,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));assertEquals(405,editor.getMeasuredHeight());}
  @Test @Config(qualifiers="w412dp-h892dp-port") public void dedicatedEditorPersistsTheActualCrop()throws Exception{
@@ -27,6 +45,19 @@ public class PhoneStability089Test {
    accept(areas,0,chat());Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150));assertEquals(Set.of("phone"),visible(events));
    for(int pass=0;pass<3;pass++){for(int i=1;i<3;i++){List<PhoneAreas.Row> rows=chat();rows.add(DetectionParity070Test.row("An extra longer visible phone message.",.1f,.92f,.5f));accept(areas,i,rows);}accept(areas,0,chat());Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150));assertEquals(Set.of("phone"),visible(events));}
   }
+ }
+ @Test public void importedCarVariantCanReadWithoutAnotherPhoneCardOwningItsCrop()throws Exception{
+  JSONObject car=phone("imported-car-token",.50,.88).put("variant","car");
+  ReadingCards.save(context,new JSONArray().put(phone("phone",.25,.78)).put(car));
+  List<JSONObject> events=new ArrayList<>();
+  try(PhoneAreas areas=new PhoneAreas(context,s->CompletableFuture.completedFuture("ترجمة عربية واضحة."),events::add,null)){
+   accept(areas,1,chat());
+   Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150));
+   assertEquals(Set.of("phone"),visible(events));
+   assertEquals(car.getString("id"),events.get(events.size()-1).optString("sourceCard"));
+  }
+  assertTrue(ReadingCards.matchesPhoneScene(car,"car-phone"));
+  assertFalse(ReadingCards.matchesPhoneScene(car,"bike-phone"));
  }
  @Test public void absenceTimerUsesTheCardSettingAndLateTranslationCannotResurrectBubbles()throws Exception{
   ReadingCards.save(context,new JSONArray().put(phone("phone",.3,.75)));List<JSONObject> events=new ArrayList<>();CompletableFuture<String> remote=new CompletableFuture<>();try(PhoneAreas areas=new PhoneAreas(context,s->remote,events::add,null)){

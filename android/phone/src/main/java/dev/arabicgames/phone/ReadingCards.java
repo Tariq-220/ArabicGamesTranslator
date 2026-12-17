@@ -49,6 +49,16 @@ final class ReadingCards {
  static void resizeOutput(JSONObject card,double factor){try{float[] b=bounds(card,"output");double w=Math.max(.03,Math.min(1,b[2]*factor)),h=Math.max(.03,Math.min(1,b[3]*factor)),l=Math.max(0,Math.min(1-w,b[0]+b[2]/2-w/2)),t=Math.max(0,Math.min(1-h,b[1]+b[3]/2-h/2));card.put("output",box(l,t,l+w,t+h));}catch(JSONException ignored){}}
  static int phoneGoneMs(JSONObject card){return Math.max(50,Math.min(5000,card.optInt("phoneGoneMs",180)));}
  static String displayId(JSONObject card){return "phone".equals(card.optString("kind"))&&!card.optBoolean("independent")?"phone":card.optString("id");}
+ static String phoneVariant(JSONObject card){
+  return switch(card.optString("variant")){
+   case "car" -> "car-phone";
+   case "bike" -> "bike-phone";
+   default -> switch(card.optString("id")){case "car-phone","bike-phone" -> card.optString("id");default -> "phone";};
+  };
+ }
+ static boolean matchesPhoneScene(JSONObject card,String scene){
+  return "auto".equals(scene)||scene.equals(card.optString("id"))||scene.equals(phoneVariant(card));
+ }
  static String phoneScene(Context c){return c.getSharedPreferences("reading",0).getString("phoneCardScene","auto");}
  static JSONObject dialogue(Context c){JSONArray a=load(c);for(int i=0;i<a.length();i++){JSONObject x=a.optJSONObject(i);if(x!=null&&"dialogue".equals(x.optString("kind")))return x;}return new JSONObject();}
  static float[] bounds(JSONObject card,String key){JSONObject b=card.optJSONObject(key);if(b==null)return new float[]{.1f,.62f,.8f,.35f};float l=clamp(b.optDouble("left",.1)),t=clamp(b.optDouble("top",.62)),r=clamp(b.optDouble("right",.9)),bottom=clamp(b.optDouble("bottom",.97));l=Math.min(l,.97f);t=Math.min(t,.97f);return new float[]{l,t,Math.max(.03f,r-l),Math.max(.03f,bottom-t)};}

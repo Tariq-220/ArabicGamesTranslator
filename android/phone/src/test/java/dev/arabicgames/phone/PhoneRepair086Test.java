@@ -21,6 +21,15 @@ public class PhoneRepair086Test {
   assertEquals(0,DialogueRegion.liveSettle("Jason: We can take the shortcut",120,true));
   assertTrue(DialogueRegion.liveSettle("Jason: We can take the",120,true)>0);
  }
+ @Test public void groupedControlPromptsKeepIndividualLabels(){
+  String row="PHOTO STUDIO X SELECT A BACK B";
+  List<int[]> labels=PhoneAreas.controlParts(row);
+  assertEquals(List.of("PHOTO STUDIO","SELECT","BACK"),
+      labels.stream().map(box->row.substring(box[0],box[1])).toList());
+  assertTrue(PhoneAreas.controlParts("I will select a place and send a message").isEmpty());
+  assertTrue(PhoneAreas.controlPosition(new RectF(.78f,.73f,.90f,.76f),.894f,"Recenter"));
+  assertFalse(PhoneAreas.controlPosition(new RectF(.62f,.73f,.71f,.76f),.894f,"Back"));
+ }
  @Test public void expandKeepsTheCardEditorVisibleAndHidesTheSettings(){
   try(var cards=Robolectric.buildActivity(ReadingCardsActivity.class).setup()){
    Activity activity=cards.get();View root=activity.getWindow().getDecorView();layout(root,412,892);

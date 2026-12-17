@@ -17,7 +17,7 @@ import java.io.*;
 public final class XboxActivity extends Activity {
  static final String EDIT_CARDS="edit-cards-in-player";
  private AreaCaptionLayer areaLayer;private final java.util.Map<String,Long> areaRevisions=new java.util.HashMap<>();
- private SessionDashboard dashboard;private FrameLayout videoHost;private ReadingCardPanel cardEditor;private int originalOrientation;private double streamAspect;private XboxWebView browser;private FrameLayout sessionContent;private TextView status,caption;private Button startButton,stopButton,soundButton;
+ private SessionDashboard dashboard;private FrameLayout videoHost;private ReadingCardPanel cardEditor;private int originalOrientation;private double streamAspect;private XboxWebView browser;private XboxViewport viewport;private long lastRendererRestart=-60_000;private FrameLayout sessionContent;private TextView status,caption;private Button startButton,stopButton,soundButton;
  private ProximityDisplay proximity;
  private Button proximityButton;
  private View darkCover;private float previousBrightness;private int previousSystemUi;
@@ -25,7 +25,7 @@ public final class XboxActivity extends Activity {
  private final dev.arabicgames.ReadingSession reading=new dev.arabicgames.ReadingSession();
  private boolean pending,resumed,destroyed,toolsOpen;private int requestId;private long audioAt,pendingAt,nextUiRefresh,videoMissingAt;
  private boolean lockEligible;
- private long wakeRecoveryUntil,lastXboxProbe,nextFrameAt;
+ private long wakeRecoveryUntil,lastXboxProbe,nextFrameAt,lockTransitionUntil;
  private boolean drainingFrame;
  private static final String XBOX_REMOTE_PLAY="https://www.xbox.com/remoteplay";
  private Button retryXbox;
@@ -56,10 +56,11 @@ public final class XboxActivity extends Activity {
  static boolean lockSurface(boolean interactive,boolean keyguard){return !interactive||keyguard;
  }
  private boolean keepRendererVisible(){
-  return lockedSession()||!destroyed&&toolsOpen&&reading.requested()&&Status.translatorUiVisible;
+  return lockedSession()||!destroyed&&reading.requested()&&(
+      toolsOpen&&Status.translatorUiVisible||lockEligible&&keepAtLock()&&SystemClock.elapsedRealtime()<lockTransitionUntil);
  }
  private final Runnable poll=new Runnable(){public void run(){
-  if(destroyed)return;
+  if(destroyed||browser==null)return;
   if(!resumed&&!lockedSession()&&!(toolsOpen&&Status.translatorUiVisible)){
    if(lockedWake!=null)pauseForBackground();
    if(toolsOpen)ui.postDelayed(this,300);
@@ -69,24 +70,28 @@ public final class XboxActivity extends Activity {
   long now=SystemClock.elapsedRealtime();
   boolean locked=lockedSession();
   if(!locked&&Status.translatorUiVisible&&now>=nextUiRefresh){
-   nextUiRefresh=now+250;
+   nextUiRefresh=now+125;
    String connection=Status.clients>0?"شاشات متصلة: "+Status.clients:"لا توجد شاشة متصلة";
-  status.setText(connection+" · "+(reading.requested()?CaptureService.directState():"اضغط بدء الترجمة")+"\n"+Status.message);
+  String summary=connection+" · "+(reading.requested()?CaptureService.directState():"اضغط بدء الترجمة")+"\n"+Status.message;
+  if(!android.text.TextUtils.equals(status.getText(),summary))status.setText(summary);
   for(org.json.JSONObject area:Status.areaCaptions.values()){String id=area.optString("id");long revision=area.optLong("revision");if(areaRevisions.getOrDefault(id,-1L)<revision){areaRevisions.put(id,revision);if(areaLayer!=null)areaLayer.apply(area);}}
   areaLayer.setVisibility(ReadingOptions.showCaptions(XboxActivity.this)?View.VISIBLE:View.INVISIBLE);String arabic=Status.arabic;
   org.json.JSONObject placed=Status.areaCaptions.get("dialogue");if(!arabic.isEmpty()&&(placed==null||placed.optBoolean("clear"))){if(!caption.getText().toString().equals(arabic))caption.setText(arabic);Ui.fallbackCaption((FrameLayout)caption.getParent(),caption,XboxActivity.this);}
   caption.setVisibility(!ReadingOptions.showCaptions(XboxActivity.this)||arabic.isEmpty()||placed!=null&&!placed.optBoolean("clear")?View.GONE:View.VISIBLE);
    if(now-audioAt>700){applyAudio();audioAt=now;}
   }
-  boolean statusOnly=!locked&&resumed&&!reading.requested()&&!ReadingCardsActivity.previewActive&&now-lastXboxProbe>=1400;
-  if(!pending&&(statusOnly||reading.active()&&ReadingOptions.translationEnabled(XboxActivity.this)&&(drainingFrame||CaptureService.acceptsDirect())||!locked&&ReadingCardsActivity.previewActive)&&isXbox(browser.getUrl())){
-   boolean drainOnly=drainingFrame&&(now<nextFrameAt||!CaptureService.acceptsDirect())&&!(ReadingCardsActivity.previewActive&&!locked);
+  boolean canRead=reading.active()&&ReadingOptions.translationEnabled(XboxActivity.this)&&CaptureService.acceptsDirect();
+  boolean editor=!locked&&ReadingCardsActivity.previewActive;
+  boolean statusOnly=!canRead&&!editor&&(resumed||locked)&&!drainingFrame&&now-lastXboxProbe>=1400;
+  if(!pending&&(statusOnly||canRead||editor)&&isXbox(browser.getUrl())){
+   boolean drainOnly=drainingFrame&&now<nextFrameAt&&!editor;
    float[] captureBounds=drainOnly?null:CaptureService.dialogueBoundsForFrame();
    if(statusOnly)lastXboxProbe=now;
    else if(!drainOnly)nextFrameAt=now+captureDelay();
-   String captureFlags="window.__arabicDrainOnly="+drainOnly+";window.__arabicStatusOnly="+statusOnly+";window.__arabicLocked="+locked+";";
+   String captureFlags="window.__arabicDrainOnly="+drainOnly+";window.__arabicStatusOnly="+statusOnly+";window.__arabicLocked="+locked+
+       ";window.__arabicWakeRecovery="+(reading.active()&&(locked&&now<wakeRecoveryUntil||videoMissingAt>0))+";";
    if(!drainOnly&&!statusOnly){
-    captureFlags+="window.__arabicWakeRecovery="+(locked&&now<wakeRecoveryUntil)+";window.__arabicCardsFull="+(locked?CaptureService.needsAuxiliaryFrame():fullFrameForCapture())
+    captureFlags+="window.__arabicCardsFull="+(locked?CaptureService.needsAuxiliaryFrame():fullFrameForCapture())
       +";window.__arabicBounds="+java.util.Arrays.toString(captureBounds==null?ReadingCards.primary(XboxActivity.this):captureBounds)
       +";window.__arabicRegion="+JSONObject.quote(getSharedPreferences("reading",0).getString("region","subtitles"))+";";
    }
@@ -99,7 +104,7 @@ public final class XboxActivity extends Activity {
      drainingFrame="WAIT_CAPTURE".equals(frameStatus)||frame.optBoolean("encoding");
      if(!statusOnly&&(drainingFrame||drainOnly)){
       ui.removeCallbacks(poll);
-      ui.postDelayed(poll,drainingFrame?38:Math.max(16,nextFrameAt-SystemClock.elapsedRealtime()));
+      ui.postDelayed(poll,drainingFrame?24:Math.max(16,nextFrameAt-SystemClock.elapsedRealtime()));
      }
      switch(frameStatus){
       case "SESSION_FAILED":
@@ -120,6 +125,7 @@ public final class XboxActivity extends Activity {
         if(videoMissingAt==0)videoMissingAt=uptime;
         else if(uptime-videoMissingAt>=1600){
          streamAspect=0;fitStream();PhoneVideoPreview.clear();CaptureService.xboxVideoUnavailable();
+         retryXbox.setVisibility(View.VISIBLE);
         }
        }
        Status.message="بانتظار فيديو Xbox. اختر جهازك وشغّل اللعبة داخل الصفحة.";break;
@@ -127,7 +133,7 @@ public final class XboxActivity extends Activity {
     }catch(Exception e){Status.message="لم تصل صورة فيديو صالحة. افتح تفاصيل الترجمة من القائمة.";}
    });
   }
-  ui.postDelayed(this,reading.active()?captureDelay():ReadingCardsActivity.previewActive&&!locked?125:200);
+  ui.postDelayed(this,reading.active()?Math.max(captureDelay(),nextFrameAt-now):ReadingCardsActivity.previewActive&&!locked?125:200);
  }};
  private static float[] frameRegion(JSONObject frame){org.json.JSONArray bounds=frame.optJSONArray("dialogueBounds");if(bounds==null||bounds.length()!=4)return null;float[] out=new float[4];for(int i=0;i<4;i++){out[i]=(float)bounds.optDouble(i,Float.NaN);if(!Float.isFinite(out[i])||out[i]<0||out[i]>1)return null;}return out[2]>.01&&out[3]>.01&&out[0]+out[2]<=1.001&&out[1]+out[3]<=1.001?out:null;}
  private int captureDelay(){
@@ -175,16 +181,7 @@ public final class XboxActivity extends Activity {
   status=Ui.text(this,"اختر جهاز Xbox، ثم اضغط بدء الترجمة بعد ظهور اللعبة.",12);status.setMaxLines(3); // Details remain available from the session menu; fixed ConnectionBar stays visible.
   FrameLayout video=new FrameLayout(this);videoHost=video;root.addView(video,new LinearLayout.LayoutParams(-1,0,1));
   areaLayer=new AreaCaptionLayer(this);
-  browser=new XboxWebView(this,this::keepRendererVisible);browser.setBackgroundColor(Color.BLACK);WebSettings settings=browser.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);settings.setMediaPlaybackRequiresUserGesture(false);settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);settings.setSafeBrowsingEnabled(true);
-  CookieManager.getInstance().setAcceptCookie(true);CookieManager.getInstance().setAcceptThirdPartyCookies(browser,true);
-  browser.setWebViewClient(new WebViewClient(){
-   @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return !"https".equals(request.getUrl().getScheme());}
-   @Override public void onReceivedError(WebView view,WebResourceRequest request,WebResourceError error){
-    if(request.isForMainFrame()&&isXbox(request.getUrl().toString()))xboxConnectionFailed();
-   }
-   @Override public void onPageFinished(WebView view,String url){if(!isXbox(url))Status.message="أكمل الدخول في صفحة Microsoft الرسمية.";else applyAudio();}
-  });browser.setWebChromeClient(new WebChromeClient(){@Override public void onPermissionRequest(PermissionRequest request){request.deny();}});
-  video.addView(new XboxViewport(this,browser),new FrameLayout.LayoutParams(-1,-1));
+  createBrowser();
   video.addView(areaLayer,new FrameLayout.LayoutParams(-1,-1));video.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol||b-t!=ob-ot)fitStream();});
   caption=Ui.text(this,"",19);caption.setGravity(Gravity.CENTER);caption.setTextDirection(View.TEXT_DIRECTION_RTL);caption.setPadding(Ui.dp(this,12),Ui.dp(this,8),Ui.dp(this,12),Ui.dp(this,8));caption.setBackground(Ui.background(this,0xee0b111c));caption.setVisibility(View.GONE);
   FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);cp.setMargins(Ui.dp(this,8),0,Ui.dp(this,8),Ui.dp(this,8));video.addView(caption,cp);
@@ -196,6 +193,40 @@ public final class XboxActivity extends Activity {
   try{script=asset("xbox-frame.js");audioScript=asset("phone-audio.js");}catch(Exception e){Status.message="تعذر تحميل قارئ الفيديو.";finish();return;}
   startForegroundService(new Intent(this,CaptureService.class).setAction("direct"));browser.loadUrl(XBOX_REMOTE_PLAY);
  }
+ private void createBrowser(){
+  browser=new XboxWebView(this,this::keepRendererVisible);browser.setBackgroundColor(Color.BLACK);WebSettings settings=browser.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);settings.setMediaPlaybackRequiresUserGesture(false);settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);settings.setSafeBrowsingEnabled(true);
+  CookieManager.getInstance().setAcceptCookie(true);CookieManager.getInstance().setAcceptThirdPartyCookies(browser,true);
+  browser.setWebViewClient(new WebViewClient(){
+   @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return !"https".equals(request.getUrl().getScheme());}
+   @Override public void onReceivedError(WebView view,WebResourceRequest request,WebResourceError error){
+    if(request.isForMainFrame()&&isXbox(request.getUrl().toString()))xboxConnectionFailed();
+   }
+   @Override public boolean onRenderProcessGone(WebView view,RenderProcessGoneDetail detail){
+    if(view!=browser)return true;
+    rendererStopped(detail.didCrash());
+    return true;
+   }
+   @Override public void onPageFinished(WebView view,String url){if(!isXbox(url))Status.message="أكمل الدخول في صفحة Microsoft الرسمية.";else applyAudio();}
+  });browser.setWebChromeClient(new WebChromeClient(){@Override public void onPermissionRequest(PermissionRequest request){request.deny();}});
+  viewport=new XboxViewport(this,browser);videoHost.addView(viewport,0,new FrameLayout.LayoutParams(-1,-1));
+ }
+ private void rendererStopped(boolean crashed){
+  XboxWebView failed=browser;
+  browser=null;
+  if(viewport!=null){videoHost.removeView(viewport);viewport.removeAllViews();viewport=null;}
+  failed.destroy();
+  requestId++;pending=false;drainingFrame=false;nextFrameAt=0;videoMissingAt=0;streamAspect=0;
+  closeCardEditor();
+  PhoneVideoPreview.clear();CaptureService.xboxVideoUnavailable();
+  PipelineLog.event("dialogue","xbox_renderer_closed",crashed?"توقف مشغّل فيديو Xbox":"أوقف أندرويد مشغّل Xbox","");
+  retryXbox.setVisibility(View.VISIBLE);
+  Status.message="توقف مشغّل Xbox. اضغط إعادة الاتصال لفتح الجلسة.";
+  long now=SystemClock.elapsedRealtime();
+  if(resumed&&now-lastRendererRestart>=60_000){
+   lastRendererRestart=now;
+   ui.post(()->{if(!destroyed&&browser==null&&resumed)retryXboxConnection();});
+  }
+ }
  private void xboxConnectionFailed(){
   Status.message="تعذر بدء جلسة Xbox. أعد فتح Remote Play وتحقق من اتصال الجهاز.";
   if(retryXbox.getVisibility()!=View.VISIBLE){
@@ -204,9 +235,11 @@ public final class XboxActivity extends Activity {
   }
  }
  private void retryXboxConnection(){
-  requestId++;pending=false;videoMissingAt=0;streamAspect=0;lastXboxProbe=0;
+  requestId++;pending=false;drainingFrame=false;nextFrameAt=0;videoMissingAt=0;streamAspect=0;lastXboxProbe=0;
   retryXbox.setVisibility(View.GONE);
-  PhoneVideoPreview.clear();CaptureService.xboxVideoUnavailable();fitStream();
+  PhoneVideoPreview.clear();CaptureService.xboxVideoUnavailable();
+  if(browser==null)createBrowser();
+  fitStream();ui.removeCallbacks(poll);ui.post(poll);
   browser.loadUrl(XBOX_REMOTE_PLAY);
   Status.message="يُفتح Xbox Remote Play مجددًا. اختر جهازك بعد تحميل الصفحة.";
  }
@@ -329,7 +362,7 @@ public final class XboxActivity extends Activity {
    ui.post(poll);
    return;
   }
-  lockEligible=false;
+  lockEligible=false;lockTransitionUntil=0;
   if(proximity!=null){proximity.stop();if(proximityButton!=null)proximityButton.setSelected(false);}
   releaseLockedWake();
   reading.pause();requestId++;pending=false;drainingFrame=false;CaptureService.pauseDirect();
@@ -344,6 +377,7 @@ public final class XboxActivity extends Activity {
  @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==LiveTools.REQUEST)toolsOpen=false;if(cardEditor!=null)cardEditor.onActivityResult(request,result,data);}
  @Override protected void onPause(){
   resumed=false;
+  lockTransitionUntil=SystemClock.elapsedRealtime()+600;
   if(!toolsOpen){
    ui.removeCallbacks(backgroundPause);
    if(lockedSession()||!keepAtLock()||!reading.requested())pauseForBackground();
@@ -351,7 +385,7 @@ public final class XboxActivity extends Activity {
   }
   super.onPause();
  }
- @Override public void onBackPressed(){if(cardEditor!=null){closeCardEditor();return;}if(dashboard!=null&&dashboard.expanded()){dashboard.compact();return;}if(darkCover!=null){exitDarkMode();return;}if(reading.requested()){openTools(MainActivity.class);return;}if(browser.canGoBack())browser.goBack();else super.onBackPressed();}
+ @Override public void onBackPressed(){if(cardEditor!=null){closeCardEditor();return;}if(dashboard!=null&&dashboard.expanded()){dashboard.compact();return;}if(darkCover!=null){exitDarkMode();return;}if(reading.requested()){openTools(MainActivity.class);return;}if(browser!=null&&browser.canGoBack())browser.goBack();else super.onBackPressed();}
  @Override public void onConfigurationChanged(android.content.res.Configuration config){super.onConfigurationChanged(config);if(dashboard!=null)dashboard.reflow();}
  @Override protected void onDestroy(){closeCardEditor();unregisterReceiver(screenPower);releaseLockedWake();LiveTools.detach(this);if(proximity!=null)proximity.stop();exitDarkMode();destroyed=true;ui.removeCallbacksAndMessages(null);CaptureService.pauseDirect();if(browser!=null){browser.stopLoading();browser.destroy();}super.onDestroy();}
 }

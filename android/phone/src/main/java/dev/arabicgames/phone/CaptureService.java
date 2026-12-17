@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class CaptureService extends Service {
  interface DialogueTransport{String translate(AiPreferences.Config config,String source,java.util.List<String> context)throws Exception;}
- private DialogueTransport dialogueTransport=AiClient::translate;
+ private DialogueTransport dialogueTransport=AiClient::translateLive;
  private final DialogueContinuity dialogueContinuity=new DialogueContinuity();
  private volatile boolean recoverDialogue;private volatile float[] recoveredRegion;
  @Override public void onCreate(){super.onCreate();PipelineLog.bind(this);}
@@ -294,7 +294,7 @@ public final class CaptureService extends Service {
      s.processBitmap(image,now,generation,region);
      if(areaFrame!=null)s.readXboxArea(areaFrame,SystemClock.elapsedRealtime());
     }finally{if(areaFrame!=null)areaFrame.recycle();}
-   }catch(Exception e){if(crop!=null)crop.recycle();if(full!=null)full.recycle();s.busy.set(false);Status.message="تعذرت قراءة إطار Xbox.";}
+   }catch(Exception|OutOfMemoryError e){if(crop!=null)crop.recycle();if(full!=null)full.recycle();s.busy.set(false);Status.message="تعذرت قراءة إطار Xbox؛ ستُعاد المحاولة مع الإطار التالي.";}
   });
  }
  private void processBitmap(Bitmap bitmap,long now,int generation,float[] region){
