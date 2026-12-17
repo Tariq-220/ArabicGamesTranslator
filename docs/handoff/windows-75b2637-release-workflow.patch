@@ -1,0 +1,23 @@
+diff --git a/.github/workflows/arabic-release.yml b/.github/workflows/arabic-release.yml
+index 0471685..5533c6e 100644
+--- a/.github/workflows/arabic-release.yml
++++ b/.github/workflows/arabic-release.yml
+@@ -138,7 +138,7 @@ jobs:
+         run: |
+           $info=Get-Content release/version.json -Raw|ConvertFrom-Json
+           Compress-Archive -Path out/reading-fix/* -DestinationPath "out/ArabicGames-Windows-$($info.version)-Update.zip"
+-          gh release create "v$($info.version)" "out/ArabicGames-Windows-$($info.version)-Full-Install.zip" "out/ArabicGames-Windows-$($info.version)-Update.zip" out/SHA256SUMS.txt out/ArabicGames-Enable-AutoUpdate.zip tv/packages/*.ipk tv/packages/*.wgt tv/packages/*Developer-Kit.zip out/ArabicGames-Arabic-Guide.zip --repo '${{ github.repository }}' --target '${{ github.sha }}' --draft --title "ArabicGames $($info.version) — assembling all platforms" --notes-file release/NOTES.md
++          gh release create "v$($info.version)" out/Dex-Setup.exe "out/ArabicGames-Windows-$($info.version)-Full-Install.zip" "out/ArabicGames-Windows-$($info.version)-Update.zip" out/SHA256SUMS.txt out/ArabicGames-Enable-AutoUpdate.zip tv/packages/*.ipk tv/packages/*.wgt tv/packages/*Developer-Kit.zip out/ArabicGames-Arabic-Guide.zip --repo '${{ github.repository }}' --target '${{ github.sha }}' --draft --title "ArabicGames $($info.version) — assembling all platforms" --notes-file release/NOTES.md
+           if($LASTEXITCODE -ne 0){throw 'Release upload failed'}
+ 
+       - name: Prepare separate GitHub preview downloads
+@@ -156,6 +156,8 @@ jobs:
+           else{gh release create $tag --repo '${{ github.repository }}' --target '${{ github.sha }}' --draft --prerelease --title "ArabicGames $($info.version) — نسخة تجربة" --notes-file release/NOTES.md}
+           $archives=Get-ChildItem out/*.zip | Sort-Object Name
+           $archives | ForEach-Object { ((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()+"  "+$_.Name) } | Set-Content out/SHA256SUMS.txt -Encoding ascii
+-          $assets=@($archives.FullName)+@((Resolve-Path out/SHA256SUMS.txt).Path)
++          $setup=Get-Item out/Dex-Setup.exe
++          Add-Content out/SHA256SUMS.txt ((Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLower()+"  "+$setup.Name) -Encoding ascii
++          $assets=@($archives.FullName)+@($setup.FullName,(Resolve-Path out/SHA256SUMS.txt).Path)
+           gh release upload $tag @assets --repo '${{ github.repository }}' --clobber
+           if($LASTEXITCODE -ne 0){throw 'Preview upload failed'}
