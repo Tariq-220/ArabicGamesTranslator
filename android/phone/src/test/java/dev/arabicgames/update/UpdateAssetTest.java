@@ -17,4 +17,14 @@ public class UpdateAssetTest {
   assertNull(UpdateActivity.choose(available,"PhonePreview","0.5.15"));
   assertEquals("0.4.18",UpdateActivity.choose(available,"TV","0.4.17").version);
  }
+ @Test public void restoreBuildsStayOutOfAutomaticUpdatesAndRequireAnOlderTarget()throws Exception{
+  JSONArray available=releases(asset("Dex-Phone-0.5.33-Restore-0.5.31-Preview-arm64.apk"),
+      asset("Dex-TV-0.4.22-Restore-0.4.20-Preview.apk"));
+  available.getJSONObject(0).put("prerelease",true);
+  assertNull(UpdateActivity.choose(available,"PhonePreview","0.5.32"));
+  assertNull(UpdateActivity.choose(available,"PhonePreview","0.5.31",true));
+  assertEquals("0.5.31",UpdateActivity.choose(available,"PhonePreview","0.5.32",true).restores);
+  assertEquals("0.4.20",UpdateActivity.choose(available,"TVPreview","0.4.21",true).restores);
+  assertNull(UpdateActivity.choose(available,"Phone","0.5.32",true));
+ }
 }
