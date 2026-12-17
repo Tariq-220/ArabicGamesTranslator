@@ -73,7 +73,8 @@ public final class CaptureService extends Service {
  private final java.util.ArrayDeque<String> history=new java.util.ArrayDeque<>();
  private final java.util.concurrent.ExecutorService aiWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
  private volatile long cloudRetryAfter;private int cloudFailures;
- private long lastPresentedAt;
+ private volatile long lastPresentedAt,lastPresentedRead;
+ private volatile int lastPresentedGeneration=-1;
  private final dev.arabicgames.SubtitleLease lease=new dev.arabicgames.SubtitleLease();
  private volatile boolean closed,ready;private boolean modelDownloading;private long sampled,lastText,started;
  private int width,height,density;private volatile int epoch;
@@ -363,25 +364,26 @@ public final class CaptureService extends Service {
       String remembered=DialogueStore.get(this).remembered(AiPreferences.game(this),text);
       if(remembered!=null){Status.source=text;publishReady(text,remembered,now,readDone,generation,"ذاكرة الجهاز");return;}
      }
+     String known=gate.cached(text);
+     if(known!=null){publishReady(text,known,now,readDone,generation,"ذاكرة الترجمة");return;}
      int settle=isLocal()?LocalTiming.settle(this):ReadingOptions.settleMs(this);
      if(!gate.accept(text,now,DialogueRegion.liveSettle(text,settle,selection.labelled))){CardDiagnostics.state("dialogue","بانتظار استقرار الحوار");PipelineLog.event("dialogue","settling","بانتظار ثبات النص قبل إرساله",text);busy.set(false);return;}
      Status.source=text;
-     CardDiagnostics.state("dialogue","جارٍ الترجمة");String known=gate.cached(text);
-     if(known!=null){publishReady(text,known,now,readDone,generation,"ذاكرة الترجمة — "+(engine!=null&&engine.cloud()?engine.label():"محلي"));return;}
+     CardDiagnostics.state("dialogue","جارٍ الترجمة");
      if(engine!=null&&(engine.cloud()||AiPreferences.NATIVE.equals(engine.provider)||AiPreferences.LOCAL.equals(engine.provider))){
       if(readDone>=cloudRetryAfter){if(localQueue.offer(text,generation,now,readDone)){PipelineMetrics.queued.incrementAndGet();PipelineLog.event("dialogue","queued","الحوار في قائمة الترجمة",text);}}else{CardDiagnostics.state("dialogue","بانتظار مهلة إعادة محاولة المحرك");PipelineLog.event("dialogue","retry_wait","مهلة الخدمة بعد فشل طلب سابق",text);}busy.set(false);drainLocalQueue();return;
      }
      translator.translate(text).addOnSuccessListener(arabic->publish(text,arabic,now,readDone,SystemClock.elapsedRealtime(),generation,"النموذج المحلي"))
       .addOnFailureListener(e->{PipelineMetrics.failures.incrementAndGet();gate.retry();Status.message="تعذرت ترجمة هذا السطر محليًا؛ ستُعاد المحاولة.";busy.set(false);});
  }
- private void publishReady(String source,String arabic,long captured,long readDone,int generation,String origin){localQueue.reset();publish(source,arabic,captured,readDone,readDone,generation,origin);}
+ private void publishReady(String source,String arabic,long captured,long readDone,int generation,String origin){Status.source=source;publish(source,arabic,captured,readDone,readDone,generation,origin);}
  private void drainLocalQueue(){
   if(closed)return;DialogueWorkQueue.Job job=localQueue.takeForLive(SystemClock.elapsedRealtime());if(job==null)return;LocalModels.Session local=localSession;AiPreferences.Config selected=engine;java.util.List<String> context;synchronized(history){context=new java.util.ArrayList<>(history);}
   aiWorker.execute(()->{try{boolean nativeModel=AiPreferences.NATIVE.equals(selected.provider);if(job.ready==null&&nativeModel&&local==null||closed||job.generation!=epoch)return;long sent=SystemClock.elapsedRealtime();PipelineLog.event("dialogue","request","أُرسل الحوار إلى المحرك",job.source);String arabic=job.ready!=null?job.ready:nativeModel?local.translate(job.source):selected.cloud()?dialogueTransport.translate(selected,job.source,context):com.google.android.gms.tasks.Tasks.await(translator.translate(job.source),8,java.util.concurrent.TimeUnit.SECONDS);long finished=SystemClock.elapsedRealtime();ui.post(()->{
-    if(!closed&&job.generation==epoch){gate.remember(job.source,arabic);cloudFailures=0;Status.cloudMetrics=selected.label()+": "+selected.model+" | استدلال: "+(finished-sent)+" ms | انتظار: "+(sent-job.readDone)+" ms";
-     if(localQueue.mayPresent(job,finished)){if(finished-job.captured<=(selected.cloud()?6500:LocalTiming.maxAge(this)))publish(job.source,arabic,job.captured,job.readDone,finished,job.generation,job.origin==null?selected.label():job.origin,false,finished-sent,sent-job.readDone);else{PipelineMetrics.expired.incrementAndGet();PipelineLog.event("dialogue","expired","عادت الترجمة بعد انتهاء عمر السطر",job.source,arabic,null);CardDiagnostics.state("dialogue","عادت ترجمة متأخرة؛ حُفظت في الذاكرة");gate.remember(job.source,arabic);Status.message=selected.cloud()?"تأخرت خدمة الترجمة لهذا السطر؛ حُفظت النتيجة دون عرض حوار قديم.":"النموذج المحلي بطيء لهذا السطر؛ حُفظ دون عرض نص قديم. اضبط أقصى عمر للسطر من سرعة القراءة المحلية.";}}else{PipelineMetrics.superseded.incrementAndGet();PipelineLog.event("dialogue","cancelled","تغيّرت جلسة القراءة قبل اكتمال الطلب",job.source);}}
+    if(!closed&&job.generation==epoch){gate.remember(job.source,arabic);if(getSharedPreferences("reading",0).getBoolean("history",true))DialogueStore.get(this).rememberArea(selected.game,job.source,arabic);cloudFailures=0;Status.cloudMetrics=selected.label()+": "+selected.model+" | استدلال: "+(finished-sent)+" ms | انتظار: "+(sent-job.readDone)+" ms";
+     if(localQueue.current(job)&&presentationInOrder(job.generation,job.readDone)){if(finished-job.captured<=(selected.cloud()?6500:LocalTiming.maxAge(this)))publish(job.source,arabic,job.captured,job.readDone,finished,job.generation,job.origin==null?selected.label():job.origin,false,finished-sent,sent-job.readDone);else{PipelineMetrics.expired.incrementAndGet();PipelineLog.event("dialogue","expired","عادت الترجمة بعد انتهاء عمر السطر",job.source,arabic,null);CardDiagnostics.state("dialogue","عادت ترجمة متأخرة؛ حُفظت في الذاكرة");gate.remember(job.source,arabic);Status.message=selected.cloud()?"تأخرت خدمة الترجمة لهذا السطر؛ حُفظت النتيجة دون عرض حوار قديم.":"النموذج المحلي بطيء لهذا السطر؛ حُفظ دون عرض نص قديم. اضبط أقصى عمر للسطر من سرعة القراءة المحلية.";}}else{PipelineMetrics.superseded.incrementAndGet();PipelineLog.event("dialogue","cancelled","تغيّرت جلسة القراءة قبل اكتمال الطلب",job.source);}}
    });
-  }catch(Exception e){PipelineMetrics.failures.incrementAndGet();PipelineLog.event("dialogue","request_failed","فشل طلب المحرك",job.source,"",PipelineLog.failure(e));ui.post(()->{if(!closed&&job.generation==epoch&&localQueue.current(job)){gate.retry();long delay=1000;if(e instanceof AiClient.Failure){delay=AiClient.retryDelay((AiClient.Failure)e,cloudFailures++);Status.message=((AiClient.Failure)e).getMessage();}else Status.message="تعذرت ترجمة السطر محليًا؛ ستُعاد المحاولة دون تراكم طلبات.";cloudRetryAfter=SystemClock.elapsedRealtime()+delay;CardDiagnostics.state("dialogue",Status.message);}});}finally{ui.post(()->{localQueue.finish(job);drainLocalQueue();});}});
+  }catch(Exception e){PipelineMetrics.failures.incrementAndGet();PipelineLog.event("dialogue","request_failed","فشل طلب المحرك",job.source,"",PipelineLog.failure(e));ui.post(()->{if(!closed&&job.generation==epoch&&localQueue.current(job)){gate.retry();long delay=1000;if(e instanceof AiClient.Failure){AiClient.Failure failure=(AiClient.Failure)e;delay=failure.status==0?0:AiClient.retryDelay(failure,cloudFailures++);Status.message=failure.getMessage();}else Status.message="تعذرت ترجمة السطر محليًا؛ ستُعاد المحاولة دون تراكم طلبات.";cloudRetryAfter=SystemClock.elapsedRealtime()+delay;CardDiagnostics.state("dialogue",Status.message);}});}finally{ui.post(()->{localQueue.finish(job);drainLocalQueue();});}});
  }
  private DialogueRegion.Selection selectDialogue(com.google.mlkit.vision.text.Text result,int width,int height,float[] region){
   if(!DialogueProfile.rdr2(AiPreferences.game(this)))return areas==null?DialogueRegion.select(result,width,height,region,recoveryRegion(region),(text,box)->false):areas.selectDialogue(result,width,height,region,recoveryRegion(region));
@@ -418,16 +420,17 @@ public final class CaptureService extends Service {
   if(!AiPreferences.DEEPL.equals(config.provider)||text.length()<160)return AiClient.translateIndependent(config,text);
   java.util.List<String> chunks=MessageChunks.split(text);java.util.List<String> result=new java.util.ArrayList<>();for(int i=0;i<chunks.size();i+=4){var group=chunks.subList(i,Math.min(chunks.size(),i+4));var values=AiClient.sendManyIndependent(config,group,AiClient.endpoint(config));if(values.size()!=group.size()||values.stream().anyMatch(String::isEmpty))throw new AiClient.Failure("لم تكتمل ترجمة الفقاعة الطويلة؛ ستُعاد المحاولة");result.addAll(values);}return String.join(" ",result);
  }
+ private boolean presentationInOrder(int generation,long readDone){return generation!=lastPresentedGeneration||readDone>=lastPresentedRead;}
  private void publish(String text,String arabic,long captured,long readDone,long translated,int generation,String origin){publish(text,arabic,captured,readDone,translated,generation,origin,true);}
  private void publish(String text,String arabic,long captured,long readDone,long translated,int generation,String origin,boolean releaseFrame){publish(text,arabic,captured,readDone,translated,generation,origin,releaseFrame,-1,0);}
- private void publish(String text,String arabic,long captured,long readDone,long translated,int generation,String origin,boolean releaseFrame,long inferenceMs,long queueMs){
+ private synchronized void publish(String text,String arabic,long captured,long readDone,long translated,int generation,String origin,boolean releaseFrame,long inferenceMs,long queueMs){
   if(!origin.startsWith("تصحيحك المعتمد"))arabic=CommunityCorrections.improve(this,AiPreferences.game(this),text,DialogueProfile.arabic(text,arabic,AiPreferences.game(this)));
   arabic=CaptionPolicy.repetition(text,CaptionPolicy.localize(text,FormalArabic.normalize(arabic)));
   try{
-   if(closed||generation!=epoch||areas!=null&&areas.blocksDialogue()&&!PhoneAreas.dialogue(text))return;
+   if(closed||generation!=epoch||gate.alreadyShown(text)||!presentationInOrder(generation,readDone)||areas!=null&&areas.blocksDialogue()&&!PhoneAreas.dialogue(text))return;
    arabic=DialogueContinuity.uniqueLines(arabic);
    String display=arabic;
-   lastPresentedAt=SystemClock.elapsedRealtime();
+   lastPresentedAt=SystemClock.elapsedRealtime();lastPresentedGeneration=generation;lastPresentedRead=readDone;
    CardDiagnostics.state("dialogue","تُعرض الترجمة");PipelineMetrics.published.incrementAndGet();try{PipelineLog.event("dialogue","displayed","أُرسلت الترجمة للمعاينة والشاشة",text,arabic,new org.json.JSONObject().put("read_ms",readDone-captured).put("queue_ms",queueMs).put("inference_ms",inferenceMs).put("total_ms",translated-captured));}catch(org.json.JSONException ignored){}gate.remember(text,arabic);gate.shown(text);lease.store(text,display,translated);Status.arabic=display;
    if(server!=null){server.subtitle(display,5000);Status.clients=server.clients();}
    if(getSharedPreferences("reading",0).getBoolean("history",true))DialogueStore.get(this).add(engine==null?"":engine.game,getSharedPreferences("reading",0).getString("region","subtitles"),text,arabic,origin,readDone-captured,translated-readDone,translated-captured,inferenceMs,queueMs);

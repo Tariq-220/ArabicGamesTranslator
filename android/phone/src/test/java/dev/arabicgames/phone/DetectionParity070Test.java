@@ -22,6 +22,17 @@ public class DetectionParity070Test {
   String changed="Lucia: Do not bring 3 cars?";assertEquals(changed,c.filter(changed,3200,1));
   assertEquals("Ikaul: A new sentence.",c.filter("Ikaul: A new sentence.",3300,2));
  }
+ @Test public void briefEmptyFrameAndMinorOcrNoiseKeepOneDialogueWording(){
+  DialogueContinuity c=new DialogueContinuity();
+  String first="Lucia: We can still leave from here.";
+  assertEquals(first,c.filter(first,1000,1));
+  assertEquals("",c.filter("",1120,1));
+  assertEquals(first,c.filter("Lucia: We can stiil leave from here.",1230,1));
+  assertEquals(first,c.filter("Lucia: We can still leave from",1330,1));
+  assertEquals("Lucia: We can still leave.",c.filter("Lucia: We can still leave.",1370,1));
+  String newSpeaker="Jason: We can still leave from here.";
+  assertEquals(newSpeaker,c.filter(newSpeaker,1400,1));
+ }
  @Test public void DimPhoneAtEitherHandPositionUsesSeparatedMessages(){
   for(float left:new float[]{.08f,.48f}){List<PhoneAreas.Row> rows=chat(left);assertTrue(PhoneMessageEvidence.coherent(rows,500,700));}
   List<PhoneAreas.Row> paragraph=Arrays.asList(row("Jason",.1f,.1f,.4f),row("This paragraph wraps onto the",.1f,.3f,.7f),row("following line and then the",.1f,.37f,.7f),row("last line of the same paragraph.",.1f,.44f,.7f));

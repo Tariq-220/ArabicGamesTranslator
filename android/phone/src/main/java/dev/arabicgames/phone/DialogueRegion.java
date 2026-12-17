@@ -16,7 +16,7 @@ final class DialogueRegion{
  static int liveSettle(String text,int configured,boolean anchored){
   int settled=settle(text,configured);
   if(anchored&&settled>0&&text.length()<=220&&!text.contains("\n")
-      &&text.trim().split("\\s+").length>=5
+      &&text.trim().split("\\s+").length>=3
       &&!text.matches("(?i).*(?:[,;:]|\\b(?:and|or|but|to|of|the|because|with|for|that|if))$"))return 0;
   return settled;
  }

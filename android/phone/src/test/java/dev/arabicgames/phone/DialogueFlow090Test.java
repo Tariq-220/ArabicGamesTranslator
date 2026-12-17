@@ -23,6 +23,21 @@ public class DialogueFlow090Test {
   assertTrue(PipelineLog.snapshot(context).toString().contains("displayed"));JSONObject local=Status.areaCaptions.get("dialogue");assertNotNull(local);AreaCaptionLayer layer=new AreaCaptionLayer(context);PhoneRepair086Test.layout(layer,1280,720);layer.apply(local);assertTrue(layer.getChildCount()>0);assertTrue(((TextView)layer.getChildAt(0)).getText().toString().contains("الدراجة"));
   String url="http://127.0.0.1:"+relay.getListeningPort()+"/latest?code=12345678";JSONObject data=new JSONObject(new String(new URL(url).openStream().readAllBytes(),StandardCharsets.UTF_8));assertTrue(data.toString().contains("الدراجة"));assertTrue(DialogueStore.get(context).snapshot().toString().contains(selected.text));
  });}
+ @Test public void savedLineKeepsPendingWorkAndRejectsAnOlderPresentation()throws Exception{
+  var controller=Robolectric.buildService(CaptureService.class).create();
+  try{
+   CaptureService service=controller.get();
+   DialogueWorkQueue queue=ReflectionHelpers.getField(service,"localQueue");
+   queue.offer("Jason: Take the old road.",0,10,10);
+   Method ready=CaptureService.class.getDeclaredMethod("publishReady",String.class,String.class,long.class,long.class,int.class,String.class);
+   ready.setAccessible(true);
+   ready.invoke(service,"Lucia: Follow this road.","لوسيا: اتبع هذا الطريق.",30L,40L,0,"ذاكرة الجهاز");
+   assertTrue(Status.arabic.contains("اتبع هذا الطريق"));
+   assertEquals("Jason: Take the old road.",queue.take().source);
+   ready.invoke(service,"Jason: Take the old road.","جيسون: اسلك الطريق القديم.",10L,20L,0,"ذاكرة الجهاز");
+   assertTrue(Status.arabic.contains("اتبع هذا الطريق"));
+  }finally{controller.destroy();}
+ }
  @Test public void providerFailureAndRetryWaitAreVisibleWithoutLeakingKeysOrRepeatingRequests()throws Exception{withProvider(429,(service,calls,relay)->{
   float[] roi=ReadingCards.primary(context);var selected=new DialogueRegion.Selection("Lucia: The purple bicycle is behind the station.","selected",1,1,null,true);service.processRecognized(selected.text,selected,800,110,roi,SystemClock.elapsedRealtime(),0);await(()->PipelineLog.snapshot(context).toString().contains("request_failed"));await(()->ReflectionHelpers.<Long>getField(service,"cloudRetryAfter")>0);String log=PipelineLog.snapshot(context).toString();assertTrue(log.contains("429"));assertFalse(log.contains("dummy-provider-key"));service.processRecognized(selected.text,selected,800,110,roi,SystemClock.elapsedRealtime(),0);assertEquals(1,calls.get());assertTrue(PipelineLog.snapshot(context).toString().contains("retry_wait"));assertTrue(Status.arabic.isEmpty());
  });}

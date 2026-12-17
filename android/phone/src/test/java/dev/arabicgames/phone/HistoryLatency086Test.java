@@ -2,6 +2,16 @@
 package dev.arabicgames.phone;
 import org.junit.Test;import static org.junit.Assert.*;import java.io.*;import java.util.concurrent.*;import java.util.concurrent.atomic.AtomicReference;
 public class HistoryLatency086Test {
+ @Test public void missingOcrPeriodCanReuseMemoryWithoutChangingAQuestion()throws Exception{
+  File file=new File(java.nio.file.Files.createTempDirectory("punctuation-memory").toFile(),"history.json");
+  DialogueStore store=new DialogueStore(file);
+  store.rememberArea("GTA6","Meet with Abe.","قابل آبي.");
+  assertEquals("قابل آبي.",store.remembered("GTA6","Meet with Abe"));
+  assertNull(store.remembered("GTA6","Meet with Abe?"));
+  store.rememberArea("GTA6","Meet with Abe!","اذهب لمقابلة آبي!");
+  assertNull(store.remembered("GTA6","Meet with Abe"));
+  store.flush();
+ }
  @Test public void windowsComparisonRowsAreReusedAcrossRestart()throws Exception{
   File file=new File(java.nio.file.Files.createTempDirectory("windows-history").toFile(),"history.json");
   DialogueStore store=new DialogueStore(file);

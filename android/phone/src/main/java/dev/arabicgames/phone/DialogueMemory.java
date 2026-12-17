@@ -48,6 +48,23 @@ final class DialogueMemory {
         return entries.get(key(game, source));
     }
 
+    synchronized String getWithTerminalPunctuation(String game, String source) {
+        String exact = get(game, source);
+        if (exact != null) return exact;
+        String trimmed = source.trim();
+        if (trimmed.isEmpty() || trimmed.endsWith("?")) return null;
+        String stem = trimmed.replaceFirst("[.!]+$", "");
+        if (stem.isEmpty() || stem.endsWith("?")) return null;
+        String candidate = null;
+        for (String spelling : new String[]{stem, stem + ".", stem + "!"}) {
+            String found = get(game, spelling);
+            if (found == null) continue;
+            if (candidate != null && !candidate.equals(found)) return null;
+            candidate = found;
+        }
+        return candidate;
+    }
+
     synchronized void remember(String game, String source, String arabic) {
         if (game.trim().isEmpty() || source.trim().isEmpty() || source.length() > 1200 || arabic.length() > 1800) return;
         String key = key(game, source);

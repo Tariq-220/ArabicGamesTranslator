@@ -91,6 +91,25 @@ public class MapIsolation0522Test {
         }
     }
 
+    @Test public void pendingNoticeKeepsItsFullDisplayTimeAfterSourceCloses()throws Exception{
+        ReadingCards.save(context,new JSONArray().put(card("notice","notification")));
+        CompletableFuture<String> translation=new CompletableFuture<>();
+        List<JSONObject> events=new ArrayList<>();
+        try(PhoneAreas areas=new PhoneAreas(context,text->translation,events::add,null)){
+            PhoneStability089Test.accept(areas,0,List.of(row("Lucia",.82f,.70f,.86f,.020f,"#CCCCCC"),
+                    row("Can you meet me later?",.81f,.730f,.93f,.019f,"#CCCCCC")));
+            tick(600);
+            PhoneStability089Test.accept(areas,0,List.of());
+            tick(850);
+            translation.complete("هل يمكنك مقابلتي لاحقًا؟");
+            assertTrue(PhoneStability089Test.visible(events).contains("notice"));
+            tick(1600);
+            assertTrue(PhoneStability089Test.visible(events).contains("notice"));
+            tick(700);
+            assertFalse(PhoneStability089Test.visible(events).contains("notice"));
+        }
+    }
+
     @Test public void realPhoneNoticeStaysCompactAndExpiresPromptly()throws Exception{
         ReadingCards.save(context,new JSONArray().put(card("notice","notification").put("notificationHoldMs",1200)));
         List<JSONObject> events=new ArrayList<>();
@@ -99,11 +118,11 @@ public class MapIsolation0522Test {
                     row("Can you meet me later?",.81f,.730f,.93f,.019f,"#CCCCCC")));
             tick(140);
             JSONObject notice=events.get(events.size()-1),box=notice.getJSONObject("output");
-            assertEquals(1200,notice.getInt("duration"));
+            assertEquals(1800,notice.getInt("duration"));
             assertTrue(box.getDouble("right")-box.getDouble("left")<=.137);
             assertTrue(box.getDouble("bottom")<.70);
             PhoneStability089Test.accept(areas,0,List.of());
-            tick(1230);
+            tick(1830);
             assertTrue(PhoneStability089Test.visible(events).isEmpty());
         }
     }

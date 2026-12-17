@@ -45,7 +45,7 @@ final class DialogueStore {
   checkpoint();
   return imported;
  }
- String remembered(String game,String source){return memory.get(game,source);}
+ String remembered(String game,String source){return memory.getWithTerminalPunctuation(game,source);}
  void rememberArea(String game,String source,String arabic){
   if(TranslationQuality.warning(source,arabic).isEmpty()&&!FormalArabic.needsRephrase(source,arabic))
    memory.rememberIfAbsent(game,source,arabic);

@@ -35,13 +35,13 @@ final class AiClient {
   return send(config,source,context,endpoint,false);
  }
  private static String send(AiPreferences.Config config,String source,List<String> context,String endpoint,boolean live)throws Failure{
-  long started=System.nanoTime();try{return sendOnce(config,source,context,endpoint,live?started+2_300_000_000L:0);}catch(Failure error){
+  long started=System.nanoTime();try{return sendOnce(config,source,context,endpoint,live?started+3_500_000_000L:0);}catch(Failure error){
    if(!AiPreferences.DEEPL.equals(config.provider)||!error.fastRetry||System.nanoTime()-started>=1_000_000_000L||Thread.currentThread().isInterrupted())throw error;
    try{Thread.sleep(150);}catch(InterruptedException cancelled){Thread.currentThread().interrupt();throw new Failure("أُلغي الطلب.",0,1000,false,"cancelled");}
    return sendOnce(config,source,context,endpoint,started+1_500_000_000L);
   }
  }
- private static int remaining(long deadline)throws Failure{long ms=(deadline-System.nanoTime())/1_000_000;if(ms<=0)throw new Failure("انتهت مهلة محاولة التعافي.",0,1000,false,"deepl_recovery_timeout");return(int)Math.min(2300,ms);}
+ private static int remaining(long deadline)throws Failure{long ms=(deadline-System.nanoTime())/1_000_000;if(ms<=0)throw new Failure("انتهت مهلة محاولة التعافي.",0,1000,false,"deepl_recovery_timeout");return(int)Math.min(3500,ms);}
  private static String sendOnce(AiPreferences.Config config,String source,List<String> context,String endpoint,long deadline)throws Failure{
   String response=exchange(config,source,context,endpoint,deadline,null);try{return AiRequest.parse(config.provider,response);}catch(Exception error){throw new Failure("أعاد المحرك ردًا غير صالح.",0,1000,false,"invalid_response");}
  }
@@ -56,7 +56,7 @@ final class AiClient {
   HttpURLConnection connection=null;boolean complete=false;
   try{
    connection=(HttpURLConnection)new URL(endpoint).openConnection();connection.setInstanceFollowRedirects(false);
-   connection.setConnectTimeout(deadline==0?3000:Math.min(700,remaining(deadline)));connection.setReadTimeout(deadline==0?5000:remaining(deadline));connection.setRequestMethod("POST");connection.setDoOutput(true);
+   connection.setConnectTimeout(deadline==0?3000:Math.min(1000,remaining(deadline)));connection.setReadTimeout(deadline==0?5000:remaining(deadline));connection.setRequestMethod("POST");connection.setDoOutput(true);
    connection.setRequestProperty("Content-Type","application/json; charset=utf-8");
    if(AiPreferences.DEEPL.equals(config.provider))connection.setRequestProperty("Authorization","DeepL-Auth-Key "+config.key);
    else connection.setRequestProperty(AiPreferences.OPENAI.equals(config.provider)||AiPreferences.LAN.equals(config.provider)?"Authorization":"x-goog-api-key",AiPreferences.OPENAI.equals(config.provider)||AiPreferences.LAN.equals(config.provider)?"Bearer "+config.key:config.key);
