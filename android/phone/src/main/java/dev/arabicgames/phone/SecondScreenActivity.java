@@ -5,6 +5,11 @@ import android.app.AlertDialog;
 import android.content.*;
 import android.graphics.Bitmap;
 import android.os.*;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import java.io.IOException;
+import java.net.DatagramSocket;
 import android.widget.*;
 import com.google.zxing.*;
 import com.google.zxing.common.BitMatrix;
@@ -126,19 +131,49 @@ public final class SecondScreenActivity extends Activity {
   new Thread(()->{
    java.util.Set<String> attempted=new java.util.HashSet<>();
    String message;
-   try{
+   try(DatagramSocket socket=pairingSocket()){
     String ip=dev.arabicgames.TvCodeClient.pair(code,relay.getListeningPort(),candidate->{
      attempted.add(candidate);relay.stageScreen(candidate,code);
-    });
+    },socket);
     relay.confirmScreen(ip,code);
     getSharedPreferences("relay",MODE_PRIVATE).edit().putString("last-screen-code",code).apply();
     message="تم ربط الشاشة";
    }catch(Exception error){
-    message="تعذر الربط؛ افتح Dex على التلفزيون وتحقق من الشبكة أو أدخل رمز الشاشة الجديد";
+    message=vpnActive()?"تعذر الوصول للشاشة محليًا أثناء تشغيل VPN. تحقق من السماح بالشبكة المحلية، أو جرّب عنوان الجوال ورمزه على الشاشة."
+        :"تعذر الربط؛ افتح Dex على التلفزيون وتحقق من الشبكة أو أدخل رمز الشاشة الجديد";
    }finally{for(String ip:attempted)relay.unstageScreen(ip);}
    String result=message;
    ui.post(()->{repairing=false;if(!isDestroyed()&&repairState!=null&&"tv".equals(target))repairState.setText(result);});
   },"tv-code-client").start();
+ }
+ private boolean vpnActive(){
+  ConnectivityManager manager=getSystemService(ConnectivityManager.class);
+  if(manager==null)return false;
+  Network active=manager.getActiveNetwork();
+  NetworkCapabilities capabilities=active==null?null:manager.getNetworkCapabilities(active);
+  return capabilities!=null&&capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN);
+ }
+ private DatagramSocket pairingSocket()throws IOException{
+  DatagramSocket socket=new DatagramSocket();
+  ConnectivityManager manager=getSystemService(ConnectivityManager.class);
+  if(manager==null||!vpnActive())return socket;
+  try{
+   for(Network network:manager.getAllNetworks()){
+    NetworkCapabilities capabilities=manager.getNetworkCapabilities(network);
+    if(capabilities==null||capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)||
+       !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)&&!capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))continue;
+    android.net.LinkProperties links=manager.getLinkProperties(network);
+    if(links==null||links.getLinkAddresses().stream().noneMatch(link->
+       link.getAddress() instanceof java.net.Inet4Address&&dev.arabicgames.Pairing.privateIpv4(link.getAddress().getHostAddress())))continue;
+    // Bind only discovery for the user's local screen. Android can reject the bind for a VPN in lockdown mode.
+    network.bindSocket(socket);
+    return socket;
+   }
+   return socket;
+  }catch(IOException|SecurityException denied){
+   socket.close();
+   return new DatagramSocket();
+  }
  }
  @Override protected void onResume(){super.onResume();ui.removeCallbacks(update);ui.post(update);}
  @Override protected void onPause(){ui.removeCallbacks(update);ui.removeCallbacks(autoRepair);super.onPause();}
