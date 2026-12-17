@@ -56,8 +56,10 @@ final class DialogueMemory {
         writer.execute(() -> append(key, arabic));
     }
 
-    synchronized void rememberIfAbsent(String game,String source,String arabic) {
-        if(!entries.containsKey(key(game,source)))remember(game,source,arabic);
+    synchronized boolean rememberIfAbsent(String game,String source,String arabic) {
+        if(entries.containsKey(key(game,source)))return false;
+        remember(game,source,arabic);
+        return entries.containsKey(key(game,source));
     }
 
     void checkpoint() {

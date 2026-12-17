@@ -26,6 +26,25 @@ final class DialogueStore {
   }
  }
  int importReviewed(String json)throws JSONException{return persistentReviewed.importPack(json);}
+ int importWindowsHistory(BufferedReader input)throws IOException{
+  int imported=0;
+  long characters=0;
+  for(String line;(line=input.readLine())!=null;){
+   characters+=line.length()+1L;
+   if(characters>24_100_000)throw new IOException("History too large");
+   if(line.length()>32_000)continue;
+   try{
+    JSONObject row=new JSONObject(line);
+    String game=row.optString("Game"),source=row.optString("English").trim(),arabic=row.optString("Arabic").trim();
+    if(game.isBlank()||game.length()>200||source.isEmpty()||source.length()>1200||arabic.isEmpty()||arabic.length()>1800
+        ||!row.isNull("Error")&&!row.optString("Error").isBlank()
+        ||!TranslationQuality.warning(source,arabic).isEmpty()||FormalArabic.needsRephrase(source,arabic))continue;
+    if(memory.rememberIfAbsent(game,source,arabic))imported++;
+   }catch(JSONException ignored){}
+  }
+  checkpoint();
+  return imported;
+ }
  String remembered(String game,String source){return memory.get(game,source);}
  void rememberArea(String game,String source,String arabic){
   if(TranslationQuality.warning(source,arabic).isEmpty()&&!FormalArabic.needsRephrase(source,arabic))

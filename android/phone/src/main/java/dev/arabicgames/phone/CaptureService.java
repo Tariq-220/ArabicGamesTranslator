@@ -284,11 +284,16 @@ public final class CaptureService extends Service {
     if(rotation!=0){Matrix m=new Matrix();m.postRotate(rotation);Bitmap rotated=Bitmap.createBitmap(full,0,0,full.getWidth(),full.getHeight(),m,true);if(rotated!=full)full.recycle();full=rotated;}
     if(cropFull&&updatePreview)PhoneVideoPreview.publishBitmap(full);
     float[] region=capturedRegion==null?ReadingCards.primary(s):capturedRegion;
-    if(cropFull)s.readXboxArea(full,SystemClock.elapsedRealtime());
     crop=cropFull?Bitmap.createBitmap(full,(int)(full.getWidth()*region[0]),(int)(full.getHeight()*region[1]),
         Math.max(1,(int)(full.getWidth()*region[2])),Math.max(1,(int)(full.getHeight()*region[3]))):full;
-    if(crop!=full)full.recycle();
-    full=null;Bitmap image=crop;crop=null;s.processBitmap(image,now,generation,region);
+    Bitmap image=crop;crop=null;
+    Bitmap areaFrame=cropFull&&full!=image?full:null;
+    full=null;
+    try{
+     if(cropFull&&areaFrame==null)s.readXboxArea(image,SystemClock.elapsedRealtime());
+     s.processBitmap(image,now,generation,region);
+     if(areaFrame!=null)s.readXboxArea(areaFrame,SystemClock.elapsedRealtime());
+    }finally{if(areaFrame!=null)areaFrame.recycle();}
    }catch(Exception e){if(crop!=null)crop.recycle();if(full!=null)full.recycle();s.busy.set(false);Status.message="تعذرت قراءة إطار Xbox.";}
   });
  }
@@ -354,7 +359,7 @@ public final class CaptureService extends Service {
       CardDiagnostics.state("dialogue","لا توجد ترجمة مراجعة لهذا السطر");
       busy.set(false);return;
      }
-     if(AiPreferences.preferSaved(this)&&getSharedPreferences("reading",0).getBoolean("history",true)){
+     if(AiPreferences.preferSaved(this)){
       String remembered=DialogueStore.get(this).remembered(AiPreferences.game(this),text);
       if(remembered!=null){Status.source=text;publishReady(text,remembered,now,readDone,generation,"ذاكرة الجهاز");return;}
      }
@@ -395,8 +400,7 @@ public final class CaptureService extends Service {
   return known;}
  private String knownArea(String text){
   String reviewed=reviewedArea(text);
-  if(reviewed!=null||AiPreferences.memoryOnly(this)||!AiPreferences.preferSaved(this)
-      ||!getSharedPreferences("reading",0).getBoolean("history",true))return reviewed;
+  if(reviewed!=null||AiPreferences.memoryOnly(this)||!AiPreferences.preferSaved(this))return reviewed;
   return DialogueStore.get(this).remembered(AiPreferences.game(this),text);
  }
  private java.util.concurrent.CompletableFuture<String> translateArea(String text){return translateArea(text,areaWorker);}
@@ -425,10 +429,11 @@ public final class CaptureService extends Service {
    String display=arabic;
    lastPresentedAt=SystemClock.elapsedRealtime();
    CardDiagnostics.state("dialogue","تُعرض الترجمة");PipelineMetrics.published.incrementAndGet();try{PipelineLog.event("dialogue","displayed","أُرسلت الترجمة للمعاينة والشاشة",text,arabic,new org.json.JSONObject().put("read_ms",readDone-captured).put("queue_ms",queueMs).put("inference_ms",inferenceMs).put("total_ms",translated-captured));}catch(org.json.JSONException ignored){}gate.remember(text,arabic);gate.shown(text);lease.store(text,display,translated);Status.arabic=display;
+   if(server!=null){server.subtitle(display,5000);Status.clients=server.clients();}
    if(getSharedPreferences("reading",0).getBoolean("history",true))DialogueStore.get(this).add(engine==null?"":engine.game,getSharedPreferences("reading",0).getString("region","subtitles"),text,arabic,origin,readDone-captured,translated-readDone,translated-captured,inferenceMs,queueMs);
    String context=text+" → "+arabic;synchronized(history){if(history.isEmpty()||!history.peekLast().equals(context)){history.addLast(context);while(history.size()>3)history.removeFirst();}}
    Status.metrics="المصدر: "+origin+" | قراءة: "+(readDone-captured)+" ms | ترجمة: "+(translated-readDone)+" ms | تجهيز السطر: "+(translated-captured)+" ms (لا يشمل بث Xbox / PS5 أو عرض TV)";
-   Status.message="ترجمة نشطة — "+origin;if(server!=null){server.subtitle(display,5000);Status.clients=server.clients();}
+   Status.message="ترجمة نشطة — "+origin;
 
   }finally{if(releaseFrame)busy.set(false);}
  }

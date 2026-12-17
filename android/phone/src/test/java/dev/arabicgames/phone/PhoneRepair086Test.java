@@ -5,6 +5,22 @@ import android.app.Activity;import android.content.*;import android.graphics.*;i
 public class PhoneRepair086Test {
  @Before public void reset(){RuntimeEnvironment.getApplication().getSharedPreferences("reading",0).edit().clear().commit();Status.areaCaptions.clear();CardDiagnostics.reset();}
  static void layout(View v,int w,int h){v.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));v.layout(0,0,w,h);}
+ @Test public void liveCardsUseShortLeasesAndFreshInstallGetsThePhoneLayout()throws Exception{
+  assertTrue(PhoneAreas.liveLease("instructions",15_000)<=2100);
+  assertTrue(PhoneAreas.liveLease("phone",8000)<=3200);
+  assertTrue(PhoneAreas.liveLease("menu",6000)<=3200);
+  JSONArray profile=WindowsLayout.approved(RuntimeEnvironment.getApplication());
+  boolean menu=false,controls=false;
+  for(int index=0;index<profile.length();index++){
+   JSONObject card=profile.getJSONObject(index);
+   if("menu".equals(card.optString("kind")))menu=card.optBoolean("enabled")&&"paddle".equals(card.optString("ocrReader"));
+   if("controls".equals(card.optString("kind")))controls=card.optBoolean("enabled");
+  }
+  assertTrue(menu);
+  assertTrue(controls);
+  assertEquals(0,DialogueRegion.liveSettle("Jason: We can take the shortcut",120,true));
+  assertTrue(DialogueRegion.liveSettle("Jason: We can take the",120,true)>0);
+ }
  @Test public void expandKeepsTheCardEditorVisibleAndHidesTheSettings(){
   try(var cards=Robolectric.buildActivity(ReadingCardsActivity.class).setup()){
    Activity activity=cards.get();View root=activity.getWindow().getDecorView();layout(root,412,892);

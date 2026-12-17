@@ -30,7 +30,19 @@ final class ReadingCards {
   return withGameTip(a);
  }
  static synchronized JSONArray load(Context c){android.content.SharedPreferences p=c.getSharedPreferences("reading",0);try{String raw=p.getString(KEY,null);if(raw!=null){if(!p.getBoolean("baseline-065",false))p.edit().putString("cards-before-065",raw).putString("cards-baseline-previous-v1",p.getString(BASE,raw)).putString(BASE,raw).putBoolean("baseline-065",true).apply();JSONArray saved=new JSONArray(raw);if(!p.getBoolean("tip-card-added",false)){withGameTip(saved);p.edit().putString(KEY,saved.toString()).putBoolean("tip-card-added",true).apply();}return saved;}JSONArray a=withGameTip(p.contains("region")?defaults(c):WindowsLayout.approved(c));p.edit().putString(KEY,a.toString()).putString(BASE,a.toString()).putBoolean("baseline-065",true).putBoolean("tip-card-added",true).apply();return a;}catch(JSONException e){try{return defaults(c);}catch(JSONException impossible){return new JSONArray();}}}
- static synchronized void adoptApprovedOnce(Context c){android.content.SharedPreferences p=c.getSharedPreferences("reading",0);if(p.getBoolean("dex-approved-profile-v1",false)||!GameNames.key(AiPreferences.game(c)).equals("gta6"))return;try{JSONArray approved=WindowsLayout.approved(c);String previous=p.getString(KEY,null);android.content.SharedPreferences.Editor edit=p.edit();if(previous!=null)edit.putString("cards-before-dex-v1",previous).putString("baseline-before-dex-v1",p.getString(BASE,previous));edit.putString(KEY,approved.toString()).putString(BASE,approved.toString()).putBoolean("baseline-065",true).putBoolean("dex-approved-profile-v1",true).apply();}catch(JSONException ignored){}}
+ static synchronized void adoptApprovedOnce(Context c){
+  android.content.SharedPreferences prefs=c.getSharedPreferences("reading",0);
+  if(prefs.getBoolean("dex-phone-profile-v2",false)||!GameNames.key(AiPreferences.game(c)).equals("gta6"))return;
+  try{
+   JSONArray approved=WindowsLayout.approved(c);
+   String previous=prefs.getString(KEY,null);
+   JSONArray old=WindowsLayout.approved(c,"default-reading-layout.json");
+   boolean unchanged=previous==null||previous.equals(old.toString())||previous.equals(withGameTip(old).toString());
+   android.content.SharedPreferences.Editor edit=prefs.edit().putBoolean("dex-phone-profile-v2",true).putBoolean("dex-approved-profile-v1",true);
+   if(unchanged)edit.putString(KEY,approved.toString()).putString(BASE,approved.toString()).putBoolean("baseline-065",true).putBoolean("tip-card-added",true);
+   edit.apply();
+  }catch(JSONException ignored){}
+ }
  static synchronized void save(Context c,JSONArray cards){c.getSharedPreferences("reading",0).edit().putString(KEY,cards.toString()).apply();CaptureService.readingCardsChanged();}
  static void baseline(Context c,JSONArray cards){android.content.SharedPreferences p=c.getSharedPreferences("reading",0);p.edit().putString("cards-baseline-previous-v1",p.getString(BASE,"")).putString(BASE,cards.toString()).apply();}
  static JSONObject restore(Context c,String id){try{JSONArray a=new JSONArray(c.getSharedPreferences("reading",0).getString(BASE,"[]"));for(int i=0;i<a.length();i++)if(id.equals(a.getJSONObject(i).optString("id")))return a.getJSONObject(i);}catch(JSONException ignored){}return null;}

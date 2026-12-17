@@ -33,11 +33,13 @@ public final class XboxActivity extends Activity {
  private final BroadcastReceiver screenPower=new BroadcastReceiver(){
   @Override public void onReceive(Context context,Intent intent){
    if(lockedSession()){
-    if(Intent.ACTION_SCREEN_ON.equals(intent.getAction()))wakeRecoveryUntil=SystemClock.elapsedRealtime()+5000;
+    wakeRecoveryUntil=SystemClock.elapsedRealtime()+5000;
+    requestId++;pending=false;drainingFrame=false;nextFrameAt=0;
     ui.removeCallbacks(backgroundPause);
     pauseForBackground();
    }else if(!resumed&&!toolsOpen){
-    pauseForBackground();
+    ui.removeCallbacks(backgroundPause);
+    ui.postDelayed(backgroundPause,600);
    }
   }
  };
@@ -46,9 +48,10 @@ public final class XboxActivity extends Activity {
  private boolean keepAtLock(){return getSharedPreferences("reading",0).getBoolean("screenOffXbox",true);}
  private boolean lockedSession(){
   return !destroyed&&lockEligible&&reading.requested()&&keepAtLock()
-    &&ReadingOptions.translationEnabled(this)&&CaptureService.xboxSessionAvailable()&&lockSurface(
+    &&ReadingOptions.translationEnabled(this)&&CaptureService.xboxSessionAvailable()
+    &&(proximity!=null&&proximity.covered()||lockSurface(
         getSystemService(PowerManager.class).isInteractive(),
-        getSystemService(android.app.KeyguardManager.class).isKeyguardLocked());
+        getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()));
  }
  static boolean lockSurface(boolean interactive,boolean keyguard){return !interactive||keyguard;
  }
@@ -76,8 +79,8 @@ public final class XboxActivity extends Activity {
    if(now-audioAt>700){applyAudio();audioAt=now;}
   }
   boolean statusOnly=!locked&&resumed&&!reading.requested()&&!ReadingCardsActivity.previewActive&&now-lastXboxProbe>=1400;
-  if(!pending&&(statusOnly||reading.active()&&ReadingOptions.translationEnabled(XboxActivity.this)&&CaptureService.acceptsDirect()||!locked&&ReadingCardsActivity.previewActive)&&isXbox(browser.getUrl())){
-   boolean drainOnly=drainingFrame&&now<nextFrameAt;
+  if(!pending&&(statusOnly||reading.active()&&ReadingOptions.translationEnabled(XboxActivity.this)&&(drainingFrame||CaptureService.acceptsDirect())||!locked&&ReadingCardsActivity.previewActive)&&isXbox(browser.getUrl())){
+   boolean drainOnly=drainingFrame&&(now<nextFrameAt||!CaptureService.acceptsDirect())&&!(ReadingCardsActivity.previewActive&&!locked);
    float[] captureBounds=drainOnly?null:CaptureService.dialogueBoundsForFrame();
    if(statusOnly)lastXboxProbe=now;
    else if(!drainOnly)nextFrameAt=now+captureDelay();
@@ -134,7 +137,19 @@ public final class XboxActivity extends Activity {
  static boolean fullFrameForCapture(){return ReadingCardsActivity.previewActive||CaptureService.needsAuxiliaryFrame();}
  private static boolean isXbox(String url){try{Uri u=Uri.parse(url);String h=u.getHost();return "https".equals(u.getScheme())&&h!=null&&(h.equals("xbox.com")||h.endsWith(".xbox.com"));}catch(Exception e){return false;}}
  @Override public void onCreate(Bundle saved){super.onCreate(saved);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);getWindow().setStatusBarColor(Ui.BG);getWindow().setNavigationBarColor(Ui.BG);
-  LiveTools.attach(this);proximity=new ProximityDisplay(this);
+  LiveTools.attach(this);proximity=new ProximityDisplay(this,()->{
+   if(destroyed||browser==null||!reading.requested())return;
+   if(lockedSession()){
+    wakeRecoveryUntil=SystemClock.elapsedRealtime()+5000;
+    requestId++;pending=false;drainingFrame=false;nextFrameAt=0;
+    ui.removeCallbacks(backgroundPause);
+    pauseForBackground();
+   }else if(resumed){
+    releaseLockedWake();
+    browser.updatePlaybackVisibility();
+    ui.removeCallbacks(poll);ui.post(poll);
+   }
+  });
   IntentFilter powerEvents=new IntentFilter(Intent.ACTION_SCREEN_OFF);
   powerEvents.addAction(Intent.ACTION_SCREEN_ON);
   powerEvents.addAction(Intent.ACTION_USER_PRESENT);
@@ -247,11 +262,11 @@ public final class XboxActivity extends Activity {
  private void displayOptions(){
   String[] choices={proximity.active()?"إيقاف حساس القرب":"إطفاء الشاشة بحساس القرب — تجريبي","تعتيم OLED أسود — الشاشة تبقى مشغلة"};
   new AlertDialog.Builder(this).setTitle("شاشة الجوال أثناء الترجمة").setItems(choices,(dialog,which)->{
-   if(which==1){proximity.stop();enterDarkMode();return;}
-   if(proximity.active()){proximity.stop();Status.message="أُوقف وضع حساس القرب.";return;}
+   if(which==1){proximity.stop();proximityButton.setSelected(false);enterDarkMode();return;}
+   if(proximity.active()){proximity.stop();proximityButton.setSelected(false);Status.message="أُوقف وضع حساس القرب.";return;}
    if(!proximity.supported()){new AlertDialog.Builder(this).setMessage("النظام لا يعلن دعم إطفاء الشاشة بحساس القرب. يمكنك استخدام التعتيم الأسود.").setPositiveButton("حسنًا",null).show();return;}
    new AlertDialog.Builder(this).setTitle("تجربة حساس القرب").setMessage("ابدأ الترجمة أولًا. بعد التفعيل غطِّ حساس القرب أعلى الهاتف؛ النظام يطفئ اللوحة ويعيدها عند كشف الحساس، بدون قفل الجهاز. اختبر وصول ترجمة جديدة للتلفزيون لمدة دقيقة. استمرار فيديو Xbox أثناء الإطفاء يعتمد على جهازك. الخروج من التطبيق يلغي الوضع. لا تضغط زر القفل.")
-    .setPositiveButton("تفعيل",(d,w)->{exitDarkMode();Status.message=proximity.start()?"حساس القرب مفعّل: غطِّ الحساس لإطفاء اللوحة؛ اكشفه لإعادتها.":"تعذر تفعيل حساس القرب على هذا الجهاز.";}).setNegativeButton("إلغاء",null).show();
+    .setPositiveButton("تفعيل",(d,w)->{exitDarkMode();boolean enabled=proximity.start();proximityButton.setSelected(enabled);Status.message=enabled?"حساس القرب مفعّل: غطِّ الحساس لإطفاء اللوحة؛ اكشفه لإعادتها.":"تعذر تفعيل حساس القرب على هذا الجهاز.";}).setNegativeButton("إلغاء",null).show();
   }).show();
  }
  void enterDarkMode(){

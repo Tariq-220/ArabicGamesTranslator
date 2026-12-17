@@ -23,7 +23,7 @@ final class PhoneAreas implements AutoCloseable {
  PhoneAreas(Context c,Function<String,CompletableFuture<String>> translate,Consumer<JSONObject> output){this(c,translate,output,TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS));}
  PhoneAreas(Context c,Function<String,CompletableFuture<String>> translate,Consumer<JSONObject> output,TextRecognizer reader){context=c.getApplicationContext();this.translate=translate;this.output=output;this.reader=reader;reload();}
  synchronized void reload(){String key=AiPreferences.game(context)+"|"+AiPreferences.provider(context);try{key+="|"+AiPreferences.read(context).model;}catch(Exception ignored){}if(!memoryKey.equals(key)){for(State old:states)clear(old);states.clear();clearMapEvidence();memoryKey=key;cache.clear();try{JSONObject saved=new JSONObject(context.getSharedPreferences("area-memory",0).getString(memoryKey,"{}"));Iterator<String> keys=saved.keys();while(keys.hasNext()&&cache.size()<128){String k=keys.next(),value=saved.optString(k);if(!value.isEmpty()&&!FormalArabic.needsRephrase(k,value))cache.put(k,value);}}catch(JSONException ignored){}}List<State> updated=new ArrayList<>();JSONArray cards=ReadingCards.load(context);String scene=ReadingCards.phoneScene(context);for(int i=0;i<cards.length();i++){JSONObject c=cards.optJSONObject(i);if(ReadingOptions.onlyDialogue(context)||c==null||!c.optBoolean("enabled")||"dialogue".equals(c.optString("kind")))continue;if(!"auto".equals(scene)&&"phone".equals(c.optString("kind"))&&!scene.equals(c.optString("id")))continue;State same=null;for(State old:states)if(old.card.optString("id").equals(c.optString("id"))&&old.card.toString().equals(c.toString())){same=old;break;}updated.add(same==null?new State(c):same);}for(State old:states)if(!updated.contains(old))clear(old);states.clear();states.addAll(updated);}
- private static final int CARD_LEASE_MS=15000;
+
  private static final long MAP_EVIDENCE_MS=2300;
  private long mapSeen=-1;
  private State mapObserver;
@@ -183,6 +183,7 @@ final class PhoneAreas implements AutoCloseable {
       &&s.rows.stream().allMatch(row->!row.text.isEmpty()))return Math.max(interval,1400);
   if(warm)return Math.max(interval,650);
   if(s==phoneOwner&&interval==450)return 280;
+  if(!s.visible||s.awaitingVisual)return Math.min(interval,400);
   return interval;
  }
  private void accept(State s,long generation,List<Row> found){accept(s,generation,found,null);}
@@ -313,6 +314,8 @@ final class PhoneAreas implements AutoCloseable {
    }
   }
   String page=phone&&rows.get(0).heading?key(rows.get(0).source):"";
+  if("instructions".equals(kind)&&s.visible&&rows.stream().noneMatch(row->
+      s.rows.stream().anyMatch(old->sameMapLine(row,old))))clear(s);
   if(!s.page.isEmpty()&&!page.isEmpty()&&!s.page.equals(page)){
    if(thread==null){
     if(!page.equals(s.pendingPage)){s.pendingPage=page;s.pendingPageAt=now;return;}
@@ -434,7 +437,7 @@ final class PhoneAreas implements AutoCloseable {
   boolean phone="phone".equals(kind);
   boolean brief="notification".equals(kind)||"tip".equals(kind);
   long grace=brief?shortLease(s):phone?Math.max(300,ReadingCards.phoneGoneMs(s.card)):
-      LabelPlacement.applies(kind)?250:500;
+      LabelPlacement.applies(kind)?250:"instructions".equals(kind)?350:500;
   if("tip".equals(kind)){
    if(s.visible&&now<s.lastPublish+tipLease(s))return;
    if(!s.visible&&now-s.seen<3000)return;
@@ -442,7 +445,7 @@ final class PhoneAreas implements AutoCloseable {
   long missingFor=brief?now-s.seen:0;
   if(brief&&missingFor>=grace){clear(s);return;}
   if(s.missedFrames++==0)s.missingSince=now;
-  if(s.missedFrames<2&&s.visible&&!brief&&!phone)return;
+  if(s.missedFrames<2&&s.visible&&!brief&&!phone&&!"instructions".equals(kind))return;
   if(s.missingClear!=null)return;
   long generation=s.generation;
   s.missingClear=()->{synchronized(PhoneAreas.this){
@@ -531,6 +534,8 @@ final class PhoneAreas implements AutoCloseable {
   }
  }
  private void publish(State s){
+  String cardKind=s.card.optString("kind");
+  if(("instructions".equals(cardKind)||"phone".equals(cardKind))&&SystemClock.elapsedRealtime()-s.seen>1750)return;
   if(s.awaitingVisual||s.imageReadAt>0&&SystemClock.elapsedRealtime()-(s.witnesses.isEmpty()?s.imageReadAt:s.lastVisualMatchAt)>950)return;
   if(("phone".equals(s.card.optString("kind"))&&s!=phoneOwner&&!s.card.optBoolean("independent"))||s.missingSince>0||s.rows.stream().noneMatch(r->!r.text.isEmpty()&&!r.heading))return;
   try{
@@ -596,7 +601,7 @@ final class PhoneAreas implements AutoCloseable {
     appearance.put("backdrop","source").put("accent",false);
    }
    String signature=String.valueOf(panel)+output+appearance+font+s.card.optInt("background",72);long now=SystemClock.elapsedRealtime();if(signature.equals(s.rendered)&&now-s.lastPublish<(phone?500:1100))return;s.rendered=signature;s.lastPublish=now;
-   int duration=phone?Math.min(8500,Math.max(5000,s.card.optInt("durationMs",6500))):"map".equals(kind)?Math.max(3100,s.card.optInt("intervalMs",450)+1000):Math.max(CARD_LEASE_MS,s.card.optInt("durationMs",5000));
+   int duration=liveLease(kind,s.card.optInt("durationMs",5000));
    if(phone&&!legacyCleared){
     legacyCleared=true;
     for(String oldId:new String[]{"car-phone","bike-phone"})
@@ -788,11 +793,18 @@ final class PhoneAreas implements AutoCloseable {
   s.rendered=signature;s.lastPublish=now;s.visible=true;s.labelBoxes=placed;
   PipelineLog.event(s.card.optString("id"),"card_displayed","أُرسلت التسميات للعرض",s.candidate,translated.toString(),null);
   s.lastPayload=new JSONObject().put("id",s.card.getString("id")).put("revision",REVISIONS.incrementAndGet())
-      .put("text",translated.toString()).put("duration",Math.max(3100,s.card.optInt("intervalMs",450)+1000))
+      .put("text",translated.toString()).put("duration",liveLease(s.card.optString("kind"),3100))
       .put("output",ReadingCards.box(0,0,1,1)).put("fontSize",font).put("background",overlay?94:0)
       .put("appearance",appearance).put("panel",panel);
   output.accept(s.lastPayload);
   CardDiagnostics.state(s.card.optString("id"),"أُرسلت الترجمة للعرض");
+ }
+ static int liveLease(String kind,int configured){
+  return switch(kind){
+   case "instructions" -> Math.min(2100,Math.max(1600,configured));
+   case "phone","map","menu","controls" -> Math.min(3200,Math.max(2400,configured));
+   default -> Math.min(15000,Math.max(1200,configured));
+  };
  }
  private void renew(State state,long now){
   try{

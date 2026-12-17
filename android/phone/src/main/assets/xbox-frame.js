@@ -41,7 +41,7 @@
   const mode = window.__arabicRegion || 'subtitles';
   const full = !!window.__arabicCardsFull;
   const rect = full ? [0,0,1,1] : Array.isArray(window.__arabicBounds) && window.__arabicBounds.length === 4 && window.__arabicBounds.every(Number.isFinite) ? window.__arabicBounds : mode === 'phoneRight' ? [.55,.08,.44,.89] : mode === 'phoneLeft' ? [.01,.08,.44,.89] : mode === 'all' ? [0,0,1,1] : mode === 'left' ? [0,0,.65,1] : mode === 'right' ? [.35,0,.65,1] : [.10,.62,.80,.35];
-  const count = [qualityFrames, playbackTime, ...rect].join(':');
+  const count = [locked ? 1 : 0, qualityFrames, playbackTime, ...rect].join(':');
   let state = window.__arabicGameReader;
   if (!state || state.video !== video || state.stream !== video.srcObject) {
     if (video.style) {
