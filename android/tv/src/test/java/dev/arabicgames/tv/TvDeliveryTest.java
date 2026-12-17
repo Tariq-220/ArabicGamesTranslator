@@ -16,6 +16,21 @@ import static org.junit.Assert.*;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk=35,qualifiers="w960dp-h540dp-land-television")
 public class TvDeliveryTest {
+ @Test public void manualPairingSplitsSavedPortAndAcceptsNumericEntry(){
+  try(var activity=Robolectric.buildActivity(MainActivity.class).setup()){
+   MainActivity tv=activity.get();
+   org.robolectric.util.ReflectionHelpers.callInstanceMethod(tv,"showEndpoint",
+       org.robolectric.util.ReflectionHelpers.ClassParameter.from(String.class,"192.168.1.23:8960"));
+   EditText address=tv.findViewById(android.R.id.content).findViewWithTag("pairing-host");
+   EditText port=tv.findViewById(android.R.id.content).findViewWithTag("pairing-port");
+   assertEquals("192.168.1.23",address.getText().toString());
+   assertEquals("8960",port.getText().toString());
+   assertEquals(android.text.InputType.TYPE_CLASS_NUMBER,port.getInputType());
+   assertEquals("192.168.1.23:8960",(String)org.robolectric.util.ReflectionHelpers.callInstanceMethod(tv,"connectionAddress"));
+   port.setText("");
+   assertEquals("192.168.1.23:8787",(String)org.robolectric.util.ReflectionHelpers.callInstanceMethod(tv,"connectionAddress"));
+  }
+ }
  @Test public void actualHttpSubtitleReachesTheVisibleTvCaption()throws Exception{
   String arabic="وصلت الترجمة العربية من الجوال.";
   ServerSocket server=new ServerSocket(0);final String endpoint=TestLanAddress.endpoint(server.getLocalPort());AtomicReference<Throwable> failure=new AtomicReference<>();

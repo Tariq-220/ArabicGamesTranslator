@@ -36,7 +36,7 @@ public final class MainActivity extends Activity {
  private View earlyCover;
  private TvView tv;private LinearLayout panel,connectionPanel;private ScrollView panelWindow;private View panelGlow;
  private TextView subtitle,status,received,hdmiStatus;private Button menuHandle;private int swallowedKey=-1;private android.window.OnBackInvokedCallback backCallback;
- private EditText host,code;private Spinner input;private CheckBox desktop,audio;
+ private EditText host,port,code;private Spinner input;private CheckBox desktop,audio;
  private AudioManager audioManager;private AudioFocusRequest audioFocus;
  private final Handler ui=new Handler(Looper.getMainLooper());
  private final List<TvInputInfo> inputs=new ArrayList<>();
@@ -66,10 +66,17 @@ public final class MainActivity extends Activity {
   button(panel,"اكتشاف الجوال أو الكمبيوتر",this::discoverDesktop);
   button(panel,"إصلاح الاتصال",this::repairConnection);
   button(panel,"إعدادات الربط ▾",()->{connectionPanel.setVisibility(connectionPanel.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);if(connectionPanel.getVisibility()==View.VISIBLE)host.requestFocus();});
-  connectionPanel=column();host=new EditText(this);host.setHint("عنوان الجوال مثل 192.168.0.118");host.setTextSize(14);host.setSingleLine();host.setTextDirection(View.TEXT_DIRECTION_LTR);host.setInputType(InputType.TYPE_CLASS_PHONE);host.setText(getPreferences(0).getString("host",""));connectionPanel.addView(host);
+  connectionPanel=column();host=new EditText(this);host.setHint("عنوان الجوال مثل 192.168.0.118");host.setTextSize(14);host.setSingleLine();host.setTextDirection(View.TEXT_DIRECTION_LTR);host.setInputType(InputType.TYPE_CLASS_PHONE);host.setTag("pairing-host");connectionPanel.addView(host);
+  port=new EditText(this);port.setHint("المنفذ (8787 افتراضيًا)");port.setTextSize(14);port.setSingleLine();port.setTextDirection(View.TEXT_DIRECTION_LTR);port.setInputType(InputType.TYPE_CLASS_NUMBER);port.setTag("pairing-port");connectionPanel.addView(port);
+  showEndpoint(getPreferences(0).getString("host",""));
   code=new EditText(this);code.setHint("رمز الربط — 8 أرقام");code.setTextSize(14);code.setSingleLine();code.setTextDirection(View.TEXT_DIRECTION_LTR);code.setInputType(InputType.TYPE_CLASS_NUMBER);code.setText(getPreferences(0).getString("code",""));connectionPanel.addView(code);
   desktop=new CheckBox(this);desktop.setText("مصدر كمبيوتر (بدون رمز الجوال)");desktop.setTextSize(12);desktop.setOnCheckedChangeListener((b,c)->code.setEnabled(!c));desktop.setChecked(getPreferences(0).getBoolean("desktop",false));connectionPanel.addView(desktop);
   button(connectionPanel,"حفظ وربط الجوال",this::connect);panel.addView(connectionPanel);
+  button(connectionPanel,"إرسال طلب موافقة للجوال",()->{
+   String address=connectionAddress();
+   if(address==null){status.setText("أدخل عنوان الجوال أولًا. اترك المنفذ فارغًا إذا كان 8787.");return;}
+   pairPhone(address);
+  });
   connectionPanel.setVisibility(host.getText().toString().isEmpty()||!desktop.isChecked()&&!Pairing.validCode(code.getText().toString())?View.VISIBLE:View.GONE);
   input=new Spinner(this);refreshInputs();panel.addView(input);hdmiStatus=label("اختر HDMI ثم عرض اللعبة.",12);panel.addView(hdmiStatus);
   button(panel,"عرض اللعبة عبر HDMI",()->{if(tune())hidePanel();});
@@ -139,7 +146,7 @@ public final class MainActivity extends Activity {
  private LinearLayout actionRow(){LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);return row;}
  private void showScreenCode(){
   if(desktopPairing!=null)desktopPairing.close();if(pairingLock!=null&&pairingLock.isHeld())pairingLock.release();try{android.net.wifi.WifiManager wifi=(android.net.wifi.WifiManager)getApplicationContext().getSystemService(WIFI_SERVICE);if(wifi!=null){pairingLock=wifi.createMulticastLock("arabicgames-pairing");pairingLock.setReferenceCounted(false);pairingLock.acquire();}}catch(RuntimeException ignored){}String generated=Pairing.createCode();screenCode.setText("رمز الشاشة: "+generated+" · صالح 5 دقائق");
-  try{desktopPairing=new DesktopPairing(generated,8789,(address,phone)->ui.post(()->{if(destroyed)return;screenCode.setText("✓ تم استخدام رمز الشاشة");if(pairingLock!=null&&pairingLock.isHeld())pairingLock.release();if(phone){host.setText(address);code.setText(generated);desktop.setChecked(false);connect();}else useDesktop(address);}));}
+  try{desktopPairing=new DesktopPairing(generated,8789,(address,phone)->ui.post(()->{if(destroyed)return;screenCode.setText("✓ تم استخدام رمز الشاشة");if(pairingLock!=null&&pairingLock.isHeld())pairingLock.release();if(phone){showEndpoint(address);code.setText(generated);desktop.setChecked(false);connect();}else useDesktop(address);}));}
   catch(Exception e){if(pairingLock!=null&&pairingLock.isHeld())pairingLock.release();screenCode.setText("تعذر فتح اقتران الرمز؛ الاكتشاف والربط اليدوي متاحان.");}
  }
  private void discoverDesktop(){
@@ -159,14 +166,14 @@ public final class MainActivity extends Activity {
   status.setText("افتح تطبيق الجوال ووافق على رمز الربط: "+ticket.substring(0,6));
   new Thread(()->{for(int n=0;n<70&&!destroyed&&attempt==pairingAttempt;n++){
    HttpURLConnection c=null;try{
-    c=(HttpURLConnection)new URL(LanEndpoint.origin(address)+"/pair?ticket="+ticket).openConnection();c.setConnectTimeout(1500);c.setReadTimeout(1500);c.setInstanceFollowRedirects(false);
+    c=(HttpURLConnection)new URL(LanEndpoint.origin(address)+"/pair?ticket="+ticket).openConnection(Proxy.NO_PROXY);c.setConnectTimeout(1500);c.setReadTimeout(1500);c.setInstanceFollowRedirects(false);
     if(c.getResponseCode()!=200)break;String body;try(InputStream in=c.getInputStream()){ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[128];int count;while((count=in.read(b))!=-1){out.write(b,0,count);if(out.size()>1024)throw new IOException();}body=out.toString("UTF-8");}
-    String paired=new JSONObject(body).optString("code","");if(Pairing.validCode(paired)){ui.post(()->{if(destroyed||attempt!=pairingAttempt)return;host.setText(address);code.setText(paired);desktop.setChecked(false);connect();});return;}
+    String paired=new JSONObject(body).optString("code","");if(Pairing.validCode(paired)){ui.post(()->{if(destroyed||attempt!=pairingAttempt)return;showEndpoint(address);code.setText(paired);desktop.setChecked(false);connect();});return;}
     Thread.sleep(750);
    }catch(Exception e){break;}finally{if(c!=null)c.disconnect();}
   }ui.post(()->{if(!destroyed&&attempt==pairingAttempt)status.setText("لم يكتمل الربط. افتح الجوال ووافق على الرمز، ثم أعد الاكتشاف.");});},"pair-phone").start();
  }
- private void useDesktop(String address){host.setText(address);desktop.setChecked(true);connect();}
+ private void useDesktop(String address){showEndpoint(address);desktop.setChecked(true);connect();}
  private void refreshInputs(){
   inputs.clear();List<String> labels=new ArrayList<>();TvInputManager manager=(TvInputManager)getSystemService(TV_INPUT_SERVICE);
   List<TvInputInfo> list=manager==null?null:manager.getTvInputList();if(list!=null)for(TvInputInfo i:list)if(i.getType()==TvInputInfo.TYPE_HDMI&&i.isPassthroughInput()){inputs.add(i);labels.add(i.loadLabel(this).toString());}
@@ -204,12 +211,24 @@ public final class MainActivity extends Activity {
 
  private void restoreAudio(){if(tv==null||audio==null)return;if(!resumed){tv.setStreamVolume(0f);return;}if(audio.isChecked()){audioManager.requestAudioFocus(audioFocus);tv.setStreamVolume(1f);}else{tv.setStreamVolume(0f);audioManager.abandonAudioFocusRequest(audioFocus);}}
  private void repairConnection(){
-  if(LanEndpoint.valid(host.getText().toString().trim())&&(desktop.isChecked()||Pairing.validCode(code.getText().toString().trim())))connect();else discoverDesktop();
+  if(connectionAddress()!=null&&(desktop.isChecked()||Pairing.validCode(code.getText().toString().trim())))connect();else discoverDesktop();
+ }
+ private void showEndpoint(String endpoint){
+  String address=LanEndpoint.authority(endpoint);
+  if(address==null){host.setText("");port.setText("");return;}
+  int delimiter=address.indexOf(':');
+  host.setText(address.substring(0,delimiter));
+  String servicePort=address.substring(delimiter+1);
+  port.setText("8787".equals(servicePort)?"":servicePort);
+ }
+ private String connectionAddress(){
+  String address=host.getText().toString().trim(),servicePort=port.getText().toString().trim();
+  return LanEndpoint.authority(servicePort.isEmpty()||address.substring(address.startsWith("http://")?7:0).indexOf(':')>=0?address:address+":"+servicePort);
  }
  private void connect(){
+  String address=connectionAddress(),pair=desktop.isChecked()?null:code.getText().toString().trim();
+  if(address==null||(pair!=null&&!Pairing.validCode(pair))){status.setText("تحقق من عنوان الجوال والمنفذ ورمز الربط المكوّن من 8 أرقام.");return;}
   if(areaLayer!=null)areaLayer.clearAll();
-  String address=host.getText().toString().trim(),pair=desktop.isChecked()?null:code.getText().toString().trim();
-  if(!LanEndpoint.valid(address)||(pair!=null&&!Pairing.validCode(pair))){status.setText("أدخل IPv4 محليًا ورمز الجوال كاملًا.");return;}
   getPreferences(0).edit().putString("host",address).putString("code",pair==null?"":pair).putBoolean("desktop",desktop.isChecked()).apply();int generation=++session;HttpURLConnection old=connection;if(old!=null)old.disconnect();status.setText(desktop.isChecked()?"جارٍ إعادة ربط الكمبيوتر المحفوظ…":"جارٍ إعادة ربط الجوال المحفوظ…");acceptedRevision=0;if(pollTask!=null)pollTask.cancel(false);if(pollingConnection!=null)pollingConnection.disconnect();
   if(pair!=null)pollTask=poller.scheduleWithFixedDelay(()->pollLatest(address,pair,generation),0,500,TimeUnit.MILLISECONDS);
   new Thread(()->receive(address,pair,generation),"phone-subtitles").start();
@@ -217,8 +236,8 @@ public final class MainActivity extends Activity {
  private void receive(String address,String pair,int generation){int retry=250,failedConnections=0;boolean searched=false;
   while(!destroyed&&generation==session){HttpURLConnection conn=null;
    try{
-    conn=(HttpURLConnection)new URL(LanEndpoint.origin(address)+"/events"+(pair==null?"":"?code="+pair+"&receiver="+receiverId)).openConnection();connection=conn;conn.setConnectTimeout(4000);conn.setReadTimeout(45000);conn.setRequestProperty("Accept","text/event-stream");
-    int result=conn.getResponseCode();if(result==403){post(generation,()->{status.setText("رمز الربط غير صحيح؛ حدّثه من إعدادات الربط.");connectionPanel.setVisibility(View.VISIBLE);});return;}
+    conn=(HttpURLConnection)new URL(LanEndpoint.origin(address)+"/events"+(pair==null?"":"?code="+pair+"&receiver="+receiverId)).openConnection(Proxy.NO_PROXY);connection=conn;conn.setConnectTimeout(4000);conn.setReadTimeout(45000);conn.setRequestProperty("Accept","text/event-stream");conn.setInstanceFollowRedirects(false);
+    int result=conn.getResponseCode();if(result==403){rejectPairing(generation);return;}
     if(result!=200)throw new IOException("HTTP "+result);retry=250;failedConnections=0;post(generation,()->{status.setText("✓ متصل. الترجمة تظهر فوق اللعبة.");connectionPanel.setVisibility(View.VISIBLE);});
     try(BufferedReader lines=new BufferedReader(new InputStreamReader(conn.getInputStream(),StandardCharsets.UTF_8))){String event="",data="",line;
      while(!destroyed&&generation==session&&(line=lines.readLine())!=null){
@@ -238,9 +257,16 @@ public final class MainActivity extends Activity {
    finally{if(conn!=null)conn.disconnect();}if(destroyed||generation!=session)return;try{Thread.sleep(retry);}catch(InterruptedException e){return;}retry=Math.min(2500,retry*2);
   }
  }
+ private void rejectPairing(int generation){
+  post(generation,()->{
+   if(pollTask!=null)pollTask.cancel(false);
+   status.setText("رفض الجوال رمز الربط. استخدم رمز الجوال للربط اليدوي أو اعرض رمز شاشة جديدًا للاقتران.");
+   connectionPanel.setVisibility(View.VISIBLE);
+  });
+ }
  private void pollLatest(String address,String pair,int generation){
   if(destroyed||session!=generation)return;HttpURLConnection c=null;
-  try{c=(HttpURLConnection)new URL(LanEndpoint.origin(address)+"/latest?code="+pair+"&receiver="+receiverId).openConnection();pollingConnection=c;c.setConnectTimeout(1800);c.setReadTimeout(1800);c.setUseCaches(false);if(c.getResponseCode()!=200)return;
+  try{c=(HttpURLConnection)new URL(LanEndpoint.origin(address)+"/latest?code="+pair+"&receiver="+receiverId).openConnection(Proxy.NO_PROXY);pollingConnection=c;c.setConnectTimeout(1800);c.setReadTimeout(1800);c.setUseCaches(false);c.setInstanceFollowRedirects(false);int result=c.getResponseCode();if(result==403){rejectPairing(generation);return;}if(result!=200)return;
    StringBuilder body=new StringBuilder();try(BufferedReader r=new BufferedReader(new InputStreamReader(c.getInputStream(),StandardCharsets.UTF_8))){String line;while((line=r.readLine())!=null){body.append(line);if(body.length()>2000000)return;}}
    JSONObject json=new JSONObject(body.toString());post(generation,()->{JSONObject style=json.optJSONObject("style");if(style!=null){remoteStyle=style;appearance=style.optJSONObject("appearance");if(appearance==null)appearance=new JSONObject();applySubtitleStyle();}org.json.JSONArray areas=json.optJSONArray("areas");if(areas!=null)for(int i=0;i<areas.length();i++){JSONObject area=areas.optJSONObject(i);if(area!=null)areaLayer.apply(area);}if(json.optBoolean("active"))applyCaption(json,"استقبال احتياطي");else applyClear(json.optLong("revision",0));});
   }catch(Exception ignored){}finally{if(c!=null)c.disconnect();}
@@ -308,7 +334,7 @@ public final class MainActivity extends Activity {
   getPreferences(0).edit().putInt("subtitleSize",20).putInt("subtitleOpacity",70).putInt("subtitleBottom",7).apply();
   applySubtitleStyle();subtitle.bringToFront();panelWindow.bringToFront();
   testLocal("اختبار الإصلاح — الترجمة العربية تظهر هنا");
-  if(LanEndpoint.valid(host.getText().toString().trim())&&(desktop.isChecked()||Pairing.validCode(code.getText().toString().trim())))connect();else discoverDesktop();
+  if(connectionAddress()!=null&&(desktop.isChecked()||Pairing.validCode(code.getText().toString().trim())))connect();else discoverDesktop();
  }
  private void applyPanelGlass(){
   PanelGlass.apply(panel,panelGlow,getPreferences(0).getBoolean("glassPanel",true),

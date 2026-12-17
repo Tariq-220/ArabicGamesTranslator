@@ -47,7 +47,7 @@ public final class DesktopDiscovery {
  }
  private static String probe(String host){HttpURLConnection c=null;
   try{
-   c=(HttpURLConnection)new URL("http://"+host+":8787/hello").openConnection();c.setConnectTimeout(450);c.setReadTimeout(450);c.setInstanceFollowRedirects(false);
+   c=(HttpURLConnection)new URL("http://"+host+":8787/hello").openConnection(Proxy.NO_PROXY);c.setConnectTimeout(450);c.setReadTimeout(450);c.setInstanceFollowRedirects(false);
    if(c.getResponseCode()!=200)return null;
    ByteArrayOutputStream b=new ByteArrayOutputStream();try(InputStream in=c.getInputStream()){byte[] buf=new byte[256];int n;while((n=in.read(buf))!=-1){b.write(buf,0,n);if(b.size()>2048)return null;}}
    String body=b.toString(StandardCharsets.UTF_8.name());if(body.contains("\"arabicgames-phone\""))return "جوال · ";
