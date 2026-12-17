@@ -117,3 +117,15 @@ context.window.__arabicLocked = true;
 video.currentTime += .1;
 assert.equal(run().status, 'FRAME', 'Lock-screen capture delivers a frame without a background FileReader callback.');
 assert.equal(encodeCalls, beforeLock);
+
+const replaced = {...video, currentTime: 1, getBoundingClientRect: () => ({width: 0, height: 0})};
+context.document.querySelectorAll = () => [replaced];
+assert.equal(run().status, 'FRAME', 'A replaced video element can resume its already known stream at lock.');
+assert.equal(draw[0], replaced);
+const reconnected = {...video, srcObject: {getVideoTracks: () => [{readyState: 'live'}]}, currentTime: .2};
+context.document.querySelectorAll = () => [reconnected];
+assert.equal(run().status, 'FRAME', 'A visible live stream can recover after reconnecting while the screen is locked.');
+assert.equal(draw[0], reconnected);
+const unrelatedHidden = {...replaced, srcObject: {getVideoTracks: () => [{readyState: 'live'}]}};
+context.document.querySelectorAll = () => [unrelatedHidden];
+assert.equal(run().status, 'WAIT_VIDEO', 'An unrelated hidden stream must not be adopted at lock.');

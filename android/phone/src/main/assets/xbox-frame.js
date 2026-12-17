@@ -9,8 +9,10 @@
   const videos = Array.from(document.querySelectorAll('video')).filter(v => {
     const r = v.getBoundingClientRect();
     const tracks = v.srcObject && typeof v.srcObject.getVideoTracks === 'function' ? v.srcObject.getVideoTracks() : [];
-    if (!tracks.some(t => t.readyState === 'live') || !(locked ? previous && previous.video === v : r.width > 0 && r.height > 0)) return false;
-    if (window.__arabicWakeRecovery && previous && v.paused && v === previous.video && typeof v.play === 'function') {
+    const anchored = previous && (previous.video === v || previous.stream === v.srcObject
+      && previous.video.videoWidth === v.videoWidth && previous.video.videoHeight === v.videoHeight);
+    if (!tracks.some(t => t.readyState === 'live') || !(r.width > 0 && r.height > 0 || locked && anchored)) return false;
+    if (window.__arabicWakeRecovery && anchored && v.paused && typeof v.play === 'function') {
       const now = Date.now();
       if (!previous.lastResume || now - previous.lastResume > 1000) {
         previous.lastResume = now;
@@ -32,7 +34,9 @@
   }
   window.__arabicXboxStatusCheck = null;
   if (window.__arabicStatusOnly) return output('VIDEO_READY');
-  const video = videos.reduce((a,b) => a.videoWidth*a.videoHeight >= b.videoWidth*b.videoHeight ? a : b);
+  // Prefer the known stream at lock, but allow a visible live replacement after reconnecting.
+  const lockedVideo = locked && previous && (videos.find(v => v === previous.video) || videos.find(v => v.srcObject === previous.stream));
+  const video = lockedVideo || videos.reduce((a,b) => a.videoWidth*a.videoHeight >= b.videoWidth*b.videoHeight ? a : b);
   // WebView may report zero/stale quality counters for a live MediaStream.
   // Playback time is an independent progress signal; never rely on the counter alone.
   let qualityFrames = 0;

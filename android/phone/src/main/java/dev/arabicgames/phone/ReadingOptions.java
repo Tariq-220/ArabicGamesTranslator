@@ -6,6 +6,7 @@ final class ReadingOptions {
  static void select(Context c,int which){if(which<0||which>=MODES.length)throw new IllegalArgumentException();c.getSharedPreferences("reading",0).edit().putString("region",MODES[which]).putBoolean("dialogueOnly",which==0).apply();CaptureService.readingChanged();Status.message="تغيّرت منطقة القراءة؛ الترجمة في شريط النص. ارجع للحوار بعد إغلاق الرسائل أو القوائم.";}
  static boolean showCaptions(Context c){return c.getSharedPreferences("reading",0).getBoolean("showCaptions",true);}
  static boolean translationEnabled(Context c){return c.getSharedPreferences("reading",0).getBoolean("liveTranslation",true);}
+ static boolean keepXboxAtLock(Context c){return c.getSharedPreferences("reading",0).getBoolean("screenOffXbox",true);}
  static int areaMs(Context c,int fallback){int v=c.getSharedPreferences("reading",0).getInt("areaReadMs",-1);return v<16?fallback:Math.max(16,Math.min(2000,v));}
  static boolean onlyDialogue(Context c){return c.getSharedPreferences("reading",0).getBoolean("onlyDialogueCards",false);}
  private static volatile long thermalCheckAt;

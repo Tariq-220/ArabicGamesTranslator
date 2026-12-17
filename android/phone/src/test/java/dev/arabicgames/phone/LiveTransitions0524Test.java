@@ -192,6 +192,10 @@ public class LiveTransitions0524Test {
     }
 
     @Test public void wakeFromNotificationKeepsTheLockedSessionAndSlowerCapture(){
+        var context=RuntimeEnvironment.getApplication();
+        assertTrue(ReadingOptions.keepXboxAtLock(context));
+        context.getSharedPreferences("reading",0).edit().putBoolean("screenOffXbox",false).commit();
+        assertFalse(ReadingOptions.keepXboxAtLock(context));
         assertTrue(XboxActivity.lockSurface(false,false));
         assertTrue(XboxActivity.lockSurface(true,true));
         assertFalse(XboxActivity.lockSurface(true,false));

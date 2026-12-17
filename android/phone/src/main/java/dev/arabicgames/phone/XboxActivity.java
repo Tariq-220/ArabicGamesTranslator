@@ -45,7 +45,7 @@ public final class XboxActivity extends Activity {
  };
  private final Runnable backgroundPause=this::pauseForBackground;
  private android.os.PowerManager.WakeLock lockedWake;
- private boolean keepAtLock(){return getSharedPreferences("reading",0).getBoolean("screenOffXbox",true);}
+ private boolean keepAtLock(){return ReadingOptions.keepXboxAtLock(this);}
  private boolean lockedSession(){
   return !destroyed&&lockEligible&&reading.requested()&&keepAtLock()
     &&ReadingOptions.translationEnabled(this)&&CaptureService.xboxSessionAvailable()

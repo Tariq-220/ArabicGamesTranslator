@@ -10,7 +10,47 @@ import java.util.concurrent.*;
 /** Bounded private history; no frame, account data or API credentials. */
 final class DialogueStore {
  private static volatile DialogueStore instance;
- static synchronized DialogueStore get(Context c){if(instance==null)instance=new DialogueStore(new File(c.getFilesDir(),"dialogue-history.json"));return instance;}
+ static synchronized DialogueStore get(Context c){
+  if(instance==null){
+   DialogueStore loaded=new DialogueStore(new File(c.getFilesDir(),"dialogue-history.json"));
+   loaded.loadPrivateMemory(c);
+   instance=loaded;
+  }
+  return instance;
+ }
+ private void loadPrivateMemory(Context context){
+  try(InputStream input=context.getAssets().open("dex-private-memory.jsonl")){
+   loadPrivateMemory(context,input);
+  }catch(FileNotFoundException ignored){
+   // The public build has no personal asset.
+  }catch(IOException error){
+   android.util.Log.w("DialogueStore","Personal memory import will retry next launch.");
+  }
+ }
+ void loadPrivateMemory(Context context,InputStream input)throws IOException{
+  try{
+   var buffer=new ByteArrayOutputStream();
+   byte[] chunk=new byte[8192];
+   for(int length;(length=input.read(chunk))!=-1;){
+    if(buffer.size()+length>4_000_000)return;
+    buffer.write(chunk,0,length);
+   }
+   if(buffer.size()==0)return;
+   byte[] bytes=buffer.toByteArray();
+   byte[] digest=java.security.MessageDigest.getInstance("SHA-256").digest(bytes);
+   String hash=android.util.Base64.encodeToString(digest,android.util.Base64.NO_WRAP);
+   var preferences=AiPreferences.prefs(context);
+   if(hash.equals(preferences.getString("privateMemoryHash","")))return;
+   try(var reader=new BufferedReader(new InputStreamReader(new ByteArrayInputStream(bytes),StandardCharsets.UTF_8))){
+    importComparisonHistory(reader);
+   }
+   context.getSharedPreferences("reading",0).edit().putBoolean("history",true).apply();
+   preferences.edit().putBoolean("preferSaved",true).putBoolean("reviewedOnly",false).apply();
+   memory.persist(()->preferences.edit().putString("privateMemoryHash",hash).apply());
+  }catch(java.security.NoSuchAlgorithmException impossible){
+   throw new IOException("Unable to hash personal memory",impossible);
+  }
+ }
  interface Sink{void write(File file,String json)throws IOException;}
  private final Sink sink;
  private final File file;private final ReviewedPairs persistentReviewed;private final DialogueMemory memory;private final ArrayList<JSONObject> lines=new ArrayList<>();

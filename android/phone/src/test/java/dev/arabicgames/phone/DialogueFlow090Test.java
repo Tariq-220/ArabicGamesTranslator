@@ -61,6 +61,31 @@ public class DialogueFlow090Test {
   assertTrue(PipelineLog.snapshot(context).toString().contains("displayed"));JSONObject local=Status.areaCaptions.get("dialogue");assertNotNull(local);AreaCaptionLayer layer=new AreaCaptionLayer(context);PhoneRepair086Test.layout(layer,1280,720);layer.apply(local);assertTrue(layer.getChildCount()>0);assertTrue(((TextView)layer.getChildAt(0)).getText().toString().contains("الدراجة"));
   String url="http://127.0.0.1:"+relay.getListeningPort()+"/latest?code=12345678";JSONObject data=new JSONObject(new String(new URL(url).openStream().readAllBytes(),StandardCharsets.UTF_8));assertTrue(data.toString().contains("الدراجة"));assertTrue(DialogueStore.get(context).snapshot().toString().contains(selected.text));
  });}
+ @Test public void personalMemoryAutomaticallyPersistsAndDoesNotOverwriteOrImportTwice()throws Exception{
+  java.io.File disk=java.io.File.createTempFile("dex-private-memory",".json",context.getCacheDir());
+  DialogueStore first=new DialogueStore(disk);
+  try{
+   first.rememberArea("GTA6","We should leave.","علينا المغادرة.");
+   var keep=new JSONObject().put("Game","GTA6").put("English","We should leave.").put("Arabic","ينبغي أن نغادر.");
+   var add=new JSONObject().put("Game","GTA6").put("English","Open the door.").put("Arabic","افتح الباب.");
+   byte[] seed=(keep+"\n"+add+"\n").getBytes(StandardCharsets.UTF_8);
+   AiPreferences.prefs(context).edit().putBoolean("preferSaved",false).putBoolean("reviewedOnly",true).commit();
+   context.getSharedPreferences("reading",0).edit().putBoolean("history",false).commit();
+   first.loadPrivateMemory(context,new java.io.ByteArrayInputStream(seed));
+   assertTrue(context.getSharedPreferences("reading",0).getBoolean("history",false));
+   assertTrue(AiPreferences.preferSaved(context));
+   assertFalse(AiPreferences.memoryOnly(context));
+   first.flush();
+   assertFalse(AiPreferences.prefs(context).getString("privateMemoryHash","").isEmpty());
+   DialogueStore reopened=new DialogueStore(disk);
+   assertEquals("علينا المغادرة.",reopened.remembered("GTA6","We should leave."));
+   assertEquals("افتح الباب.",reopened.remembered("GTA6","Open the door."));
+   reopened.clear();
+   reopened.flush();
+   reopened.loadPrivateMemory(context,new java.io.ByteArrayInputStream(seed));
+   assertNull(reopened.remembered("GTA6","Open the door."));
+  }finally{disk.delete();}
+ }
  @Test public void importedDialoguePrefersDeviceMemoryAndAnUnknownLineFallsBackToDeepL()throws Exception{withProvider(200,(service,calls,relay)->{
   String saved="We'll meet by the station.";
   var row=new JSONObject().put("Game","GTA6").put("English",saved).put("Arabic","سنلتقي قرب المحطة.");
@@ -78,6 +103,8 @@ public class DialogueFlow090Test {
   service.processRecognized(fresh,second,800,110,roi,SystemClock.elapsedRealtime(),0);
   await(()->Status.arabic.contains("الدراجة"));
   assertEquals(1,calls.get());
+  DialogueStore.get(context).flush();
+  assertNotNull(DialogueStore.get(context).remembered("GTA6",fresh));
  });}
  @Test public void sameUnlabelledLineWithDifferentPunctuationKeepsItsFirstDeepLTranslation()throws Exception{withProvider(200,(service,calls,relay)->{
   float[] roi=ReadingCards.primary(context);

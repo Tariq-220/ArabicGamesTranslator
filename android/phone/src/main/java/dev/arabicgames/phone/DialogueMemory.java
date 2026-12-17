@@ -93,6 +93,17 @@ final class DialogueMemory {
         });
     }
 
+    void persist(Runnable onSaved) {
+        writer.execute(() -> {
+            try {
+                compact();
+                onSaved.run();
+            } catch (IOException ignored) {
+                // Leave the import marker unset so the next launch can retry.
+            }
+        });
+    }
+
     synchronized void forget(String game, String source, String arabic) {
         String key = key(game, source);
         if (!arabic.equals(entries.get(key))) return;

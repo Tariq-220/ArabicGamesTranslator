@@ -1,9 +1,34 @@
 plugins { id 'com.android.application' }
+def privateMemoryFile = providers.gradleProperty('dexPrivateMemoryFile')
+def personalVersionName = providers.gradleProperty('dexPersonalVersionName')
+def personalVersionCode = providers.gradleProperty('dexPersonalVersionCode')
+def privateMemoryAssets = layout.buildDirectory.dir('generated/privateMemoryAssets')
+def preparePrivateMemory = tasks.register('preparePrivateMemory') {
+ if (privateMemoryFile.isPresent()) inputs.file(file(privateMemoryFile.get()))
+ inputs.property('hasPrivateMemory', privateMemoryFile.isPresent())
+ outputs.dir(privateMemoryAssets)
+ doLast {
+  def destination = privateMemoryAssets.get().asFile
+  delete(destination)
+  destination.mkdirs()
+  if (privateMemoryFile.isPresent()) {
+   copy {
+    from(file(privateMemoryFile.get()))
+    into(destination)
+    rename { 'dex-private-memory.jsonl' }
+   }
+  }
+ }
+}
+tasks.configureEach {
+ if (name.startsWith('merge') && name.endsWith('Assets')) dependsOn preparePrivateMemory
+}
+
 android {
  namespace 'dev.arabicgames.phone'
  compileSdk 35
- sourceSets { main.java.srcDir '../shared/src/main/java'; main.assets.srcDir '../tv/src/main/assets' }
- defaultConfig { applicationId 'dev.arabicgames.phone'; minSdk 26; targetSdk 35; versionCode 59; versionName '0.5.32'; ndk { abiFilters 'arm64-v8a' } }
+ sourceSets { main.java.srcDir '../shared/src/main/java'; main.assets.srcDir '../tv/src/main/assets'; main.assets.srcDir privateMemoryAssets }
+ defaultConfig { applicationId 'dev.arabicgames.phone'; minSdk 26; targetSdk 35; versionCode (privateMemoryFile.isPresent() ? personalVersionCode.getOrElse('59').toInteger() : 59); versionName (privateMemoryFile.isPresent() ? personalVersionName.getOrElse('0.5.32') : '0.5.32'); ndk { abiFilters 'arm64-v8a' } }
  splits { abi { enable false } }
  buildTypes {
   debug { debuggable false; jniDebuggable false }
@@ -30,4 +55,8 @@ dependencies {
  implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.23.2'
  implementation 'com.google.mlkit:translate:17.0.3'
  implementation 'org.nanohttpd:nanohttpd:2.3.1'
+}
+
+if (privateMemoryFile.isPresent() && System.getenv('GITHUB_ACTIONS') == 'true') {
+ throw new GradleException('A personal translation memory cannot be packaged by the release workflows.')
 }
