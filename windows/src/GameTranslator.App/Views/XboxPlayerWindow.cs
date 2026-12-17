@@ -23,6 +23,9 @@ public sealed class XboxPlayerWindow : Window
 
     public bool RecordingPaused{get;private set;}
     private IntPtr playerHandle;
+    private readonly System.Windows.Threading.DispatcherTimer pictureTimer=new(System.Windows.Threading.DispatcherPriority.Background)
+        {Interval=TimeSpan.FromMilliseconds(1000)};
+    private bool measuringPicture;
     public XboxPlayerWindow()
     {
         Title=PlayerTitle;Width=1100;Height=700;MinWidth=640;MinHeight=400;
@@ -31,7 +34,8 @@ public sealed class XboxPlayerWindow : Window
         Loaded+=async(_,_)=>{try{await Open();}catch(Exception){message.Text="تعذر تشغيل WebView2. ثبّت Microsoft Edge WebView2 Runtime ثم أعد فتح المصدر.";}};
         // A minimized native window cannot be captured. Keep this player drawable during settings changes.
         StateChanged+=(_,_)=>{if(!closing&&WindowState==WindowState.Minimized)WindowState=WindowState.Normal;};
-        Closed+=(_,_)=>{closing=true;WindowCaptureService.UnregisterInternalPlayer(playerHandle);browser.Dispose();};
+        pictureTimer.Tick+=async(_,_)=>await MeasureVideoPicture();
+        Closed+=(_,_)=>{closing=true;pictureTimer.Stop();WindowCaptureService.UnregisterInternalPlayer(playerHandle);browser.Dispose();};
     }
     public async Task PauseForRecordingAsync(){if(closing||browser.CoreWebView2 is not {} web)return;RecordingPaused=true;try{await web.ExecuteScriptAsync("window.__arabicGamesDisconnect?.();document.querySelectorAll('video').forEach(v=>{v.pause();if(v.srcObject)v.srcObject.getTracks().forEach(t=>t.stop());});");}catch{}web.Navigate("about:blank");message.Text="تم تحرير جلسة Remote Play للتجربة. سجّل من Xbox، ثم افتح البث من المترجم لاستئنافه. تسجيل Microsoft محفوظ.";message.Visibility=Visibility.Visible;}
     public void ResumeAfterRecording(){if(!RecordingPaused||closing)return;RecordingPaused=false;message.Visibility=Visibility.Collapsed;browser.CoreWebView2?.Navigate("https://play.xbox.com/remoteplay");}
@@ -84,5 +88,45 @@ public sealed class XboxPlayerWindow : Window
         // Keep setup chrome out of the captured game client: it was translated as a permanent HUD label.
         message.Visibility=Visibility.Collapsed;
         web.IsMuted=!recordingSound;
+        pictureTimer.Start();
+    }
+
+    private async Task MeasureVideoPicture()
+    {
+        if(measuringPicture||closing||RecordingPaused||!WindowCaptureService.IsCapturingPlayer(playerHandle)||
+           browser.CoreWebView2 is not {} web||!XboxNavigation.Allowed(web.Source)||browser.ActualWidth<1||browser.ActualHeight<1)return;
+        measuringPicture=true;
+        try{
+            var json=await web.ExecuteScriptAsync("""
+            (() => {
+                const video=[...document.querySelectorAll('video')].filter(v=>v.readyState>=2&&v.videoWidth>0&&v.videoHeight>0)
+                    .map(v=>[v,v.getBoundingClientRect()]).filter(([v,r])=>r.width>=320&&r.height>=180)
+                    .sort((a,b)=>b[1].width*b[1].height-a[1].width*a[1].height)[0];
+                if(!video)return null;
+                const [v,r]=video,style=getComputedStyle(v);
+                const fit=style.objectFit;
+                const scale=fit==='cover'?Math.max(r.width/v.videoWidth,r.height/v.videoHeight):Math.min(r.width/v.videoWidth,r.height/v.videoHeight);
+                const w=fit==='fill'?r.width:Math.min(r.width,v.videoWidth*scale);
+                const h=fit==='fill'?r.height:Math.min(r.height,v.videoHeight*scale);
+                const x=r.left+(r.width-w)/2,y=r.top+(r.height-h)/2;
+                if(x<-.5||y<-.5||x+w>innerWidth+.5||y+h>innerHeight+.5)return null;
+                return [x/innerWidth,y/innerHeight,w/innerWidth,h/innerHeight];
+            })()
+            """);
+            if(closing)return;
+            var m=System.Text.Json.JsonSerializer.Deserialize<double[]?>(json);
+            if(m is not {Length:4}||m.Any(value=>!double.IsFinite(value))||m[2]<=0||m[3]<=0){
+                WindowCaptureService.SetPlayerPicture(playerHandle,null);
+                return;
+            }
+            var first=browser.PointToScreen(new Point(m[0]*browser.ActualWidth,m[1]*browser.ActualHeight));
+            var last=browser.PointToScreen(new Point((m[0]+m[2])*browser.ActualWidth,(m[1]+m[3])*browser.ActualHeight));
+            WindowCaptureService.SetPlayerPicture(playerHandle,new Rect(first,last));
+        }
+        catch(Exception error) when(error is InvalidOperationException or System.Runtime.InteropServices.COMException or System.Text.Json.JsonException)
+        {
+            WindowCaptureService.SetPlayerPicture(playerHandle,null);
+        }
+        finally{measuringPicture=false;}
     }
 }

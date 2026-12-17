@@ -1032,7 +1032,6 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public bool FasterPresentation {get=>store.Load<bool>("FasterPresentation");set{store.Save("FasterPresentation",value);if(pipeline is not null)DialogueReadingPolicy.Configure(pipeline,PreferLatestDialogue,ReadingContentMode,value);Timing=Timing with{SettleMs=value?80:120,MinimumDisplayMs=value?450:700};}}
 
     public bool FastCaptureEnabled {get=>store.Load<bool>("FastCaptureEnabled");set=>store.Save("FastCaptureEnabled",value);}
-    public bool AutoMinimizeAfterStart{get=>store.Load<bool>("AutoMinimizeAfterStart");set=>store.Save("AutoMinimizeAfterStart",value);}
     private SubtitleStyle PresentationStyle => settings.Style with {StackPrevious=false};
     public CropRegion DialogueCaptureRegion=>store.Load<CropRegion>("DialogueCaptureRegion")??new(.70,.97,.12,.78);
     public string ReadingContentMode {get=>store.Load<string>("ReadingContentMode")??"dialogue";set {if(value!="dialogue"&&ReadingContentMode=="dialogue")store.Save("DialogueCaptureRegion",settings.Region);store.Save("ReadingContentMode",value);}}
@@ -1150,7 +1149,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private void StopAreaSession()
     {
         ReadingAreaSession? previous;
-        lock(areaPresentationGate){previous=areaSession;areaSession=null;}
+        lock(areaPresentationGate){previous=areaSession;areaSession=null;capturePicture=null;tvCaptions.Clear();}
         previous?.Dispose();
         ClearAreas();
     }
@@ -1171,7 +1170,21 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             lock(areaPresentationGate){
                 if(!ReferenceEquals(areaSession,current))return;
                 var picture=capturePicture;
-                server.SendArea(picture is {} target?CapturePicture.Project(caption,target):caption);
+                if(caption.Clear){
+                    tvCaptions.Remove(caption.Id);server.SendArea(caption);
+                }
+                else if(tvCaptions.TryGetValue(caption.Id,out var cached)&&cached.Picture==picture&&
+                    cached.Source.Output==caption.Output&&cached.Source.MapMask==caption.MapMask&&
+                    ReferenceEquals(cached.Source.Panel,caption.Panel)&&cached.Source.Appearance==caption.Appearance&&
+                    cached.Source.Text==caption.Text&&cached.Source.FontSize==caption.FontSize&&cached.Source.Background==caption.Background)
+                {
+                    server.SendArea(cached.Output with{Revision=caption.Revision,DurationMs=caption.DurationMs});
+                }
+                else{
+                    var delivered=CapturePicture.ForTelevision(caption,picture);
+                    tvCaptions[caption.Id]=(caption,delivered,picture);
+                    server.SendArea(delivered);
+                }
             }
             post(()=>{if(ReferenceEquals(areaSession,current))AreaCaptionShown?.Invoke(caption);});
         };
@@ -1405,6 +1418,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
 
     private readonly FrameSampleGate frameSampling=new();
     private TextBox? capturePicture;
+    private readonly Dictionary<string,(AreaCaption Source,AreaCaption Output,TextBox? Picture)> tvCaptions=new(StringComparer.Ordinal);
     private (int width,int height) pictureSize;
     private long lastPictureCheck;
     private Frame? pictureFrame;
@@ -1418,11 +1432,14 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             pictureFrame=frame;
             var at=Environment.TickCount64;
             bool resized=pictureSize!=(frame.Width,frame.Height);
-            if(resized||at-lastPictureCheck>=500){
+            if(frame.VideoPicture is {} video){
+                lock(areaPresentationGate)capturePicture=video;
+                pictureSize=(frame.Width,frame.Height);lastPictureCheck=at;
+            }
+            else if(resized||at-lastPictureCheck>=500){
                 pictureSize=(frame.Width,frame.Height);lastPictureCheck=at;
                 var measured=CapturePicture.Find(frame);
-                if(resized||measured is not null||Math.Abs(frame.Width/(double)frame.Height-16d/9)<.045)
-                    lock(areaPresentationGate)capturePicture=measured;
+                lock(areaPresentationGate)capturePicture=measured;
             }
         }
         else if(settings.VideoSource!=VideoSourceType.DesktopScreen&&capturePicture is not null)lock(areaPresentationGate)capturePicture=null;

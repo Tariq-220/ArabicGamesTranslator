@@ -69,7 +69,7 @@ public sealed class DesktopCaptureStreamSession : IStreamSession
                 if(graphics is {} owner)owner.FrameReady+=fresh=>{
                     if(!ReferenceEquals(owner,Volatile.Read(ref graphics)))return;
                     if(monitor&&WindowCaptureService.SetupUiIsForeground())return;
-                    Emit(fresh);
+                    Emit(monitor?fresh:WindowCaptureService.ApplyPlayerPicture(target,fresh));
                 };
             }
             if(graphics?.Faulted==true){graphics.Dispose();graphics=null;}
@@ -92,6 +92,7 @@ public sealed class DesktopCaptureStreamSession : IStreamSession
             while (running && !token.IsCancellationRequested)
             {
                 var iterationStarted=Environment.TickCount64;
+                IntPtr windowTarget=IntPtr.Zero;
                 try
                 {
                     // A full-monitor capture must not feed the translator's own settings/status back into OCR.
@@ -123,6 +124,7 @@ public sealed class DesktopCaptureStreamSession : IStreamSession
                             : targetWindowTitle;
 
                         var hWnd = WindowCaptureService.FindWindowBySubstring(winTitle);
+                        windowTarget=hWnd;
                         if (hWnd != IntPtr.Zero)
                         {
                             frame=ModernFrame(hWnd,false,()=>WindowCaptureService.Capture(hWnd),out var warming);
@@ -141,7 +143,7 @@ public sealed class DesktopCaptureStreamSession : IStreamSession
                         if(frame.CaptureBackend is null)frame=new Frame(frame.Pixels,frame.Width,frame.Height,frame.Stride){CaptureBackend="gdi",CaptureMs=(int)Math.Clamp(Environment.TickCount64-iterationStarted,0,int.MaxValue)};
                         // New WGC images arrive immediately via FrameReady. Periodic repeats only
                         // confirm a static page; an in-progress fresh copy must not be replaced by an old image.
-                        if(graphics is null||!graphics.Updating)Emit(frame);
+                        if(graphics is null||!graphics.Updating)Emit(WindowCaptureService.ApplyPlayerPicture(windowTarget,frame));
                     }
                 }
                 catch { }

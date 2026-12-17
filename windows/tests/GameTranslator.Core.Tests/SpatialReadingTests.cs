@@ -50,6 +50,33 @@ public sealed class SpatialReadingAreaTests
     }
 
     [Fact]
+    public void TvRetainsTheSameGlyphHeightWhenWindowAndVideoAspectRatiosDiffer()
+    {
+        var original=new AreaCaption("menu",1,"القائمة",new(.25,.45,.20,.80),24,0,3500,
+            Panel:new(600,400,"map",null,[new("GAME","اللعبة",new(.1,.4,.9,.7),"#141820","#FFFFFF",.08)]));
+        var tv=CapturePicture.ForTelevision(original,new(.02,.15,.98,.90));
+        var output=tv.Output;
+        double width=(output.Right-output.Left)*1920,height=(output.Bottom-output.Top)*1080;
+        var panel=tv.Panel!;
+        var receiverSize=panel.Cells[0].LineHeight*panel.Height*Math.Min(width/panel.Width,height/panel.Height);
+        Assert.InRange(receiverSize,panel.Cells[0].LineHeight*height-.12,panel.Cells[0].LineHeight*height+.12);
+    }
+
+    [Fact]
+    public void TvClipsOnlyTheMapMaskMarginOutsideTheVideoAndKeepsTheEnglishCovered()
+    {
+        var original=new AreaCaption("map",1,"وصف",new(.10,.50,.20,.80),24,100,3500,
+            Panel:new(600,400,"map",null,[new("MEET WITH ABE","لقاء آبي",new(.1,.30,.9,.50),"#141820","#FFFFFF",.08)]),
+            MapMask:true);
+        var tv=CapturePicture.ForTelevision(original,new(.04,.18,.96,.82));
+        Assert.Equal(0,tv.Output.Top,6);
+        Assert.InRange(tv.Output.Bottom,.499,.501);
+        Assert.NotNull(tv.Panel!.Image);
+        var cell=Assert.Single(tv.Panel.Cells);
+        Assert.Equal((.22-.18)/.64,tv.Output.Top+cell.Box.Top*(tv.Output.Bottom-tv.Output.Top),6);
+    }
+
+    [Fact]
     public void TipStartsAtActualDarkPanelAfterAnUnrelatedLine()
     {
         var frame=Flat();

@@ -11,6 +11,7 @@ public sealed class Frame(byte[] pixels, int width, int height, int stride)
     public int Stride { get; } = stride;
     public int? CaptureMs {get;init;}
     public string? CaptureBackend {get;init;}
+    public TextBox? VideoPicture {get;init;}
 
     public static Frame Blank(int width, int height) => new(new byte[width * height * 4], width, height, width * 4);
 

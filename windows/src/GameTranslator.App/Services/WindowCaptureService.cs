@@ -13,9 +13,62 @@ namespace GameTranslator.App.Services;
 /// </summary>
 public static class WindowCaptureService
 {
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<IntPtr,byte> InternalPlayers=new();
-    internal static void RegisterInternalPlayer(IntPtr handle){if(handle!=IntPtr.Zero)InternalPlayers[handle]=0;}
+    private sealed record PlayerPicture(System.Windows.Rect Screen,long MeasuredAt);
+    private sealed record PictureProjection(PlayerPicture Input,int Width,int Height,TextBox Bounds);
+    private sealed class InternalPlayer
+    {
+        public long CapturedAt;
+        public PlayerPicture? Picture;
+        public PictureProjection? Projection;
+    }
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<IntPtr,InternalPlayer> InternalPlayers=new();
+    internal static void RegisterInternalPlayer(IntPtr handle){if(handle!=IntPtr.Zero)InternalPlayers.TryAdd(handle,new());}
     internal static void UnregisterInternalPlayer(IntPtr handle)=>InternalPlayers.TryRemove(handle,out _);
+
+    internal static bool IsCapturingPlayer(IntPtr handle)=>InternalPlayers.TryGetValue(handle,out var player)&&
+        Environment.TickCount64-Volatile.Read(ref player.CapturedAt)<2500;
+
+    internal static void SetPlayerPicture(IntPtr handle,System.Windows.Rect? screen)
+    {
+        if(InternalPlayers.TryGetValue(handle,out var player))
+            Volatile.Write(ref player.Picture,screen is {} bounds?new(bounds,Environment.TickCount64):null);
+    }
+
+    internal static Frame ApplyPlayerPicture(IntPtr handle,Frame frame)
+    {
+        if(!InternalPlayers.TryGetValue(handle,out var player))return frame;
+        var now=Environment.TickCount64;
+        Volatile.Write(ref player.CapturedAt,now);
+        var picture=Volatile.Read(ref player.Picture);
+        if(picture is null||now-picture.MeasuredAt>2500)return frame;
+        var cached=Volatile.Read(ref player.Projection);
+        if(cached is not null&&ReferenceEquals(cached.Input,picture)&&cached.Width==frame.Width&&cached.Height==frame.Height)
+            return WithVideoPicture(frame,cached.Bounds);
+
+        RECT bounds;
+        bool Fits(RECT box)=>Math.Abs(box.Width-frame.Width)<=3&&Math.Abs(box.Height-frame.Height)<=3;
+        if(DwmGetWindowAttribute(handle,DWMWA_EXTENDED_FRAME_BOUNDS,out var outer,Marshal.SizeOf<RECT>())==0&&Fits(outer))
+            bounds=outer;
+        else{
+            if(!GetClientRect(handle,out var client)||!Fits(client))return frame;
+            var origin=new POINT();
+            if(!ClientToScreen(handle,ref origin))return frame;
+            bounds=new RECT{Left=origin.X,Top=origin.Y,Right=origin.X+client.Width,Bottom=origin.Y+client.Height};
+        }
+
+        var screen=picture.Screen;
+        double left=(screen.Left-bounds.Left)/frame.Width,top=(screen.Top-bounds.Top)/frame.Height;
+        double right=(screen.Right-bounds.Left)/frame.Width,bottom=(screen.Bottom-bounds.Top)/frame.Height;
+        if(left<-.01||top<-.01||right>1.01||bottom>1.01||right-left<.25||bottom-top<.25)return frame;
+        var projected=new TextBox(Math.Clamp(left,0,1),Math.Clamp(top,0,1),Math.Clamp(right,0,1),Math.Clamp(bottom,0,1));
+        Volatile.Write(ref player.Projection,new PictureProjection(picture,frame.Width,frame.Height,projected));
+        return WithVideoPicture(frame,projected);
+    }
+
+    private static Frame WithVideoPicture(Frame frame,TextBox picture) =>
+        new(frame.Pixels,frame.Width,frame.Height,frame.Stride){
+            CaptureBackend=frame.CaptureBackend,CaptureMs=frame.CaptureMs,VideoPicture=picture
+        };
 
     private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 

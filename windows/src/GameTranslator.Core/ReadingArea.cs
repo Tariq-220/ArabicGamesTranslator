@@ -86,4 +86,4 @@ public sealed record ReadingArea(string Id, string Name, ReadingAreaKind Kind, C
 
 public sealed record AreaCaption(string Id, long Revision, string Text, CropRegion Output,
     int FontSize, int Background, int DurationMs, bool Clear = false, CaptionAppearance? Appearance=null,
-    PanelLayout? Panel=null);
+    PanelLayout? Panel=null,bool MapMask=false);

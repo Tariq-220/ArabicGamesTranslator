@@ -539,7 +539,7 @@ public sealed class ReadingAreaSession : IDisposable
                 {s.Candidate=text;s.Since=at;s.RetryAt=0;s.Failures=0;s.TranslationError="";s.ConfirmNotification=s.Area.Kind==ReadingAreaKind.Notification;}
                 var cellsChanged=panel is not null&&s.LastSourcePanel is not null&&(!panel.Cells.Select(c=>c.Source).SequenceEqual(s.LastSourcePanel.Cells.Select(c=>c.Source))||MapOverlayMoved(s.Area,panel,s.LastSourcePanel)||s.Area.UsesMapOverlay&&SourceMoved(s));
                 if((s.Area.Kind==ReadingAreaKind.Tip||at-s.Since>=timing.SettleMs||(panel is {Cells.Count:>0}?panel.Cells.All(c=>s.Cache.ContainsKey(Key(c.Source))):s.Cache.ContainsKey(Key(text))))&&(s.Candidate!=s.Sent||cellsChanged)&&!s.Busy&&at>=s.RetryAt){s.Busy=true;start=true;}
-                if(s.Visible&&s.LastResult.Length>0&&SharesVisibleContent(s.LastPanel,s.Panel,s.Sent==s.Candidate)&&at-s.LastEmit>=s.Area.DurationMs/2){s.LastEmit=at;s.Revision++;renewed=Make(s,s.LastResult) with{Panel=s.LastPanel,Appearance=Presentation(s.Area,s.LastPanel)};}
+                if(s.Visible&&s.LastResult.Length>0&&SharesVisibleContent(s.LastPanel,s.Panel,s.Sent==s.Candidate)&&at-s.LastEmit>=s.Area.DurationMs/2){s.LastEmit=at;s.Revision++;renewed=Make(s,s.LastResult) with{Panel=s.LastPanel,Appearance=Presentation(s.Area,s.LastPanel),MapMask=s.Area.UsesMapOverlay};}
             }
         }
         if(clear is not null){Trace?.Invoke(new(s.Area.Id,s.Area.Name,"[source gone]","","cleared"));Caption?.Invoke(clear);}if(renewed is not null)Caption?.Invoke(renewed);
@@ -631,7 +631,7 @@ public sealed class ReadingAreaSession : IDisposable
             lock(gate){
                 if(disposed||!states.Contains(s)||s.Generation!=generation||s.Candidate!=candidate||!(s.Panel?.Cells.Select(c=>Key(c.Source))??[]).SequenceEqual(rawPanel?.Cells.Select(c=>Key(c.Source))??[]))return;
                 s.Output=output;s.DisplayedSourceBounds=sourceBounds;s.LastResult=result;s.LastSourcePanel=rawPanel;s.LastPanel=panel;s.LastEmit=now();s.Visible=true;s.Revision++;
-                caption=Make(s,result) with{Panel=panel,Appearance=Presentation(area,panel)};
+                caption=Make(s,result) with{Panel=panel,Appearance=Presentation(area,panel),MapMask=area.UsesMapOverlay};
                 trace=new(s.Area.Id,s.Area.Name,string.Join("\n",candidate.Split('\n').Select(StyledAreaText.Plain)),result,partial?"partial":"shown",(int)Math.Clamp(now()-s.Since,0,int.MaxValue));
             }
         }

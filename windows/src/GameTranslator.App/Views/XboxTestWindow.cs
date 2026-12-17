@@ -182,7 +182,7 @@ public sealed class XboxTestWindow : Window
         localFallback.Checked+=(_,_)=>{SecureStore.Default.Save("deepl-quickmt-fallback",true);};
         localFallback.Unchecked+=(_,_)=>{SecureStore.Default.Save("deepl-quickmt-fallback",false);};
         root.Children.Add(localFallback);
-        localLauncher.Click+=(_,_)=>StartLocalModel();root.Children.Add(localLauncher);
+        localLauncher.Click+=(_,_)=>StartLocalModel();engineRow.Children.Insert(1,localLauncher);
         credentialPanel.Children.Add(Label("مفتاح API — اتركه فارغًا للاحتفاظ بالمفتاح المحفوظ"));credentialPanel.Children.Add(key);
         azureRegion.Text=SecureStore.Default.Load<string>("arabic-azure-region")??"";
         var regionGroup=new StackPanel{Tag="azure-region-group"};regionGroup.Children.Add(Label("منطقة مورد Azure مثل eastus — اتركها فارغة للمورد العالمي"));regionGroup.Children.Add(azureRegion);credentialPanel.Children.Add(regionGroup);
@@ -218,7 +218,6 @@ public sealed class XboxTestWindow : Window
         var readingMode=new ComboBox{Tag="reading-mode",MinHeight=48,MinWidth=260,Margin=new Thickness(4)};foreach(var label in new[]{"حوار اللعبة — أسفل الصورة","قوائم وخريطة — كامل الصورة","رسائل هاتف اللعبة — يمين","رسائل هاتف اللعبة — يسار"})readingMode.Items.Add(label);var modes=new[]{"dialogue","menus","phone-right","phone-left"};readingMode.SelectedIndex=Math.Max(0,Array.IndexOf(modes,controller.ReadingContentMode));readingMode.SelectionChanged+=(_,_)=>{controller.Stop();string mode=modes[Math.Max(0,readingMode.SelectedIndex)];controller.ReadingContentMode=mode;var r=mode=="dialogue"?controller.DialogueCaptureRegion:ReadingModes.Region(mode);top.Value=r.Top*100;readLeft.Value=r.Left*100;readRight.Value=r.Right*100;ApplyCrop();status.Text="تم تغيير منطقة القراءة. افتح الحوار أو قائمة الرسائل، ثم اضغط بدء الترجمة. ارجع إلى نمط الحوار عند الانتهاء.";};quickReading.Children.Add(Label("ماذا تريد ترجمته؟",16));quickReading.Children.Add(readingMode);dialogueOnly.Click+=(_,_)=>readingMode.SelectedIndex=0;quickReading.Children.Add(Label("القوائم والرسائل تظهر مترجمة في شريط النص؛ إذا اختلف مكان الهاتف اختر الجهة أو عدّل المنطقة يدويًا.",13));
         root.Children.Insert(root.Children.IndexOf(pick)+1,Card(quickReading));
         root.Children.Insert(root.Children.IndexOf(root.Children.OfType<TextBlock>().First(x=>x.Text.StartsWith("3 ·")))+1,Button("اختبار وصول العربية للشاشة — لا يبدأ ترجمة اللعبة",()=>controller.SendTestSubtitle()));
-        var minimize=new CheckBox{Content="تصغير المترجم بعد البدء — مفيد عند التقاط الشاشة كاملة",IsChecked=controller.AutoMinimizeAfterStart,Foreground=Brushes.White,MinHeight=44,Margin=new Thickness(4)};minimize.Checked+=(_,_)=>controller.AutoMinimizeAfterStart=true;minimize.Unchecked+=(_,_)=>controller.AutoMinimizeAfterStart=false;quickReading.Children.Add(minimize);
         var items=root.Children.Cast<UIElement>().ToList();
         int Section(string prefix)=>items.FindIndex(x=>x is TextBlock t&&t.Text.StartsWith(prefix,StringComparison.Ordinal));
         int sourceAt=Section("1 ·"),engineAt=Section("2 ·"),screenAt=Section("3 ·"),styleAt=Section("4 ·");
@@ -247,7 +246,7 @@ public sealed class XboxTestWindow : Window
         var ambient=new Border{CornerRadius=new CornerRadius(18),Padding=new Thickness(6),Margin=new Thickness(0,0,0,12),Background=new LinearGradientBrush(Color.FromRgb(34,54,77),Color.FromRgb(39,32,65),0),Child=heading};
         shell.Children.Add(ambient);
         var actions=new WrapPanel{Margin=new Thickness(0,0,0,10)};
-        actions.Children.Add(start);actions.Children.Add(localLauncher);actions.Children.Add(testEngine);
+        actions.Children.Add(start);actions.Children.Add(testEngine);
         var quickTest=Button("اختبار العربية على الشاشة",()=>{controller.SendTestSubtitle();status.Text="أُرسلت جملة اختبار للربط فقط. لترجمة اللعبة اضغط بدء الترجمة.";});quickTest.Tag="screen-test";actions.Children.Add(quickTest);
         actions.Children.Add(Button("خطوات التفعيل",ShowActivationSteps));actions.Children.Add(updateButton);
         Grid.SetRow(actions,1);shell.Children.Add(actions);
@@ -262,7 +261,7 @@ public sealed class XboxTestWindow : Window
                 if(n==cropAt){n=controlsAt;continue;}
                 if(items[n] is FrameworkElement obsolete && Equals(obsolete.Tag,"reading-recovery"))continue;
                 if(items[n] is Border oldMode && ReferenceEquals(oldMode.Child,quickReading))continue;
-                if(items[n]==controls||items[n]==testEngine||items[n]==localLauncher)continue;
+                if(items[n]==controls||items[n]==testEngine)continue;
                 var element=items[n];
                 bool daily=sourceTab?ReferenceEquals(element,consoleActions)||ReferenceEquals(element,sourceInstruction)||ReferenceEquals(element,pick)||ReferenceEquals(element,show)
                     :title.StartsWith("②")?ReferenceEquals(element,gameName)||ReferenceEquals(element,gamePresets)||ReferenceEquals(element,engineRow)||ReferenceEquals(element,cloudModel)||ReferenceEquals(element,deepLMode)||ReferenceEquals(element,engineHint)||ReferenceEquals(element,credentialPanel)
@@ -398,7 +397,6 @@ public sealed class XboxTestWindow : Window
                 };
                 comparisonSession=Guid.NewGuid().ToString("N");comparisonEngine=(engineChoice.SelectedItem?.ToString()??"unknown")+(UsesDeepL?" / "+(LiveServices.DeepLModelType??"automatic"):(cloudModel.Visibility==Visibility.Visible?" / "+SelectedCloudModel:""));comparisonGame=LiveServices.DialogueGame;comparisonLatest=controller.PreferLatestDialogue;
                 await controller.StartAsync();
-                if(controller.AutoMinimizeAfterStart){WindowState=WindowState.Minimized;}
             }
             catch (Exception e) { controller.Stop(); status.Text = "تعذر بدء القراءة: " + e.Message; }
             finally { start.IsEnabled = true; }

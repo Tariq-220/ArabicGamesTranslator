@@ -38,6 +38,21 @@ public static class CapturePicture
                        :new(leading/(double)width,0,1-trailing/(double)width,1);
     }
 
+    public static AreaCaption ForTelevision(AreaCaption caption,TextBox? picture)
+    {
+        var result=picture is {} bounds?Project(caption,bounds):caption;
+        if(result.Clear||result.Panel is not {Kind:"map"} panel)return result;
+
+        // The TV fills both axes for map panels, but older receivers still use the
+        // smaller axis ratio for text. Give those receivers a reference canvas with
+        // the displayed aspect ratio so both ratios agree on a 16:9 screen.
+        var output=result.Output;
+        return result with{Panel=panel with{
+            Width=Math.Max(1,(int)Math.Round((output.Right-output.Left)*1920)),
+            Height=Math.Max(1,(int)Math.Round((output.Bottom-output.Top)*1080))
+        }};
+    }
+
     public static AreaCaption Project(AreaCaption caption,TextBox picture)
     {
         if(caption.Clear)return caption;
@@ -54,7 +69,25 @@ public static class CapturePicture
                 Height=Math.Max(1,(int)(panel.Height*(picture.Bottom-picture.Top))),Cells=cells}};
         }
         if(box.Left<picture.Left-.005||box.Right>picture.Right+.005||box.Top<picture.Top-.005||box.Bottom>picture.Bottom+.005)
-            return caption;
+        {
+            if(!caption.MapMask||caption.Panel is not {Kind:"map"} mask)return caption;
+            double left=Math.Max(box.Left,picture.Left),right=Math.Min(box.Right,picture.Right);
+            double top=Math.Max(box.Top,picture.Top),bottom=Math.Min(box.Bottom,picture.Bottom);
+            if(right<=left||bottom<=top)return caption with{Clear=true};
+
+            double oldWidth=box.Right-box.Left,oldHeight=box.Bottom-box.Top;
+            double RebaseX(double x)=>Math.Clamp((box.Left+x*oldWidth-left)/(right-left),0,1);
+            double RebaseY(double y)=>Math.Clamp((box.Top+y*oldHeight-top)/(bottom-top),0,1);
+            var cells=mask.Cells.Select(cell=>cell with{
+                Box=new(RebaseX(cell.Box.Left),RebaseY(cell.Box.Top),RebaseX(cell.Box.Right),RebaseY(cell.Box.Bottom)),
+                LineHeight=cell.LineHeight*oldHeight/(bottom-top)
+            }).Where(cell=>cell.Box.Left<cell.Box.Right&&cell.Box.Top<cell.Box.Bottom).ToArray();
+            if(cells.Length==0)return caption with{Clear=true};
+            return caption with{Output=new(Y(top),Y(bottom),X(left),X(right)),
+                Panel=SourceCardLayout.MaskMapText(mask with{
+                    Width=Math.Max(1,(int)Math.Round(mask.Width*(right-left)/oldWidth)),
+                    Height=Math.Max(1,(int)Math.Round(mask.Height*(bottom-top)/oldHeight)),Cells=cells})};
+        }
         return caption with{Output=new(Math.Clamp(Y(box.Top),0,1),Math.Clamp(Y(box.Bottom),0,1),
             Math.Clamp(X(box.Left),0,1),Math.Clamp(X(box.Right),0,1))};
     }

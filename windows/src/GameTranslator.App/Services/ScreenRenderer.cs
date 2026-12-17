@@ -198,6 +198,8 @@ public static class ScreenRenderer
                     var engines=LogicalElements(grid).OfType<System.Windows.Controls.ComboBox>().Single(x=>Equals(x.Tag,"engine-choice"));
                     var credentials=LogicalElements(grid).Single(x=>Equals(x.Tag,"engine-credentials"));
                     var launcher=LogicalElements(grid).Single(x=>Equals(x.Tag,"local-launcher"));
+                    if(!tabs.SelectedContent.Equals(tabs.Items.Cast<System.Windows.Controls.TabItem>().Single(item=>LogicalElements((DependencyObject)item.Content).Contains(launcher)).Content))
+                        throw new InvalidOperationException("The local launcher must live inside the engine tab.");
                     engines.SelectedIndex=2;window.UpdateLayout();
                     if(credentials.Visibility!=Visibility.Collapsed||launcher.Visibility!=Visibility.Visible)throw new InvalidOperationException("Local engine credential controls are incorrect.");
                     engines.SelectedIndex=10;window.UpdateLayout();
