@@ -8,6 +8,7 @@ def build_setup(root, archive, output, version):
         compiler = Path(os.environ['ProgramFiles(x86)']) / 'Inno Setup 6' / 'ISCC.exe'
     if not Path(compiler).is_file():
         raise RuntimeError('Inno Setup 6 is required for the Windows installer.')
+    setup = output / f'Dex-Setup-{version}.exe'
     with tempfile.TemporaryDirectory(prefix='dex-setup-') as payload:
         # Only extract the archive that this packaging process wrote and checked.
         with zipfile.ZipFile(archive) as source:
@@ -15,12 +16,11 @@ def build_setup(root, archive, output, version):
                 if name != 'START-HERE-ar.txt' and not name.startswith('ArabicGames-Source-'):
                     source.extract(name, payload)
         subprocess.run([
-            str(compiler), f'/O{output.resolve()}', f'/DDexVersion={version}',
+            str(compiler), f'/O{output.resolve()}', f'/F{setup.stem}', f'/DDexVersion={version}',
             f'/DPayloadDir={payload}', str(root / 'installer' / 'Dex-Setup.iss'),
         ], check=True)
-    setup = output / 'Dex-Setup.exe'
     if not setup.is_file():
-        raise RuntimeError('Inno Setup did not produce Dex-Setup.exe.')
+        raise RuntimeError(f'Inno Setup did not produce {setup.name}.')
     return setup
 
 
@@ -69,7 +69,7 @@ def package(root,publish,runtime,output):
         if os.environ.get('CI') == 'true':
             # Existing draft-release jobs transfer ZIP assets. Keep the EXE
             # intact for attaching as a direct download to the draft.
-            transport = output / 'Dex-Setup-Preview.zip'
+            transport = output / f'Dex-Setup-{version}-Preview.zip'
             with zipfile.ZipFile(transport, 'w', zipfile.ZIP_STORED) as preview:
                 preview.write(setup, setup.name)
                 for screen in sorted((root/'ui-preview').glob('arabic-*.png')):
