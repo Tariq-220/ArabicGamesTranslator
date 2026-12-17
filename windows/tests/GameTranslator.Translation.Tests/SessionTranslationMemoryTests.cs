@@ -43,6 +43,26 @@ public sealed class SessionMemoryDeepLTranslatorTests
         finally{File.Delete(path);}
     }
 
+    [Fact]
+    public void OptionalPersonalMemoryLoadsLocallyWithoutChangingAnExistingEntry()
+    {
+        using var asset=typeof(SessionTranslationMemory).Assembly.GetManifestResourceStream("dex-private-memory.jsonl");
+        var cache=new TranslationCache(targetLanguage:"ar");
+        cache.Store("A sentence already saved.","جملة محفوظة مسبقًا.");
+        SessionTranslationMemory.LoadPersonalMemory("GTA6",cache);
+        if(asset is null)Assert.Equal(1,cache.Count);
+        else
+        {
+            Assert.True(cache.Count>1);
+            Assert.True(cache.TryGet("Give me that. I'll put you in front of a judge.",out _));
+        }
+        Assert.True(cache.TryGet("A sentence already saved.",out var saved));
+        Assert.Equal("جملة محفوظة مسبقًا.",saved);
+        int count=cache.Count;
+        SessionTranslationMemory.LoadPersonalMemory("GTA6",cache);
+        Assert.Equal(count,cache.Count);
+    }
+
     private sealed class FailingEngine:ITextTranslator
     {
         public int Calls {get;private set;}

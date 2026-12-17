@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System.Text.Json;
+using System.Runtime.CompilerServices;
 using GameTranslator.Core;
 
 namespace GameTranslator.Translation;
@@ -70,6 +71,26 @@ public sealed class SessionTranslationMemory(ITextTranslator primary, Translatio
         return ArabicOutputQuality.Accepts(text,result)?result:null;
     }
 
+    private static readonly ConditionalWeakTable<TranslationCache, Lazy<int>> PersonalImports = new();
+
+    public static void LoadPersonalMemory(string game,TranslationCache cache)
+    {
+        _=PersonalImports.GetValue(cache,_=>new Lazy<int>(()=>
+        {
+            try
+            {
+                using var stream=typeof(SessionTranslationMemory).Assembly.GetManifestResourceStream("dex-private-memory.jsonl");
+                if(stream is null||stream.Length>4_000_000)return 0;
+                using var reader=new StreamReader(stream);
+                var pairs=new Dictionary<string,string>(StringComparer.Ordinal);
+                ReadHistory(reader,CommunityCorrections.GameKey(game),pairs);
+                return cache.ImportMissing(pairs);
+            }
+            catch(IOException){return 0;}
+            catch(UnauthorizedAccessException){return 0;}
+        })).Value;
+    }
+
     public static int ImportDialogueHistory(string path,string game,TranslationCache cache)
     {
         var pairs=new Dictionary<string,string>(StringComparer.Ordinal);
@@ -80,40 +101,45 @@ public sealed class SessionTranslationMemory(ITextTranslator primary, Translatio
             using var stream=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
             if(stream.Length>12_000_000)continue;
             using var reader=new StreamReader(stream);
-            while(reader.ReadLine() is {} line)
-            {
-                if(line.Length>32_000)continue;
-                try
-                {
-                    using var document=JsonDocument.Parse(line);
-                    var row=document.RootElement;
-                    if(row.ValueKind!=JsonValueKind.Object)continue;
-                    bool phone=row.TryGetProperty("id",out var id)&&id.ValueKind==JsonValueKind.Number
-                        &&row.TryGetProperty("mode",out _)&&!row.TryGetProperty("type",out _);
-                    string? entryGame, source, arabic;
-                    if(phone)
-                    {
-                        if(ReadString(row,"mode")!="subtitles"||string.IsNullOrWhiteSpace(ReadString(row,"engine"))
-                           ||row.TryGetProperty("reported",out var reported)&&reported.ValueKind==JsonValueKind.True
-                           ||row.TryGetProperty("rating",out var rating)&&rating.ValueKind==JsonValueKind.Number&&rating.TryGetInt32(out int stars)&&stars<0
-                           ||!string.IsNullOrWhiteSpace(ReadString(row,"quality_warning")))continue;
-                        (entryGame,source,arabic)=(ReadString(row,"game"),ReadString(row,"source"),ReadString(row,"arabic"));
-                    }
-                    else
-                    {
-                        var entry=row.Deserialize<ComparisonEntry>();
-                        if(entry is not { Method:"engine_or_cache" or "reviewed_dictionary" }
-                           ||!string.IsNullOrEmpty(entry.AreaId)||!string.IsNullOrWhiteSpace(entry.Error))continue;
-                        (entryGame,source,arabic)=(entry.Game,entry.English,entry.Arabic);
-                    }
-                    if(entryGame is null||CommunityCorrections.GameKey(entryGame)!=selectedGame
-                       ||source is not {Length:>0 and <=2000}||arabic is not {Length:>0 and <=3000})continue;
-                    pairs[ArabicOutputQuality.DialogueInput(source)]=arabic;
-                }
-                catch(JsonException){}
-            }
+            ReadHistory(reader,selectedGame,pairs);
         }
         return cache.ImportMissing(pairs);
+    }
+
+    private static void ReadHistory(TextReader reader,string selectedGame,Dictionary<string,string> pairs)
+    {
+        while(reader.ReadLine() is {} line)
+        {
+            if(line.Length>32_000)continue;
+            try
+            {
+                using var document=JsonDocument.Parse(line);
+                var row=document.RootElement;
+                if(row.ValueKind!=JsonValueKind.Object)continue;
+                bool phone=row.TryGetProperty("id",out var id)&&id.ValueKind==JsonValueKind.Number
+                    &&row.TryGetProperty("mode",out _)&&!row.TryGetProperty("type",out _);
+                string? entryGame, source, arabic;
+                if(phone)
+                {
+                    if(ReadString(row,"mode")!="subtitles"||string.IsNullOrWhiteSpace(ReadString(row,"engine"))
+                       ||row.TryGetProperty("reported",out var reported)&&reported.ValueKind==JsonValueKind.True
+                       ||row.TryGetProperty("rating",out var rating)&&rating.ValueKind==JsonValueKind.Number&&rating.TryGetInt32(out int stars)&&stars<0
+                       ||!string.IsNullOrWhiteSpace(ReadString(row,"quality_warning")))continue;
+                    (entryGame,source,arabic)=(ReadString(row,"game"),ReadString(row,"source"),ReadString(row,"arabic"));
+                }
+                else
+                {
+                    var entry=row.Deserialize<ComparisonEntry>();
+                    if(entry is not { Method:"engine_or_cache" or "reviewed_dictionary" }
+                       ||!string.IsNullOrEmpty(entry.AreaId)||!string.IsNullOrWhiteSpace(entry.Error))continue;
+                    (entryGame,source,arabic)=(entry.Game,entry.English,entry.Arabic);
+                }
+                if(entryGame is null||CommunityCorrections.GameKey(entryGame)!=selectedGame
+                   ||source is not {Length:>0 and <=2000}||arabic is not {Length:>0 and <=3000})continue;
+                pairs[ArabicOutputQuality.DialogueInput(source)]=arabic;
+            }
+            catch(JsonException){}
+        }
     }
 
     private static string? ReadString(JsonElement row,string name) =>

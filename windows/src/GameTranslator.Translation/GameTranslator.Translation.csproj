@@ -21,4 +21,12 @@
   </PropertyGroup>
 
   <ItemGroup><EmbeddedResource Include="../../../community/reviewed-dialogue.json" LogicalName="reviewed-dialogue.json" /></ItemGroup>
+  <ItemGroup Condition="'$(DexPrivateMemoryFile)' != ''">
+    <EmbeddedResource Include="$(DexPrivateMemoryFile)" LogicalName="dex-private-memory.jsonl" />
+  </ItemGroup>
+
+  <Target Name="ProtectPrivateMemory" BeforeTargets="PrepareForBuild" Condition="'$(DexPrivateMemoryFile)' != ''">
+    <Error Condition="'$(GITHUB_ACTIONS)' == 'true'" Text="A personal translation memory cannot be packaged by the release workflows." />
+    <Error Condition="!Exists('$(DexPrivateMemoryFile)')" Text="Personal translation memory file was not found." />
+  </Target>
 </Project>

@@ -27,9 +27,13 @@ public sealed class LiveServices : IAppServices
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ArabicGames","TranslationCache"),
         name+"-"+PackKey.Canon(game??DialogueGame)+suffix,"en","ar");
 
-    public static ITextTranslator UseSessionMemory(ITextTranslator engine,ITextTranslator? local=null)=>new SessionTranslationMemory(
-        engine,Cache("session-memory-v1"),new[]{DeepLModelType??"auto","auto","latency_optimized","prefer_quality_optimized"}
+    public static ITextTranslator UseSessionMemory(ITextTranslator engine,ITextTranslator? local=null)
+    {
+        var memory=Cache("session-memory-v1");
+        SessionTranslationMemory.LoadPersonalMemory(DialogueGame,memory);
+        return new SessionTranslationMemory(engine,memory,new[]{DeepLModelType??"auto","auto","latency_optimized","prefer_quality_optimized"}
             .Distinct().Select(DeepLCache).ToArray(),local);
+    }
 
     public static int ImportSessionHistory(string file,string game)=>
         SessionTranslationMemory.ImportDialogueHistory(file,game,Cache("session-memory-v1",game:game));
