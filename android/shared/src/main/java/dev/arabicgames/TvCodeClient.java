@@ -12,8 +12,12 @@ public final class TvCodeClient {
   }
  }
  public static String pair(String raw,int sourcePort,Consumer<String> beforeAuth,DatagramSocket socket)throws Exception{
+  return pair(raw,sourcePort,beforeAuth,socket,"");
+ }
+ public static String pair(String raw,int sourcePort,Consumer<String> beforeAuth,DatagramSocket socket,String previousAddress)throws Exception{
   String code=normalize(raw);byte[] random=new byte[16];new SecureRandom().nextBytes(random);String nonce=hex(random);
   Set<InetAddress> targets=new LinkedHashSet<>();
+  if(Pairing.privateIpv4(previousAddress))targets.add(InetAddress.getByName(previousAddress));
   for(NetworkInterface nic:Collections.list(NetworkInterface.getNetworkInterfaces()))if(nic.isUp()&&!nic.isLoopback())
    for(InterfaceAddress address:nic.getInterfaceAddresses())
     if(address.getBroadcast()!=null&&Pairing.privateIpv4(address.getAddress().getHostAddress()))targets.add(address.getBroadcast());
@@ -30,7 +34,13 @@ public final class TvCodeClient {
     }
     byte[] bytes=new byte[256];DatagramPacket packet=new DatagramPacket(bytes,bytes.length);try{socket.receive(packet);}catch(SocketTimeoutException wait){continue;}
     String ip=packet.getAddress().getHostAddress();if(packet.getPort()!=8789||!Pairing.privateIpv4(ip))continue;String[] p=new String(packet.getData(),0,packet.getLength(),StandardCharsets.US_ASCII).split(" ");if(p.length!=3||!nonce.equals(p[1]))continue;
-    if(p[0].equals("AGTV_CHALLENGE_V1")&&p[2].matches("[a-f0-9]{32}")){if(salts.size()>=16&&!salts.containsKey(ip))continue;salts.put(ip,p[2]);beforeAuth.accept(ip);send(socket,packet.getAddress(),"AGTV_AUTH_V1 "+nonce+" "+sourcePort+" "+proof(code,nonce,p[2],sourcePort+"|phone")+" phone");}
+    if(p[0].equals("AGTV_CHALLENGE_V1")&&p[2].matches("[a-f0-9]{32}")){
+     if(salts.size()>=16&&!salts.containsKey(ip))continue;
+     beforeAuth.accept(ip);
+     try{send(socket,packet.getAddress(),"AGTV_AUTH_V1 "+nonce+" "+sourcePort+" "+proof(code,nonce,p[2],sourcePort+"|phone")+" phone");}
+     catch(java.io.IOException routeFailure){continue;}
+     salts.put(ip,p[2]);
+    }
     else if(p[0].equals("AGTV_OK_V1")&&salts.containsKey(ip)&&MessageDigest.isEqual(proof(code,nonce,salts.get(ip),"ok").getBytes(StandardCharsets.US_ASCII),p[2].getBytes(StandardCharsets.US_ASCII)))return ip;
    }
   throw new java.io.IOException("لم تستجب الشاشة؛ تحقق من الرمز واتصال الجهازين بالشبكة نفسها");

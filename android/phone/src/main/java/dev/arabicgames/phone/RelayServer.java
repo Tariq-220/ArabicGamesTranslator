@@ -25,8 +25,8 @@ final class RelayServer extends NanoHTTPD {
  private final Map<String,JSONObject> areaState=new LinkedHashMap<>();private final Map<String,Long> areaUntil=new HashMap<>();
  private final Map<String,String> linkedScreens=new HashMap<>(),stagedScreens=new HashMap<>();private final Map<String,Long> stagedUntil=new HashMap<>();
  synchronized void linkScreen(String ip,String tvCode){if((linkedScreens.size()<8||linkedScreens.containsKey(ip))&&dev.arabicgames.Pairing.privateIpv4(ip)&&tvCode.matches("[0-9]{8}"))linkedScreens.put(ip,tvCode);}
- synchronized String onlyLinkedScreenCode(){
-  return linkedScreens.size()==1?linkedScreens.values().iterator().next():"";
+ synchronized String onlyLinkedScreenAddress(){
+  return linkedScreens.size()==1?linkedScreens.keySet().iterator().next():"";
  }
  synchronized void unlinkScreen(String ip){linkedScreens.remove(ip);}
  synchronized void stageScreen(String ip,String code){if(dev.arabicgames.Pairing.privateIpv4(ip)&&(stagedScreens.size()<8||stagedScreens.containsKey(ip))){stagedScreens.put(ip,code);stagedUntil.put(ip,System.nanoTime()/1_000_000+8000);}}
@@ -44,6 +44,7 @@ final class RelayServer extends NanoHTTPD {
  RelayServer(String code,android.content.Context context){this(code,8787,2500,context);}
  private RelayServer(String code,int port,long heartbeatMs,android.content.Context context){super(port);this.code=code;this.heartbeatMs=heartbeatMs;this.context=context==null?null:context.getApplicationContext();if(this.context!=null)try{JSONObject saved=new JSONObject(this.context.getSharedPreferences("relay",0).getString("linked-screens","{}"));for(java.util.Iterator<String> keys=saved.keys();keys.hasNext();){String ip=keys.next();linkScreen(ip,saved.optString(ip));}}catch(JSONException ignored){}active=this;}
  int clients() { long now=System.nanoTime()/1_000_000;pollingSeen.entrySet().removeIf(e->now-e.getValue()>5000);Set<String> active=new HashSet<>(receivers.keySet());active.addAll(pollingSeen.keySet());return active.size(); }
+ boolean hasStreamingScreen(){return !receivers.isEmpty();}
  private synchronized boolean allowed(String ip, String supplied) {
   long now=System.nanoTime()/1_000_000;
   long[] a=attempts.get(ip);

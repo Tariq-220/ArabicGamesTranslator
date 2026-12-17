@@ -16,7 +16,7 @@ import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
 public final class SecondScreenActivity extends Activity {
  private final Handler ui=new Handler(Looper.getMainLooper());private TextView link;private ImageView qr;private String current="";private String target;private TextView repairState;private boolean repairing;
- private final Runnable autoRepair=()->{if("tv".equals(target)&&Status.clients==0)repair(false);};
+ private String requestedCode;
  private final Runnable update=new Runnable(){public void run(){
   RelayServer relay=RelayServer.active;
   if(qr==null)return;
@@ -38,6 +38,7 @@ public final class SecondScreenActivity extends Activity {
  }
  private void show(String selected){
   target=selected;
+  if(!"tv".equals(selected))requestedCode=null;
   qr=null;current="";
   LinearLayout root=PhoneSetup.page(this,"الشاشة",selected==null?"أين تعرض الترجمة؟":switch(selected){
    case "tv"->"ربط التلفزيون";
@@ -55,11 +56,11 @@ public final class SecondScreenActivity extends Activity {
    installTv(this,root);
    root.addView(Ui.text(this,"افتح Dex على التلفزيون واختر «عرض رمز الشاشة». وصّل الجهازين بالشبكة نفسها.",15));
    Ui.button(this,root,"إدخال الرمز والاقتران",true,this::pairScreen);
-   Ui.button(this,root,"إصلاح الاتصال",false,()->repair(true));
+   Ui.button(this,root,"إصلاح الاتصال",false,this::repair);
+   Ui.button(this,root,"عرض عنوان الجوال ورمزه",false,this::showManualPairing);
    repairState=Ui.text(this,"",14);root.addView(repairState);
    root.addView(new ConnectionBar(this));
    enableRelay();
-   ui.removeCallbacks(autoRepair);ui.postDelayed(autoRepair,1400);
   }else if("web".equals(selected)){
    root.addView(Ui.text(this,"امسح الرمز من الجهاز الآخر وهو على الشبكة نفسها.",15));
    qr=new ImageView(this);qr.setContentDescription("رمز QR لشاشة الترجمة");
@@ -95,6 +96,19 @@ public final class SecondScreenActivity extends Activity {
   show(selected);
  }
  private void enableRelay(){startForegroundService(new Intent(this,CaptureService.class).setAction("relay"));}
+ private void showManualPairing(){
+  RelayServer relay=RelayServer.active;
+  String host=Status.address();
+  if(relay==null||!dev.arabicgames.Pairing.privateIpv4(host)||!dev.arabicgames.Pairing.validCode(Status.code)){
+   enableRelay();
+   repairState.setText("بانتظار عنوان الجوال. اتصل بالشبكة المحلية وأعد فتح الخيار.");
+   return;
+  }
+  String endpoint=host+":"+relay.getListeningPort();
+  new AlertDialog.Builder(this).setTitle("ربط التلفزيون بعنوان الجوال")
+      .setMessage("على التلفزيون افتح «الإعدادات: الربط والخط والصوت» ثم «عنوان ورمز يدوي». اختر الجوال وأدخل:\n\nالعنوان  "+endpoint+"\nالرمز  "+Status.code)
+      .setPositiveButton("تم",null).show();
+ }
  private void pairScreen(){
   EditText input=new EditText(this);
   input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);input.setHint("12345678");
@@ -102,21 +116,23 @@ public final class SecondScreenActivity extends Activity {
   input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(8)});
   new AlertDialog.Builder(this).setTitle("أدخل الرمز الظاهر في تطبيق الشاشة").setView(input)
       .setNegativeButton("إلغاء",null).setPositiveButton("اقتران",(d,w)->{
-   try{connect(dev.arabicgames.TvCodeClient.normalize(input.getText().toString()));}
+   try{requestConnection(dev.arabicgames.TvCodeClient.normalize(input.getText().toString()));}
    catch(IllegalArgumentException error){Toast.makeText(this,error.getMessage(),Toast.LENGTH_LONG).show();}
   }).show();
  }
- private void repair(boolean manual){
-  String saved=getSharedPreferences("relay",MODE_PRIVATE).getString("last-screen-code","");
-  if(saved.isEmpty()){
-   RelayServer relay=RelayServer.active;
-   if(relay!=null)saved=relay.onlyLinkedScreenCode();
-  }
-  if(saved.isEmpty()){if(manual)pairScreen();return;}
-  if(manual&&RelayServer.active!=null&&RelayServer.active.clients()>0){
+ private void repair(){
+  if(RelayServer.active!=null&&RelayServer.active.hasStreamingScreen()){
    CaptureService.screenTest();repairState.setText("الشاشة متصلة؛ أُرسل اختبار الترجمة");return;
   }
-  connect(saved);
+  pairScreen();
+ }
+ private void requestConnection(String code){
+  if(repairing){
+   requestedCode=code;
+   repairState.setText("سيبدأ الاقتران بالرمز المحدد بعد انتهاء المحاولة الحالية…");
+   return;
+  }
+  connect(code);
  }
  private void connect(String code){
   if(repairing||isFinishing()||isDestroyed())return;
@@ -134,16 +150,22 @@ public final class SecondScreenActivity extends Activity {
    try(DatagramSocket socket=pairingSocket()){
     String ip=dev.arabicgames.TvCodeClient.pair(code,relay.getListeningPort(),candidate->{
      attempted.add(candidate);relay.stageScreen(candidate,code);
-    },socket);
+    },socket,relay.onlyLinkedScreenAddress());
     relay.confirmScreen(ip,code);
-    getSharedPreferences("relay",MODE_PRIVATE).edit().putString("last-screen-code",code).apply();
     message="تم ربط الشاشة";
    }catch(Exception error){
     message=vpnActive()?"تعذر الوصول للشاشة محليًا أثناء تشغيل VPN. تحقق من السماح بالشبكة المحلية، أو جرّب عنوان الجوال ورمزه على الشاشة."
         :"تعذر الربط؛ افتح Dex على التلفزيون وتحقق من الشبكة أو أدخل رمز الشاشة الجديد";
    }finally{for(String ip:attempted)relay.unstageScreen(ip);}
    String result=message;
-   ui.post(()->{repairing=false;if(!isDestroyed()&&repairState!=null&&"tv".equals(target))repairState.setText(result);});
+   ui.post(()->{
+    repairing=false;
+    if(isFinishing()||isDestroyed()||repairState==null||!"tv".equals(target))return;
+    String next=requestedCode;
+    requestedCode=null;
+    if(next!=null&&!next.equals(code))connect(next);
+    else repairState.setText(result);
+   });
   },"tv-code-client").start();
  }
  private boolean vpnActive(){
@@ -176,5 +198,5 @@ public final class SecondScreenActivity extends Activity {
   }
  }
  @Override protected void onResume(){super.onResume();ui.removeCallbacks(update);ui.post(update);}
- @Override protected void onPause(){ui.removeCallbacks(update);ui.removeCallbacks(autoRepair);super.onPause();}
+ @Override protected void onPause(){ui.removeCallbacks(update);super.onPause();}
 }

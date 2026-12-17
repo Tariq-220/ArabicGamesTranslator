@@ -23,10 +23,40 @@ public class PhoneRepair086Test {
   for(String id:List.of("phone","car-phone","bike-phone","map","notice","mission","controls"))relay.area(area(id,1));
   String base="http://127.0.0.1:"+relay.getListeningPort();HttpURLConnection denied=(HttpURLConnection)new URL(base+"/latest").openConnection();assertEquals(403,denied.getResponseCode());denied.disconnect();
   HttpURLConnection poll=(HttpURLConnection)new URL(base+"/latest?code=12345678").openConnection();try(InputStream in=poll.getInputStream()){JSONObject payload=new JSONObject(new String(in.readAllBytes(),StandardCharsets.UTF_8));assertEquals(7,payload.getJSONArray("areas").length());assertTrue(payload.has("style"));}finally{poll.disconnect();}
+  assertEquals(1,relay.clients());
+  assertFalse(relay.hasStreamingScreen());
   HttpURLConnection stream=(HttpURLConnection)new URL(base+"/events?code=12345678").openConnection();stream.setReadTimeout(2000);try(BufferedReader lines=new BufferedReader(new InputStreamReader(stream.getInputStream(),StandardCharsets.UTF_8))){Set<String> received=new HashSet<>();for(int i=0;i<7;i++){assertEquals("event: area",lines.readLine());received.add(new JSONObject(lines.readLine().substring(6)).getString("id"));assertEquals("",lines.readLine());}assertEquals(7,received.size());}finally{stream.disconnect();}
   relay.area(new JSONObject().put("id","map").put("clear",true));HttpURLConnection after=(HttpURLConnection)new URL(base+"/latest?code=12345678").openConnection();try(InputStream in=after.getInputStream()){assertEquals(6,new JSONObject(new String(in.readAllBytes(),StandardCharsets.UTF_8)).getJSONArray("areas").length());}finally{after.disconnect();}
  }finally{relay.stop();}}
  @Test public void pairingCodeAndProofMatchTheTVWithoutSendingProviderKeys()throws Exception{assertEquals("12345678",dev.arabicgames.TvCodeClient.normalize("١٢٣٤٥٦٧٨"));String proof=dev.arabicgames.TvCodeClient.proof("12345678","ab".repeat(16),"cd".repeat(16),"8787");assertEquals("92f17e93c7fb937cfe0d41ae9eabe8583dd7af577ea91b521776dd47fa541792",proof);assertNotEquals(proof,dev.arabicgames.TvCodeClient.proof("12345678","ab".repeat(16),"cd".repeat(16),"8787|phone"));}
+ @Test public void previouslyLinkedTvCanPairWhenBroadcastsAreRejected()throws Exception{
+  InetAddress television=InetAddress.getByName("192.168.1.55");
+  String code="12345678",salt="cd".repeat(16);
+  List<String> staged=new ArrayList<>();
+  try(DatagramSocket socket=new DatagramSocket(){
+   private String reply;
+   @Override public void send(DatagramPacket packet)throws IOException{
+    if(!television.equals(packet.getAddress()))throw new SocketException("Broadcast unavailable");
+    String[] request=new String(packet.getData(),0,packet.getLength(),StandardCharsets.US_ASCII).split(" ");
+    String nonce=request[1];
+    if(request[0].equals("AGTV_DISCOVER_V1"))reply="AGTV_CHALLENGE_V1 "+nonce+" "+salt;
+    else try{
+     assertEquals(List.of(television.getHostAddress()),staged);
+     assertEquals(dev.arabicgames.TvCodeClient.proof(code,nonce,salt,"8787|phone"),request[3]);
+     reply="AGTV_OK_V1 "+nonce+" "+dev.arabicgames.TvCodeClient.proof(code,nonce,salt,"ok");
+    }catch(Exception e){throw new IOException(e);}
+   }
+   @Override public void receive(DatagramPacket packet)throws IOException{
+    if(reply==null)throw new SocketException("No reply");
+    packet.setData(reply.getBytes(StandardCharsets.US_ASCII));
+    packet.setAddress(television);
+    packet.setPort(8789);
+    reply=null;
+   }
+  }){
+   assertEquals(television.getHostAddress(),dev.arabicgames.TvCodeClient.pair(code,8787,staged::add,socket,television.getHostAddress()));
+  }
+ }
  @Test public void sourceImageKeepsHighResolutionAndMapTextHasNoIconRequirement()throws Exception{Bitmap bitmap=Bitmap.createBitmap(1280,720,Bitmap.Config.ARGB_8888);bitmap.eraseColor(Color.BLUE);Canvas canvas=new Canvas(bitmap);Paint paint=new Paint();paint.setColor(Color.YELLOW);canvas.drawRect(30,30,60,60,paint);String encoded=CardSourceImage.make(bitmap,List.of());byte[] bytes=android.util.Base64.decode(encoded,0);Bitmap decoded=BitmapFactory.decodeByteArray(bytes,0,bytes.length);assertEquals(1280,decoded.getWidth());assertEquals(Color.YELLOW,decoded.getPixel(40,40));decoded.recycle();bitmap.recycle();assertEquals("رسمي",MapCardPolicy.ready("FORMAL"));assertTrue(MapCardPolicy.proof(List.of(DetectionParity070Test.row("TAKE OUT KITTY LITTER",.1f,.1f,.8f),DetectionParity070Test.row("ROCKRIDGE LAB",.1f,.2f,.8f),DetectionParity070Test.row("Find and destroy the lab.",.1f,.3f,.8f))));}
  @Test public void longBubbleTransportLosesNoWords(){String source="So we are on the same page. We got everything set on our end. I just need to hold until KG is ready to go. "+"All of this matters and must remain visible. ".repeat(30);List<String> chunks=MessageChunks.split(source);assertTrue(chunks.size()>4);assertEquals(source.trim().replaceAll("\\s+"," "),String.join(" ",chunks));assertTrue(chunks.stream().allMatch(t->t.length()<=800));}
  @Test public void recordedNoahAndJeremyDialogueUseTheFastCompleteLinePath(){assertEquals(0,DialogueRegion.settle("Noah: Watch the bridge up ahead!",120));assertEquals(0,DialogueRegion.settle("Jeremy: I see it, man. Chill.",120));assertFalse(PhoneAreas.dialogue("GOAL: Savings"));}
