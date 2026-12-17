@@ -37,10 +37,11 @@ git show origin/dex-sync:SYNC.md
 
 ## Phone — Android
 
-- **فرع المتابعة** [work/dex-phone](https://github.com/Tariq-220/ArabicGamesTranslator/tree/work/dex-phone) عند [`6e8ecd020d869b667b8c730754620f0a47e85cfa`](https://github.com/Tariq-220/ArabicGamesTranslator/commit/6e8ecd020d869b667b8c730754620f0a47e85cfa).
+- **فرع المتابعة** [work/dex-phone](https://github.com/Tariq-220/ArabicGamesTranslator/tree/work/dex-phone) عند [`5b9bce80954e3972c72700a8c35d35c21246f56a`](https://github.com/Tariq-220/ArabicGamesTranslator/commit/5b9bce80954e3972c72700a8c35d35c21246f56a).
 - **آخر إصدار منشور** [Dex Phone Preview 0.5.32](https://github.com/Tariq-220/ArabicGamesTranslator/releases/tag/phone-v0.5.32-preview)، من commit الإصدار المشار إليه في GitHub. متاح على قناة Preview داخل التطبيق؛ كود الاستعادة أحدث منه ومحفوظ في فرع المتابعة. لا يوجد Draft أحدث للجوال بحسب قائمة الإصدارات وقت التحقق. [تحميل APK](https://github.com/Tariq-220/ArabicGamesTranslator/releases/download/phone-v0.5.32-preview/Dex-Phone-0.5.32-Preview-arm64.apk)
 - **آخر قناة مستقرة** [ArabicGames Phone 0.5.2](https://github.com/Tariq-220/ArabicGamesTranslator/releases/download/v0.5.23/ArabicGames-Phone-0.5.2-arm64.apk) ضمن [إصدار المستودع v0.5.23](https://github.com/Tariq-220/ArabicGamesTranslator/releases/tag/v0.5.23).
 - **التحقق** نجح بناء Preview و66 اختبارًا، منها استعادة مشغّل Xbox في الاختبار، وتمييز بطاقة جوال السيارة المستوردة، وفصل تسميات الأزرار. نجح اختبار JavaScript لالتقاط الفيديو ومحاكاة القفل، وتحقق تنزيل APK وبصمته وتطابق توقيعه مع 0.5.31.
+- **دفعة الحوار والتنبيهات والقوائم** يحافظ طابور الحوار على الردود المنتظرة عند ظهور ترجمة محفوظة، ويمنع الرد الأقدم من تغطية ما ظهر بعده. تُثبّت الصياغة عند إعادة قراءة السطر نفسه مع اقتطاع قصير أو خطأ OCR محدود. يستفيد البحث المحلي من تطابق النص مع اختلاف الترقيم في آخره إذا كانت الترجمة غير متضاربة. إعطاء تنبيهات اللعبة أولوية ومدة عرض من وصولها، ومراجعة بقاء نص القوائم أثناء تبدل الشاشة. اجتاز هذا الـcommit 75 اختبارًا لأندرويد. نجح اختبار التقاط Xbox بمحاكاة قفل الشاشة. لم تُبنَ حزمة APK للإصدار أو تُنشر، وتبقى المدة الفعلية للحوار والشاشة مطفأة للمقارنة على الجهاز.
 - **باقي على الأجهزة** قِس ظهور الحوار والشاشة مشغّلة ثم مطفأة، واختبر التبديل السريع بين الخريطة والقوائم، والأزرار، ورسائل جوال السيارة. تحقق من حسّاس القرب، والحرارة والبطارية خلال جلسة طويلة. سبب انقطاع بث Xbox على جهاز المستخدم الآخر ما زال غير مؤكد، واستعادة WebView أحد مسارات التعافي.
 
 ## TV — Android TV / Google TV
