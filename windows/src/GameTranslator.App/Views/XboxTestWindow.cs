@@ -747,6 +747,7 @@ public sealed class XboxTestWindow : Window
             if(ReferenceEquals(state,probeChip)){
                 var probeButton=Button("",()=>{probeDetails.Text=lastEngineCheck;probePopup.IsOpen=true;});
                 probeButton.Tag="engine-check-result";probeButton.MinHeight=0;probeButton.Margin=new Thickness(3,0,3,0);probeButton.Padding=new Thickness(1,0,1,0);
+                chipBody.Children.Remove(state);
                 probeButton.ContentTemplate=null;probeButton.Content=state;
                 probeButton.SetBinding(Control.BackgroundProperty,new System.Windows.Data.Binding("Background"){Source=state});
                 probeButton.SetBinding(Control.ForegroundProperty,new System.Windows.Data.Binding("Foreground"){Source=state});
