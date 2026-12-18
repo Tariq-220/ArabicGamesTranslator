@@ -174,7 +174,7 @@ public static class ScreenRenderer
                 ("01-quick",5,1366,750,false),("02-first-run",5,1366,750,true),
                 ("03-cards",2,1366,750,false),("04-engines",1,1366,750,false),
                 ("05-connection",3,1366,750,false),("06-settings",4,1366,750,false),
-                ("07-cards-compact",2,1090,650,false),("08-quick-compact",5,1090,650,false)}){
+                ("07-cards-compact",2,1090,650,false),("08-quick-compact",5,1090,650,false),("09-caption-style",2,1366,750,false),("10-live",2,1366,750,false),("11-memory",4,1366,750,false),("12-log-settings",4,1366,750,false)}){
                 XboxTestWindow? window=null;
                 try{
                 var controller=Demo(OnboardingStep.Done);
@@ -208,10 +208,21 @@ public static class ScreenRenderer
                             throw new InvalidOperationException($"Review case {name}: essential button {tag} is clipped or hidden.");
                     }
                 }
-                if(index==2){
+                if(index==2&&name!="10-live"){
                     AssertSeparate("reading-video-panel","reading-inspector");
                     var bounds=Bounds(Tagged("reading-video-panel"));
                     if(bounds.Height<185||bounds.Width<270)throw new InvalidOperationException($"Review case {name}: the reading preview is too small.");
+                }
+                if(name is "09-caption-style" or "10-live"){
+                    var editor=(GameTranslator.App.Controls.ReadingAreaEditor)((System.Windows.Controls.TabItem)tabs.Items[2]).Content;
+                    if(name=="10-live")editor.SetExpandedPreview(true);
+                    else editor.SetAppearancePage(true);
+                    window.UpdateLayout();
+                }
+                if(name is "11-memory" or "12-log-settings"){
+                    var button=(System.Windows.Controls.Button)Tagged(name=="11-memory"?"settings-section-2":"settings-section-1");
+                    button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    window.UpdateLayout();
                 }
                 var bitmap=new RenderTargetBitmap((int)window.ActualWidth,(int)window.ActualHeight,96,96,PixelFormats.Pbgra32);
                 bitmap.Render(window);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));

@@ -130,7 +130,7 @@ public sealed class ReadingAreaEditor : UserControl
         scroll.ScrollChanged+=(_,e)=>{if(e.VerticalChange!=0)lastScroll=Environment.TickCount64;};
         pausePreview=()=>Environment.TickCount64-lastScroll<150;
         list.PreviewMouseWheel+=(_,e)=>{if(!list.IsDropDownOpen)e.Handled=true;};
-        Border PanelSurface(UIElement child)=>new(){Child=child,Background=new SolidColorBrush(Color.FromRgb(19,34,47)),BorderBrush=new SolidColorBrush(Color.FromRgb(47,72,87)),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(12)};
+        Border PanelSurface(UIElement child)=>new(){Child=child,Background=new SolidColorBrush(Color.FromRgb(18,28,40)),BorderBrush=new SolidColorBrush(Color.FromRgb(40,57,73)),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(12)};
         var editorSurface=PanelSurface(scroll);editorSurface.Margin=new Thickness(0,0,10,0);
         editorSurface.Tag="reading-inspector";body.Children.Add(editorSurface);
         void ResizeEditor(){
@@ -192,7 +192,7 @@ public sealed class ReadingAreaEditor : UserControl
         DockPanel.SetDock(appearanceSampleTitle,Dock.Top);picture.Children.Add(appearanceSampleTitle);
         DockPanel.SetDock(commands,Dock.Top);
         picture.Children.Add(commands);
-        note.Text="اسحب المربع أو مقابضه. الخط المتصل للقراءة، والمتقطع للترجمة.";
+        note.Text="اسحب المربع أو مقابضه. الأزرق يحدد القراءة، والبنفسجي يحدد مكان الترجمة.";
         DockPanel.SetDock(note,Dock.Bottom);
         picture.Children.Add(note);
         sample.Text="جيسون: افتح الباب، لوسيا. سنعود إلى المنزل.";
@@ -403,7 +403,7 @@ public sealed class ReadingAreaEditor : UserControl
         saveTimer.Tick+=(_,_)=>{saveTimer.Stop();Save();};frames.Tick+=(_,_)=>Refresh();Loaded+=(_,_)=>{frames.Start();if(!subscribed){subscribed=true;controller.AreaCaptionShown+=LiveArea;controller.LiveSubtitleShown+=LiveDialogue;controller.SubtitlesCleared+=ClearDialogue;controller.AreasCleared+=ClearLive;}};Unloaded+=(_,_)=>{frames.Stop();if(subscribed){subscribed=false;controller.AreaCaptionShown-=LiveArea;controller.LiveSubtitleShown-=LiveDialogue;controller.SubtitlesCleared-=ClearDialogue;controller.AreasCleared-=ClearLive;}if(saveTimer.IsEnabled){saveTimer.Stop();Save();}};
         Rebuild(0);
     }
-    private static InputBox Input()=>new(){MinHeight=34,Margin=new Thickness(2),Background=new SolidColorBrush(Color.FromRgb(28,32,44)),Foreground=Brushes.White,Padding=new Thickness(5)};
+    private static InputBox Input()=>new(){MinHeight=34,Margin=new Thickness(2),Background=new SolidColorBrush(Color.FromRgb(14,23,34)),Foreground=Brushes.White,Padding=new Thickness(5)};
     private static CheckBox Check(string title)=>new(){Content=title,MinHeight=36,Margin=new Thickness(4),Foreground=Brushes.White};
     private static ComboBox Choice(string[] values){var c=new ComboBox{MinHeight=36,Margin=new Thickness(3)};foreach(var s in values)c.Items.Add(s);return c;}
     private static Slider Slide(int min,int max)=>new(){Minimum=min,Maximum=max,TickFrequency=1,IsSnapToTickEnabled=true,Margin=new Thickness(5)};
@@ -563,7 +563,7 @@ public sealed class ReadingAreaEditor : UserControl
     private void Draw(ReadingArea area,CropRegion bounds,bool output)
     {
         bool active=output==dragOutput;
-        Brush color=!area.Enabled?Brushes.Gray:output?Brushes.Gold:Brushes.Aqua;
+        Brush color=new SolidColorBrush(!area.Enabled?Color.FromRgb(129,146,163):output?Color.FromRgb(200,187,255):Color.FromRgb(168,202,255));
         double x=bounds.Left*1280,y=bounds.Top*720,w=(bounds.Right-bounds.Left)*1280,h=(bounds.Bottom-bounds.Top)*720;
         void Outline(Brush stroke,double thickness,Brush fill)
         {
@@ -574,7 +574,7 @@ public sealed class ReadingAreaEditor : UserControl
         Outline(Brushes.Black,active?12:7,Brushes.Transparent);
         Outline(color,active?6:3,new SolidColorBrush(Color.FromArgb(active?(byte)24:(byte)0,30,130,165)));
         var label=new Border{Background=Brushes.Black,BorderBrush=color,BorderThickness=new Thickness(2),
-            CornerRadius=new CornerRadius(4),Padding=new Thickness(7,2,7,2),IsHitTestVisible=false,
+            CornerRadius=new CornerRadius(6),Padding=new Thickness(8,3,8,3),IsHitTestVisible=false,
             Child=new TextBlock{Text=area.Name+" · "+(output?"الظهور اليدوي المحفوظ":"القراءة")+(active?" · قيد التعديل":""),Foreground=Brushes.White,
                 FontSize=23,FontWeight=active?FontWeights.Bold:FontWeights.Normal,FlowDirection=FlowDirection.RightToLeft}};
         Canvas.SetLeft(label,x+4);Canvas.SetTop(label,y>=40?y-38:y+5);canvas.Children.Add(label);

@@ -275,11 +275,13 @@ public sealed class XboxTestWindow : Window
         DockPanel.SetDock(logo,Dock.Left);brand.Children.Add(logo);brand.Children.Add(title);
         shell.Children.Add(Surface(brand,5));
         updateLabel.Tag="update-status";connectionBar.Tag="connection-status";
-        start.Background=mint;start.Foreground=Ink(18,55,37);start.MinHeight=40;start.MinWidth=115;start.Padding=new Thickness(10,4,10,4);
+        start.Uid="dex-primary";start.Background=mint;start.Foreground=Ink(18,55,37);start.MinHeight=40;start.MinWidth=115;start.Padding=new Thickness(10,4,10,4);
         var toolbar=new DockPanel{LastChildFill=true,Margin=new Thickness(0,6,0,5)};
         var commands=new WrapPanel();DockPanel.SetDock(commands,Dock.Right);toolbar.Children.Add(commands);
 
-        var titleArea=new StackPanel();var pageName=Label("منطقة القراءة",22);titleArea.Children.Add(pageName);
+        var titleArea=new StackPanel();var pageName=new TextBlock{Text="منطقة القراءة",FontSize=26,FontWeight=FontWeights.SemiBold,Margin=new Thickness(4,0,4,3)};
+        var pageContext=new TextBlock{FontSize=12,Foreground=muted,Margin=new Thickness(4,0,4,2)};
+        titleArea.Children.Add(pageName);titleArea.Children.Add(pageContext);
         var flow=new TextBlock{Text="١ اختر المصدر     ٢ حدّد البطاقة والمنطقة     ٣ ابدأ الترجمة",FontSize=12,Foreground=muted,Margin=new Thickness(5,0,5,3)};
         titleArea.Children.Add(flow);toolbar.Children.Add(titleArea);
         Grid.SetRow(toolbar,1);shell.Children.Add(toolbar);
@@ -300,7 +302,7 @@ public sealed class XboxTestWindow : Window
             var content=new StackPanel{Margin=new Thickness(8),FlowDirection=FlowDirection.RightToLeft};
             var advanced=new StackPanel();
             bool sourceTab=title.StartsWith("①");
-            content.Children.Add(Label(sourceTab?"افتح البث، اختر مصدر الصورة، ثم اضبط البطاقات من مناطق القراءة.":title.StartsWith("②")?"اختر المحرك، أدخل مفتاحك عند الحاجة، ثم اختبره من نفس الصفحة أو من التشغيل السريع.":"اربط الشاشة بالرمز ثم اختبر وصول العربية هنا أو من التشغيل السريع.",15));
+            content.Children.Add(Label(sourceTab?"افتح البث أو اختر نافذة التقاط.":title.StartsWith("②")?"إعدادات المحرك المختار": "ربط الشاشة ووجهة العرض",19));
             for(int n=from;n<until;n++){
                 if(n==cropAt){n=controlsAt;continue;}
                 if(items[n] is FrameworkElement obsolete && Equals(obsolete.Tag,"reading-recovery"))continue;
@@ -362,7 +364,7 @@ public sealed class XboxTestWindow : Window
         void OpenHistory()=>new TranslationHistoryWindow(comparison.FilePath,[sourceState,targetState,overlayState,connectionBar,readState]){Owner=this}.ShowDialog();
         commands.Children.Add(Button("سجل الترجمات",OpenHistory));
         AddTab("④ الشاشة والربط",screenAt,styleAt);
-        var appearance=new StackPanel{FlowDirection=FlowDirection.RightToLeft,Margin=new Thickness(12)};
+        var appearance=new StackPanel{FlowDirection=FlowDirection.RightToLeft};
         appearance.Children.Add(Label("الخط والخلفية والموقع تُعدّل لكل مربع من «مناطق القراءة». الحوار مستقل عن القوائم والرسائل.",18));
         var packStatus=Label(ArabicGamePackStore.Shared.Status,14);
         ArabicGamePackStore.Shared.Enabled=controller.ArabicPacksEnabled;
@@ -439,7 +441,36 @@ public sealed class XboxTestWindow : Window
             rollback.Click+=async(_,_)=>await RollbackAsync(rollback);
             appearance.Children.Add(rollback);
         }
-        tabs.Items.Add(new TabItem{Header="⑤ السجل والتحديث",Padding=new Thickness(12),MinHeight=52,Content=new ScrollViewer{Tag="setup-scroll",Content=appearance,VerticalScrollBarVisibility=ScrollBarVisibility.Visible}});
+        var preferencesGroups=appearance.Children.Cast<UIElement>().ToArray();
+        int logIndex=Array.IndexOf(preferencesGroups,recordComparison),upIndex=Array.IndexOf(preferencesGroups,updateLabel);
+        var preferencesGrid=new Grid{FlowDirection=FlowDirection.RightToLeft};
+        preferencesGrid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+        preferencesGrid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(192)});
+        var preferencesBody=new ContentControl{HorizontalContentAlignment=HorizontalAlignment.Stretch};
+        preferencesGrid.Children.Add(preferencesBody);
+        var categories=new StackPanel();categories.Children.Add(Label("أقسام الإعدادات",16));
+        var categoriesCard=Surface(categories,8);categoriesCard.Margin=new Thickness(8,0,0,0);Grid.SetColumn(categoriesCard,1);preferencesGrid.Children.Add(categoriesCard);
+        appearance.Children.Clear();
+        var sections=new List<(Button Select,Border Body)>();
+        void ShowPreferences(int selected){
+            preferencesBody.Content=sections[selected].Body;
+            for(int i=0;i<sections.Count;i++){
+                var b=sections[i].Select;
+                b.Background=i==selected?Ink(23,58,52):surface;b.Foreground=i==selected?mint:muted;
+            }
+        }
+        void AddPreferenceSection(string name,IEnumerable<UIElement> widgets){
+            var stack=new StackPanel();stack.Children.Add(Label(name,18));
+            foreach(var widget in widgets)stack.Children.Add(widget);
+            int i=sections.Count;var select=Button(name,()=>ShowPreferences(i));select.Tag="settings-section-"+i;select.MinHeight=38;select.FontSize=13;
+            categories.Children.Add(select);
+            sections.Add((select,Surface(new ScrollViewer{Content=stack,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},10)));
+        }
+        AddPreferenceSection("التحديث والرجوع",preferencesGroups.Skip(upIndex));
+        AddPreferenceSection("السجل والتصحيح",preferencesGroups.Skip(logIndex).Take(upIndex-logIndex));
+        AddPreferenceSection("الذاكرة والحزم",preferencesGroups.Skip(1).Take(logIndex-1));
+        ShowPreferences(0);
+        tabs.Items.Add(new TabItem{Header="⑤ السجل والتحديث",Padding=new Thickness(12),MinHeight=52,Content=preferencesGrid});
         var quickBody=new Grid{Margin=new Thickness(2)};
         var quickGrid=new Grid{Tag="quick-layout",FlowDirection=FlowDirection.RightToLeft};
         quickGrid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
@@ -487,7 +518,7 @@ public sealed class XboxTestWindow : Window
         });
         sourceOpen.Tag="quick-open-source";
         void CompactButton(Button b){b.MinHeight=33;b.FontSize=13;b.Padding=new Thickness(8,3,8,3);b.Margin=new Thickness(3);}
-        CompactButton(sourceOpen);sourceOpen.Background=mint;sourceOpen.Foreground=Ink(18,55,37);
+        CompactButton(sourceOpen);sourceOpen.Uid="dex-primary";sourceOpen.Background=mint;sourceOpen.Foreground=Ink(18,55,37);
         Border QuickRow(string name,TextBlock value,params UIElement[] children){
             var content=new StackPanel();
             var heading=new TextBlock{Text=name,FontSize=16,FontWeight=FontWeights.SemiBold,Margin=new Thickness(4,1,4,1)};
@@ -529,11 +560,17 @@ public sealed class XboxTestWindow : Window
         onlyPc.Checked+=(_,_)=>{controller.DesktopOnly=true;show.IsChecked=true;UpdateDesktopTarget();};
         onlyPc.Unchecked+=(_,_)=>controller.DesktopOnly=false;
         var secondScreen=Button("الجوال / شاشة ثانية",ShowSecondScreen);CompactButton(secondScreen);
-        var tvCard=QuickRow("٣ · مكان عرض الترجمة",quickTvState,openInlinePair,testInline,onlyPc,pcToggle,secondScreen,goTv);
-        if(tvCard.Child is StackPanel tvContent)tvContent.Children.Add(pairPanel);
+        var tvCard=QuickRow("٣ · مكان عرض الترجمة",quickTvState,openInlinePair,testInline);
+        if(tvCard.Child is StackPanel tvContent){
+            tvContent.Children.Add(pairPanel);
+            var extra=new WrapPanel();extra.Children.Add(onlyPc);extra.Children.Add(pcToggle);extra.Children.Add(secondScreen);extra.Children.Add(goTv);
+            var options=new Expander{Header="خيارات عرض إضافية",Content=extra,Margin=new Thickness(3,0,2,0),Foreground=muted};
+            options.IsExpanded=controller.DesktopOnly;
+            tvContent.Children.Add(options);
+        }
         quickMain.Children.Add(tvCard);
         var quickStart=Row();quickStart.Children.Add(start);
-        quickStart.Children.Add(Label("يفتح المحرك المحفوظ مباشرة؛ الاختبار اختياري.",13));
+        var launchHint=Label("تقدر تبدأ بالمحرك المحفوظ من دون إعادة الاختبار.",12);launchHint.Foreground=muted;quickStart.Children.Add(launchHint);
         var launchPanel=Surface(quickStart,4);
         launchPanel.Margin=new Thickness(0,5,0,0);launchPanel.Background=Ink(22,47,43);launchPanel.BorderBrush=Ink(48,87,75);
         DockPanel.SetDock(launchPanel,Dock.Bottom);quickMainHost.Children.Add(launchPanel);
@@ -570,7 +607,16 @@ public sealed class XboxTestWindow : Window
             if(tabs.SelectedIndex==0)pageName.Text="مصدر اللعبة";
             if(tabs.SelectedIndex==4)pageName.Text="إعدادات التطبيق";
             if(readingEditor.IsExpandedPreview)pageName.Text="العرض المباشر";
-            flow.Visibility=tabs.SelectedIndex==5||readingEditor.IsExpandedPreview?Visibility.Collapsed:Visibility.Visible;
+            pageContext.Text=tabs.SelectedIndex switch{
+                5=>firstRun?"اربط المصدر والمحرك والشاشة من مكان واحد.":"افتح اللعبة وابدأ بإعداداتك المحفوظة، من نفس الصفحة.",
+                2 when readingEditor.IsExpandedPreview=>"معاينة الترجمة بدون أدوات التحرير.",
+                2 when showingAppearance=>"غيّر مظهر الترجمة بدون تغيير مكان القراءة.",
+                2=>"اختر بطاقة وعدّلها بجانب المعاينة.",
+                1=>"إعدادات كل محرك تبقى مستقلة.",
+                3=>"اربط الشاشة أو اختر مكان عرض الترجمة.",
+                4=>"التحديثات والسجل وذاكرة الترجمة.",
+                _=>"اختر نافذة اللعب أو مصدر الالتقاط."};
+            flow.Visibility=Visibility.Collapsed;
         }
         void SetCompact(bool compact){
             railWidth.Width=new GridLength(compact?0:172);railCard.Visibility=compact?Visibility.Collapsed:Visibility.Visible;
@@ -580,13 +626,28 @@ public sealed class XboxTestWindow : Window
             sourceShortcut.Visibility=compact?Visibility.Collapsed:Visibility.Visible;
             PaintNavigation();
         }
+        void RailIcon(Button target,string icon){
+            var text=new TextBlock{Text=target.Content?.ToString(),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(5,0,0,0)};
+            var shape=new System.Windows.Shapes.Path{Data=Geometry.Parse(icon),StrokeThickness=1.4,Width=15,Height=15,
+                Stretch=Stretch.Uniform,VerticalAlignment=VerticalAlignment.Center};
+            shape.SetBinding(System.Windows.Shapes.Shape.StrokeProperty,new System.Windows.Data.Binding("Foreground"){Source=target});
+            var titlePanel=new StackPanel{Orientation=Orientation.Horizontal};titlePanel.Children.Add(shape);titlePanel.Children.Add(text);
+            System.Windows.Automation.AutomationProperties.SetName(target,text.Text);
+            target.ContentTemplate=null;target.Content=titlePanel;
+        }
         foreach(var page in pages){
             var item=Button(page.title,()=>{
                 if(readingEditor.IsExpandedPreview)readingEditor.SetExpandedPreview(false);
                 showingAppearance=page.appearance;
                 tabs.SelectedIndex=page.index;readingEditor.SetAppearancePage(showingAppearance);PaintNavigation();
             });
-            item.FontSize=14;item.MinHeight=38;item.Margin=new Thickness(1,3,1,3);rail.Children.Add(item);nav.Add(item);
+            RailIcon(item,page.index switch{
+                5=>"M6,3 L19,11 6,19 Z",
+                2 when page.appearance=>"M2,4 L20,4 20,16 2,16 Z M8,21 L14,21 M11,16 L11,21",
+                2=>"M3,8 L3,3 8,3 M14,3 L19,3 19,8 M19,14 L19,19 14,19 M8,19 L3,19 3,14 M7,11 L15,11",
+                1=>"M2,7 L11,2 20,7 11,12 Z M2,11 L11,16 20,11 M2,15 L11,20 20,15",
+                _=>"M8,5 L5,5 2,8 2,12 5,15 8,15 M14,5 L17,5 20,8 20,12 17,15 14,15 M7,10 L15,10"});
+            item.FontSize=13;item.MinHeight=37;item.Margin=new Thickness(1,3,1,3);rail.Children.Add(item);nav.Add(item);
         }
         var guideAction=Button("الدليل",ShowActivationSteps);guideAction.MinHeight=38;rail.Children.Add(guideAction);
         rail.Children.Add(new Separator{Margin=new Thickness(2,12,2,9),Background=edge});
@@ -598,7 +659,15 @@ public sealed class XboxTestWindow : Window
         Grid.SetRow(workspace,2);shell.Children.Add(workspace);
         var live=new StackPanel{Margin=new Thickness(8)};
         var states=new System.Windows.Controls.Primitives.UniformGrid{Rows=1,FlowDirection=FlowDirection.RightToLeft};
-        foreach(var state in new[]{sourceState,targetState,overlayState,connectionBar,readState})states.Children.Add(state);
+        foreach(var state in new[]{sourceState,targetState,overlayState,connectionBar,readState}){
+            var chipBody=new DockPanel{Margin=new Thickness(6,1,6,1)};
+            var point=new System.Windows.Shapes.Ellipse{Width=6,Height=6,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,5,0)};
+            point.SetBinding(System.Windows.Shapes.Shape.FillProperty,new System.Windows.Data.Binding("Foreground"){Source=state});
+            DockPanel.SetDock(point,Dock.Left);chipBody.Children.Add(point);chipBody.Children.Add(state);
+            var chip=new Border{Child=chipBody,CornerRadius=new CornerRadius(7),BorderThickness=new Thickness(1),BorderBrush=edge,Margin=new Thickness(3,0,3,0)};
+            chip.SetBinding(Border.BackgroundProperty,new System.Windows.Data.Binding("Background"){Source=state});
+            states.Children.Add(chip);
+        }
 
         var watch=new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background){Interval=TimeSpan.FromMilliseconds(750)};
         watch.Tick+=(_,_)=>{UpdateConnectionBar();RefreshQuick();};
@@ -1226,8 +1295,10 @@ public sealed class XboxTestWindow : Window
         Page("Xbox","1. فعّل الميزات البعيدة في Xbox.\n2. من مصدر اللعبة اضغط فتح البث داخل التطبيق، وسجّل الدخول في صفحة Microsoft الرسمية ثم افتح كونسولك.\n3. ارجع للمترجم واضغط معاينة المصدر؛ افتح مناطق القراءة لضبط المربعات. نافذة البث تبقى شغالة عند التنقل.\n4. يمكنك بدلًا من ذلك اختيار نافذة Xbox أو متصفح خارجي من القائمة.\n5. اختر المحرك واختبره، واربط الشاشة ثم ابدأ الترجمة. للعب الأقل تأخرًا استخدم صورة HDMI الأصلية.");
         Page("PS5","1. أضف حساب PSN ثانويًا مجانيًا على PS5 وفعّل اللعب عن بُعد وأنت به.\n2. اضغط PS5 — اقتران مباشر في مترجمنا وسجّل بالحساب الثانوي نفسه في صفحة Sony.\n3. اكتشف PS5 تلقائيًا، وافتح ربط جهاز على الكونسول واكتب رمز الـ8 أرقام هنا.\n4. ارجع للأساسي من يد PS5 وافتح لعبتك، واترك الثانوي للبث.\n5. اختر المحرك وابدأ الترجمة؛ لا تحتاج نافذة Sony أو مشاركة الشاشة. أغلق جلسات Remote Play الخارجية.\nيحفظ الحساب والربط مشفّرًا؛ لا نحتفظ بكلمة مرور Sony.");
         Page("الشاشة","Google TV / Android TV: ثبّت تطبيق الشاشة، واضغط اكتشاف الجوال أو الكمبيوتر ثم اختر جهازك. زر إصلاح الاتصال يعيد الربط دون مسح الإعدادات.\nالمدخل: اختر HDMI واضغط عرض اللعبة؛ العودة للعب تخفي الواجهة، وOK أو رجوع يُظهرها.\nإذا نقلتك الشاشة إلى تطبيق HDMI آخر، أوقف HDMI-CEC من إعدادات التلفزيون؛ HDR لا نغيره. إصلاح الصورة منفصل عن إصلاح الاتصال.\nLG/Samsung يحتاجان تثبيت حزمهما الخاصة. المونيتور العادي لا يعرض طبقة تلقائيًا فوق HDMI؛ استخدم عرض الكمبيوتر أو صفحة شاشة ثانية بجهاز آخر.\nاسمح للمترجم في جدار حماية Windows على الشبكة الخاصة. الإدخال اليدوي يقبل IP أو IP:منفذ، كما هو ظاهر في الكمبيوتر.");
-        Page("المحرك والمناطق","1. اختر QuickMT ثم تنزيل/تشغيل وانتظر Ready، أو اختر مزودًا سحابيًا وافتح رابط API بجانبه.\n2. اضغط حفظ واختبار المحرك؛ المفتاح الفارغ يبقي المحفوظ. نموذج التنزيل المحلي يبقى محفوظًا، ولا تحذفه عند تحديث التطبيق.\n3. في مناطق القراءة: الحوار مستقل. الأصفر للقراءة والأزرق لظهور العربية؛ لكل منهما يسار/أعلى/عرض/ارتفاع بالأرقام. أضف جوالًا أو قائمة أو بطاقة مهام، وحدد الخط والخلفية والإطار والمدة. احفظ التخطيط وشاركه من التصدير.\n4. يمكن ضبط المناطق أثناء المعاينة أو اللعب. أوقف المنطقة غير اللازمة لتخفيف الحمل.\n5. 429 حصة/معدل طلبات، و503 خدمة غير متاحة مؤقتًا؛ تغيير المفتاح وحده لا يعالج حد المشروع.\n6. السجل محلي، ويمكن تصديره من صفحة السجل والتحديث.");
-        new Window{Title="التفعيل خطوة بخطوة",Owner=this,Width=760,Height=630,Content=tabs,Background=Background,Foreground=Foreground,FlowDirection=FlowDirection.RightToLeft}.ShowDialog();
+        Page("المحرك والمناطق","1. اختر QuickMT ثم تنزيل/تشغيل وانتظر Ready، أو اختر مزودًا سحابيًا وافتح رابط API بجانبه.\n2. اضغط حفظ واختبار المحرك؛ المفتاح الفارغ يبقي المحفوظ. نموذج التنزيل المحلي يبقى محفوظًا، ولا تحذفه عند تحديث التطبيق.\n3. في مناطق القراءة: الحوار مستقل. الأزرق للقراءة والبنفسجي لموضع ظهور العربية؛ لكل منهما يسار/أعلى/عرض/ارتفاع بالأرقام. أضف جوالًا أو قائمة أو بطاقة مهام، وحدد الخط والخلفية والإطار والمدة. احفظ التخطيط وشاركه من التصدير.\n4. يمكن ضبط المناطق أثناء المعاينة أو اللعب. أوقف المنطقة غير اللازمة لتخفيف الحمل.\n5. 429 حصة/معدل طلبات، و503 خدمة غير متاحة مؤقتًا؛ تغيير المفتاح وحده لا يعالج حد المشروع.\n6. السجل محلي، ويمكن تصديره من صفحة السجل والتحديث.");
+        var guide=new Window{Title="التفعيل خطوة بخطوة",Owner=this,Width=760,Height=630,Content=tabs,Background=Background,Foreground=Foreground,FlowDirection=FlowDirection.RightToLeft,FontFamily=FontFamily};
+        guide.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/GameTranslator;component/Theme/ArabicTestStyles.xaml",UriKind.Relative) });
+        guide.ShowDialog();
     }
     private void RefreshCloudModels()
     {
