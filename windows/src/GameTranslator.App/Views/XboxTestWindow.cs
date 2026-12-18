@@ -306,6 +306,29 @@ public sealed class XboxTestWindow : Window
         if(!preview){ArabicGamePackStore.Shared.Changed+=packChanged;Loaded+=(_,_)=>_=ArabicGamePackStore.Shared.EnsureAsync();Closed+=(_,_)=>ArabicGamePackStore.Shared.Changed-=packChanged;}
         appearance.Children.Add(packEnabled);appearance.Children.Add(packStatus);
         appearance.Children.Add(Button("استيراد تصحيحات Dex من الجوال",ImportPhoneCorrections));
+        appearance.Children.Add(Button("المساهمة في ذاكرة Dex المشتركة",()=>{
+            var panel=new StackPanel{Margin=new Thickness(18)};
+            var dialog=new Window{Owner=this,Title="ذاكرة Dex المشتركة",SizeToContent=SizeToContent.Height,
+                Width=440,Content=panel,FlowDirection=FlowDirection.RightToLeft,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+            var token=new PasswordBox{MinHeight=36};
+            panel.Children.Add(Label("بعد التفعيل، يرسل Dex نص حوار اللعبة ونتائج DeepL للمساهمة في الذاكرة المشتركة.",15));
+            panel.Children.Add(Button("فتح صفحة رمز المساهمة",()=>System.Diagnostics.Process.Start(
+                new System.Diagnostics.ProcessStartInfo(SharedDialogueMemory.Origin){UseShellExecute=true})));
+            panel.Children.Add(token);
+            panel.Children.Add(Button("تفعيل المساهمة",()=>{
+                string value=token.Password.Trim();
+                if(!System.Text.RegularExpressions.Regex.IsMatch(value,"^[a-f0-9]{64}$")){
+                    MessageBox.Show(dialog,"تحقق من رمز المساهمة.");return;
+                }
+                SecureStore.Default.Save(LiveServices.SharedMemoryCredential,value);
+                dialog.Close();
+            }));
+            panel.Children.Add(Button("إيقاف المساهمة",()=>{
+                SecureStore.Default.Remove(LiveServices.SharedMemoryCredential);
+                dialog.Close();
+            }));
+            dialog.ShowDialog();
+        }));
         async Task ImportHistory(string path)
         {
             try

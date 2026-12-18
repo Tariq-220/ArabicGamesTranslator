@@ -7,7 +7,8 @@ namespace GameTranslator.Translation;
 
 /// <summary>Local, game-scoped memory shared by providers, with separate dialogue and UI caches.</summary>
 public sealed class SessionTranslationMemory(ITextTranslator primary, TranslationCache memory,
-    IReadOnlyList<TranslationCache> previous, ITextTranslator? local = null) : ITextTranslator
+    IReadOnlyList<TranslationCache> previous, ITextTranslator? local = null,
+    Func<string,string?>? shared = null, Action<string,string>? contribute = null) : ITextTranslator
 {
     public bool SupportsStyledAreas => primary.SupportsStyledAreas;
     public bool SupportsConcurrentAreas => primary.SupportsConcurrentAreas;
@@ -41,12 +42,14 @@ public sealed class SessionTranslationMemory(ITextTranslator primary, Translatio
         if(missing.Count==0)return result;
         var sources=missing.Select(i=>texts[i]).ToArray();
         IReadOnlyList<string> fresh;
+        bool primarySucceeded=true;
         try { fresh=sources.Length==1?[await primary.TranslateAsync(sources[0],token).ConfigureAwait(false)]:
             await primary.TranslateManyAsync(sources,token).ConfigureAwait(false); }
         catch(TranslatorException error) when(local is not null&&!token.IsCancellationRequested&&
             sources.All(source=>!StyledAreaText.IsStyled(source))&&error.Status is
                 TranslatorStatus.ServiceUnreachable or TranslatorStatus.ServiceBusy or TranslatorStatus.QuotaExceeded or TranslatorStatus.KeyRejected)
         {
+            primarySucceeded=false;
             fresh=await local.TranslateManyAsync(sources,token).ConfigureAwait(false);
         }
         token.ThrowIfCancellationRequested();
@@ -54,7 +57,10 @@ public sealed class SessionTranslationMemory(ITextTranslator primary, Translatio
         for(int i=0;i<sources.Length;i++)
         {
             result[missing[i]]=fresh[i];
-            if(!StyledAreaText.IsStyled(sources[i]))memory.Store(sources[i],fresh[i]);
+            if(!StyledAreaText.IsStyled(sources[i])){
+                memory.Store(sources[i],fresh[i]);
+                if(primarySucceeded)contribute?.Invoke(sources[i],fresh[i]);
+            }
         }
         return result;
     }
@@ -149,6 +155,6 @@ public sealed class SessionTranslationMemory(ITextTranslator primary, Translatio
     {
         foreach(var cache in previous)
             if(cache.TryGet(source,out var value))return value;
-        return null;
+        return shared?.Invoke(source);
     }
 }

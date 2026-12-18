@@ -27,12 +27,20 @@ public sealed class LiveServices : IAppServices
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ArabicGames","TranslationCache"),
         name+"-"+PackKey.Canon(game??DialogueGame)+suffix,"en","ar");
 
+    public const string SharedMemoryCredential = "dex-shared-memory";
+    private static readonly SharedDialogueMemory SharedMemory = new(
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ArabicGames"),
+        () => SecureStore.Default.Load<string>(SharedMemoryCredential));
+
     public static ITextTranslator UseSessionMemory(ITextTranslator engine,ITextTranslator? local=null)
     {
         var memory=Cache("session-memory-v1");
-        SessionTranslationMemory.LoadPersonalMemory(DialogueGame,memory);
+        string game=DialogueGame;
+        SessionTranslationMemory.LoadPersonalMemory(game,memory);
+        SharedMemory.Start(game);
         return new SessionTranslationMemory(engine,memory,new[]{DeepLModelType??"auto","auto","latency_optimized","prefer_quality_optimized"}
-            .Distinct().Select(DeepLCache).ToArray(),local);
+            .Distinct().Select(DeepLCache).ToArray(),local,text=>SharedMemory.Find(game,text),
+            engine is DeepLTranslator?(text,arabic)=>SharedMemory.Offer(game,text,arabic):null);
     }
 
     public static int ImportSessionHistory(string file,string game)=>
