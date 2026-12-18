@@ -2,32 +2,35 @@ plugins { id 'com.android.application' }
 def privateMemoryFile = providers.gradleProperty('dexPrivateMemoryFile')
 def personalVersionName = providers.gradleProperty('dexPersonalVersionName')
 def personalVersionCode = providers.gradleProperty('dexPersonalVersionCode')
-def privateMemoryAssets = layout.buildDirectory.dir('generated/privateMemoryAssets')
-def preparePrivateMemory = tasks.register('preparePrivateMemory') {
- if (privateMemoryFile.isPresent()) inputs.file(file(privateMemoryFile.get()))
- inputs.property('hasPrivateMemory', privateMemoryFile.isPresent())
- outputs.dir(privateMemoryAssets)
- doLast {
-  def destination = privateMemoryAssets.get().asFile
-  delete(destination)
-  destination.mkdirs()
-  if (privateMemoryFile.isPresent()) {
-   copy {
-    from(file(privateMemoryFile.get()))
-    into(destination)
-    rename { 'dex-private-memory.jsonl' }
-   }
+abstract class PrepareDexPersonalMemory extends DefaultTask {
+ @InputFile @Optional @PathSensitive(PathSensitivity.NONE)
+ abstract RegularFileProperty getSeed()
+ @OutputDirectory
+ abstract DirectoryProperty getOutputDirectory()
+
+ @TaskAction void prepare() {
+  def output = outputDirectory.file('dex-private-memory.jsonl').get().asFile.toPath()
+  java.nio.file.Files.createDirectories(output.parent)
+  if (seed.isPresent()) {
+   java.nio.file.Files.copy(seed.get().asFile.toPath(), output, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+  } else {
+   java.nio.file.Files.deleteIfExists(output)
   }
  }
 }
-tasks.configureEach {
- if (name.startsWith('merge') && name.endsWith('Assets')) dependsOn preparePrivateMemory
+androidComponents {
+ onVariants(selector().all()) { variant ->
+  def prepare = tasks.register("prepare${variant.name.capitalize()}PrivateMemory", PrepareDexPersonalMemory) {
+   if (privateMemoryFile.isPresent()) seed.fileValue(file(privateMemoryFile.get()))
+  }
+  variant.sources.assets.addGeneratedSourceDirectory(prepare) { it.outputDirectory }
+ }
 }
 
 android {
  namespace 'dev.arabicgames.phone'
  compileSdk 35
- sourceSets { main.java.srcDir '../shared/src/main/java'; main.assets.srcDir '../tv/src/main/assets'; main.assets.srcDir privateMemoryAssets }
+ sourceSets { main.java.srcDir '../shared/src/main/java'; main.assets.srcDir '../tv/src/main/assets' }
  defaultConfig { applicationId 'dev.arabicgames.phone'; minSdk 26; targetSdk 35; versionCode (privateMemoryFile.isPresent() ? personalVersionCode.getOrElse('59').toInteger() : 59); versionName (privateMemoryFile.isPresent() ? personalVersionName.getOrElse('0.5.32') : '0.5.32'); ndk { abiFilters 'arm64-v8a' } }
  splits { abi { enable false } }
  buildTypes {
