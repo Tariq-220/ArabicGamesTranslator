@@ -13,21 +13,25 @@ final class DialogueStore {
  static synchronized DialogueStore get(Context c){
   if(instance==null){
    DialogueStore loaded=new DialogueStore(new File(c.getFilesDir(),"dialogue-history.json"));
-   loaded.loadPrivateMemory(c);
+   loaded.loadBundledMemory(c,"dex-community-memory.jsonl",false);
+   loaded.loadBundledMemory(c,"dex-private-memory.jsonl",true);
    instance=loaded;
   }
   return instance;
  }
- private void loadPrivateMemory(Context context){
-  try(InputStream input=context.getAssets().open("dex-private-memory.jsonl")){
-   loadPrivateMemory(context,input);
+ private void loadBundledMemory(Context context,String asset,boolean personal){
+  try(InputStream input=context.getAssets().open(asset)){
+   loadBundledMemory(context,input,personal);
   }catch(FileNotFoundException ignored){
-   // The public build has no personal asset.
+   // This distribution has no matching memory asset.
   }catch(IOException error){
-   android.util.Log.w("DialogueStore","Personal memory import will retry next launch.");
+   android.util.Log.w("DialogueStore","Bundled memory import will retry next launch.");
   }
  }
  void loadPrivateMemory(Context context,InputStream input)throws IOException{
+  loadBundledMemory(context,input,true);
+ }
+ private void loadBundledMemory(Context context,InputStream input,boolean personal)throws IOException{
   try{
    var buffer=new ByteArrayOutputStream();
    byte[] chunk=new byte[8192];
@@ -40,15 +44,18 @@ final class DialogueStore {
    byte[] digest=java.security.MessageDigest.getInstance("SHA-256").digest(bytes);
    String hash=android.util.Base64.encodeToString(digest,android.util.Base64.NO_WRAP);
    var preferences=AiPreferences.prefs(context);
-   if(hash.equals(preferences.getString("privateMemoryHash","")))return;
+   String marker=personal?"privateMemoryHash":"communityMemoryHash";
+   if(hash.equals(preferences.getString(marker,"")))return;
    try(var reader=new BufferedReader(new InputStreamReader(new ByteArrayInputStream(bytes),StandardCharsets.UTF_8))){
     importComparisonHistory(reader);
    }
-   context.getSharedPreferences("reading",0).edit().putBoolean("history",true).apply();
-   preferences.edit().putBoolean("preferSaved",true).putBoolean("reviewedOnly",false).apply();
-   memory.persist(()->preferences.edit().putString("privateMemoryHash",hash).apply());
+   if(personal){
+    context.getSharedPreferences("reading",0).edit().putBoolean("history",true).apply();
+    preferences.edit().putBoolean("preferSaved",true).putBoolean("reviewedOnly",false).apply();
+   }
+   memory.persist(()->preferences.edit().putString(marker,hash).apply());
   }catch(java.security.NoSuchAlgorithmException impossible){
-   throw new IOException("Unable to hash personal memory",impossible);
+   throw new IOException("Unable to hash bundled memory",impossible);
   }
  }
  interface Sink{void write(File file,String json)throws IOException;}
