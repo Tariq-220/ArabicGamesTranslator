@@ -170,7 +170,6 @@ public sealed class ReadingAreaEditor : UserControl
 
             editorHeader.Visibility=expanded?Visibility.Collapsed:Visibility.Visible;
             note.Visibility=expanded?Visibility.Collapsed:Visibility.Visible;
-            demo.Visibility=expanded?Visibility.Collapsed:Visibility.Visible;
 
             enlarge.Content=expanded?"إظهار إعدادات البطاقة":"تكبير المعاينة";
             if(expanded){draw=false;dragging=false;canvas.ReleaseMouseCapture();}

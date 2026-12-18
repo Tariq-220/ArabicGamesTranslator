@@ -733,7 +733,7 @@ public sealed class XboxTestWindow : Window
         var probeDetails=Label("",13);
         var probePopup=new System.Windows.Controls.Primitives.Popup{Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom,
             StaysOpen=false,AllowsTransparency=true};
-        var probeSheet=new StackPanel{MaxWidth=365};
+        var probeSheet=new StackPanel{MaxWidth=365,FlowDirection=FlowDirection.RightToLeft};
         probeSheet.Children.Add(Label("تفاصيل اختبار المحرك",16));probeSheet.Children.Add(probeDetails);
         probeSheet.Children.Add(Button("إغلاق",()=>probePopup.IsOpen=false));
         probePopup.Child=Surface(probeSheet,10);
