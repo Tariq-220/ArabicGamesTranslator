@@ -27,6 +27,10 @@ public class GarageRelayTest {
             var payloads=new ArrayList<JSONObject>();
             try(PhoneAreas areas=new PhoneAreas(context,source->{throw new AssertionError("Expected local glossary");},
                     payloads::add,null)){
+                // Exercise full-frame menu geometry, as set by offer() after cropping.
+                List<?> states=org.robolectric.util.ReflectionHelpers.getField(areas,"states");
+                org.robolectric.util.ReflectionHelpers.setField(states.get(0),"captureWidth",1920);
+                org.robolectric.util.ReflectionHelpers.setField(states.get(0),"captureHeight",1080);
                 DetectionParity070Test.accept(areas,List.of(row("Leonida Auto World",.024f,.047f,.186f),
                     row("Services",.031f,.105f,.099f),row("Stolen Vehicles",.115f,.105f,.221f),
                     row("Repair",.031f,.22f,.094f),row("Respray",.031f,.30f,.103f),
