@@ -602,11 +602,20 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             }
             // Süren çeviri bu cümlenin yarım okumasınınsa (daktilo efekti) beklenmez: bırakılır, tamamı hemen çevrilir.
             // İptal en sonda: sıra iptalle aynı iş parçacığında ilerleyebilir, yeni satır o zaman sırada olmalı.
-            if (!current.Superseded && current.Session == session && TextMatch.IsGrowth(source, current.Source))
+            if (!current.Superseded && current.Session == session)
             {
-                Write(current, $"bırakıldı: uzamış okuması geldi (#{request.Number})");
-                current.Superseded = true;
-                inFlightCancel?.Cancel();
+                var grew = TextMatch.IsGrowth(source,current.Source);
+                // Saved/pack hits bypass the provider and can advance lastShown while
+                // older inference is running. A real new request should not wait
+                // behind output the render guard would reject anyway.
+                var unshowable = current.Number <= lastShown ||
+                    current.LeftAt is { } left && now() - left > LateResultMs;
+                if(grew||unshowable)
+                {
+                    Write(current,grew?$"bırakıldı: uzamış okuması geldi (#{request.Number})":$"bırakıldı: artık gösterilemeyecek satır yeni isteği geciktirmesin (#{request.Number})");
+                    current.Superseded = true;
+                    inFlightCancel?.Cancel();
+                }
             }
         }
         return missed is null ? null : () => missed(source);
@@ -836,6 +845,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                 Write(request, $"{result}, atıldı: oturum bitti");
                 return;
             }
+            if(request.Superseded)return;
             LastError = null;failedOutputSource="";failedOutputCount=0;
         }
         TranslationResult?.Invoke(null);
