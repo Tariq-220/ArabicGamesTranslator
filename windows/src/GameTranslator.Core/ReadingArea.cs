@@ -57,7 +57,8 @@ public sealed record ReadingArea(string Id, string Name, ReadingAreaKind Kind, C
             },
             DialoguePresentationPreset.OutlineAbove => result with
             {
-                Background=0, Appearance=style with { Backdrop="none", Position="above", Outline=true, Accent=false }
+                Background=0, FontSize=Math.Clamp(basis.FontSize+4,14,48),
+                Appearance=style with { Backdrop="none", Position="above", Outline=true, Accent=false, MatchSize=false }
             },
             DialoguePresentationPreset.RoundedAbove => result with
             {

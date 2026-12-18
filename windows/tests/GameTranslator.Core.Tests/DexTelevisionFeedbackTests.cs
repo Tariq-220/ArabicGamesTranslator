@@ -19,7 +19,29 @@ public sealed class DexTelevisionFeedbackTests
         var bare = cover.WithDialoguePresentation(original, DialoguePresentationPreset.OutlineAbove);
         Assert.Equal(("cairo","none","above",0),(bare.Appearance?.Font,bare.Appearance?.Backdrop,bare.Appearance?.Position,bare.Background));
         Assert.True(bare.Appearance?.Outline);
+        Assert.False(bare.Appearance?.MatchSize);
+        Assert.Equal(27,bare.FontSize);
+        var rounded=cover.WithDialoguePresentation(original,DialoguePresentationPreset.RoundedAbove);
+        Assert.Equal(original.FontSize,rounded.FontSize);
+        Assert.Equal(original.Background,rounded.Background);
+        Assert.Equal(original.Appearance?.MatchSize,rounded.Appearance?.MatchSize);
         Assert.Equal(edited,bare.WithDialoguePresentation(original, DialoguePresentationPreset.Personal));
+    }
+
+    [Fact]
+    public void OpaqueCoverGivesWrappedArabicRoomAndKeepsTheOriginalCoveredAtScreenEdge()
+    {
+        var source=new TextBox(.37,.925,.63,.973);
+        var style=new SubtitleStyle(FontSize:40,Background:100,
+            Appearance:new(Position:"cover",Vertical:"center",MatchSize:false));
+        const string text="لوسيا: افتح الباب وأحضر كل المعدات من الغرفة قبل أن نتأخر.\nجيسون: حاضر، خليني أرجع للسيارة وأجيب لك المفتاح بعد.";
+        var output=CaptionSizing.FitOpaqueCover(source,text,style,.025);
+        Assert.True(output.Left<=source.Left&&output.Right>=source.Right);
+        Assert.True(output.Top<=source.Top&&output.Bottom>=source.Bottom);
+        Assert.InRange(output.Bottom,source.Bottom,1);
+        Assert.True(output.Bottom-output.Top>.13);
+        Assert.Equal(source,CaptionSizing.FitOpaqueCover(source,text,style with{Background=70},.025));
+        Assert.Equal(source,CaptionSizing.FitOpaqueCover(source,text,style with{Appearance=style.Appearance! with{Position="above"}},.025));
     }
 
     [Fact]

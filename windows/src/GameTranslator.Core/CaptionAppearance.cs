@@ -50,5 +50,26 @@ public sealed record ReadingLayout(int Schema, ReadingArea[] Areas)
 public static class CaptionSizing
 {
  public static double? LineHeight(string source,TextBox? box){if(box is not {} b||b.Bottom<=b.Top)return null;int lines=Math.Max(1,source.Split('\n').Count(s=>!string.IsNullOrWhiteSpace(s)));return Math.Clamp((b.Bottom-b.Top)/lines,.006,.12);}
+ // On existing TV receivers the cover box is also TextView's height limit, so
+ // the measured English row cannot serve as the maximum for wrapped Arabic.
+ public static TextBox FitOpaqueCover(TextBox source,string text,SubtitleStyle style,double? lineHeight)
+ {
+     if(style.Background!=100||style.Appearance is not {Position:"cover",CoverMinimum:true} a||
+         source.Left<0||source.Top<0||source.Right>1||source.Bottom>1||
+         !(source.Right>source.Left&&source.Bottom>source.Top)||string.IsNullOrWhiteSpace(text))return source;
+     double px=FontPixels(style.FontSize,1920,1080,a.MatchSize,lineHeight);
+     // Reserve wider, padded space for longer lines before requesting extra height.
+     var lengths=text.Split('\n').Select(line=>line.Trim().Length).Where(n=>n>0).Take(16).ToArray();
+     if(lengths.Length==0)return source;
+     const double maxAutoWidth=.86;
+     double width=Math.Max(source.Right-source.Left,Math.Min(maxAutoWidth,Math.Max(.12,(lengths.Max()*.66+1.3)*px/1920)));
+     double left=Math.Clamp((source.Left+source.Right-width)/2,0,1-width);
+     double usable=Math.Max(1,width*1920-px*1.2);
+     int rows=lengths.Sum(n=>Math.Max(1,(int)Math.Ceiling(n*px*.66/usable)));
+     double height=Math.Min(1,Math.Max(source.Bottom-source.Top,(rows*1.68+.55)*px/1080));
+     double top=Math.Clamp((source.Top+source.Bottom-height)/2,0,1-height);
+     return new(left,top,left+width,top+height);
+ }
+
  public static double FontPixels(int configured,double width,double height,bool match,double? lineHeight)=>Math.Clamp(match&&lineHeight is >0?Math.Min(configured*width/1920,lineHeight.Value*height*1.1):configured*width/1920,Math.Min(24,configured*width/1920*.75),80);
 }

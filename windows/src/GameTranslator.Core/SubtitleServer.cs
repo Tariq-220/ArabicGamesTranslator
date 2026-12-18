@@ -218,7 +218,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
         if(DialogueOutput is not null&&(lastStyle?.Appearance?.Position??"custom")=="custom")json["customPlacement"]=true;
         if (paragraphs) json["paragraphs"] = true;
         if (replaces) json["replace"] = true;
-        if (box is { } b) json["box"] = BoxJson(b);
+        if (box is { } b) json["box"] = BoxJson(lastStyle is {} style?CaptionSizing.FitOpaqueCover(b,text,style,lineHeight):b);
         if(TvPresentationEnabled)Broadcast(Frame("subtitle", json), subtitle: true);
         EventSent?.Invoke(new SubtitleEvent(SubtitleEventKind.Subtitle, text, durationMs, paragraphs, replaces));
     }

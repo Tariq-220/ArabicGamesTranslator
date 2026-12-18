@@ -157,23 +157,6 @@ public sealed class ReadingAreaEditor : UserControl
             Child=new TextBlock{Text="مشهد توضيحي · بانتظار البث",Foreground=new SolidColorBrush(Color.FromRgb(196,226,249)),FontSize=23}};
         Canvas.SetTop(sampleBadge,22);Canvas.SetLeft(sampleBadge,26);
         canvas.Background=exampleBrush;sampleBadgeHolder=sampleBadge;
-        var placements=new StackPanel{Margin=new Thickness(0,6,0,0),Visibility=Visibility.Collapsed};
-        placements.Children.Add(new TextBlock{Text="موضع الترجمة بالنسبة للنص الأصلي",Foreground=Brushes.White,FontWeight=FontWeights.SemiBold,Margin=new Thickness(4)});
-        var positions=new UniformGrid{Rows=1};
-        foreach(var option in new[]{("فوق النص",1),("على النص",2),("تحت النص",3),("موضع مخصص",0)}){
-            var segment=new ToggleButton{Content=option.Item1,Tag=option.Item2,MinHeight=34,Margin=new Thickness(3),Foreground=Brushes.White,Background=new SolidColorBrush(Color.FromRgb(28,52,69)),Padding=new Thickness(5,2,5,2)};
-            segment.Click+=(_,_)=>{placement.SelectedIndex=option.Item2;UpdatePositionButtons();};
-            positions.Children.Add(segment);
-        }
-        void UpdatePositionButtons(){
-            positions.IsEnabled=Selected is {} selected&&!selected.UsesMapOverlay&&!selected.UsesSpatialLabels&&selected.Kind!=ReadingAreaKind.Phone;
-            foreach(var segment in positions.Children.OfType<ToggleButton>()){
-                segment.IsChecked=Equals(segment.Tag,placement.SelectedIndex);
-                segment.Foreground=segment.IsChecked==true?new SolidColorBrush(Color.FromRgb(159,234,180)):Brushes.White;
-            }
-        }
-        placement.SelectionChanged+=(_,_)=>UpdatePositionButtons();
-        placements.Children.Add(positions);
         var picture=new DockPanel{Tag="reading-preview",Margin=new Thickness(6),FlowDirection=FlowDirection.RightToLeft};
         var commands=new WrapPanel{Tag="reading-preview-toolbar",Margin=new Thickness(4,0,4,5),VerticalAlignment=VerticalAlignment.Center};
         commands.Children.Add(previewRate);
@@ -183,13 +166,12 @@ public sealed class ReadingAreaEditor : UserControl
             IsExpandedPreview=expanded;
             editorSurface.Visibility=expanded?Visibility.Collapsed:Visibility.Visible;
             commands.Visibility=expanded?Visibility.Collapsed:Visibility.Visible;
-            appearanceSampleTitle.Visibility=appearanceActive&&!expanded?Visibility.Visible:Visibility.Collapsed;
-            placements.Visibility=appearanceActive&&!expanded?Visibility.Visible:Visibility.Collapsed;
+            refreshDialoguePreviewControls?.Invoke();
 
             editorHeader.Visibility=expanded?Visibility.Collapsed:Visibility.Visible;
             note.Visibility=expanded?Visibility.Collapsed:Visibility.Visible;
             demo.Visibility=expanded?Visibility.Collapsed:Visibility.Visible;
-            sample.Visibility=!expanded&&demo.IsChecked==true?Visibility.Visible:Visibility.Collapsed;
+
             enlarge.Content=expanded?"إظهار إعدادات البطاقة":"تكبير المعاينة";
             if(expanded){draw=false;dragging=false;canvas.ReleaseMouseCapture();}
             ResizeEditor();
@@ -211,7 +193,6 @@ public sealed class ReadingAreaEditor : UserControl
         sample.Visibility=Visibility.Collapsed;
         DockPanel.SetDock(sample,Dock.Bottom);
         picture.Children.Add(sample);
-        DockPanel.SetDock(placements,Dock.Bottom);picture.Children.Add(placements);
         picture.Children.Add(new Viewbox{Tag="reading-preview-image",Stretch=Stretch.Uniform,Child=canvas});
         var pictureSurface=PanelSurface(picture);pictureSurface.Tag="reading-video-panel"; Grid.SetColumn(pictureSurface,1);body.Children.Add(pictureSurface);
 
@@ -232,16 +213,19 @@ public sealed class ReadingAreaEditor : UserControl
         settings.Children.Add(timingSettings);
         settings.Children.Add(managementSettings);
         SelectSection(0);
+        refreshDialoguePreviewControls=()=>{
+            bool dialogue=Selected?.Kind==ReadingAreaKind.Dialogue&&!IsExpandedPreview;
+            demo.Visibility=dialogue?Visibility.Visible:Visibility.Collapsed;
+            sample.Visibility=dialogue&&demo.IsChecked==true?Visibility.Visible:Visibility.Collapsed;
+            appearanceSampleTitle.Visibility=dialogue&&appearanceActive?Visibility.Visible:Visibility.Collapsed;
+        };
         bool demoBeforeAppearance=false;
         changeAppearance=visible=>{
             if(visible==appearanceActive)return;
             if(visible)demoBeforeAppearance=demo.IsChecked==true;
             appearanceActive=visible;
-            appearanceSampleTitle.Visibility=visible&&!IsExpandedPreview?Visibility.Visible:Visibility.Collapsed;
-            placements.Visibility=visible&&!IsExpandedPreview?Visibility.Visible:Visibility.Collapsed;
-
-            UpdatePositionButtons();
             demo.IsChecked=visible||demoBeforeAppearance;
+            refreshDialoguePreviewControls?.Invoke();
             SelectSection(visible?1:0);
             scroll.ScrollToTop();
         };
@@ -414,7 +398,7 @@ public sealed class ReadingAreaEditor : UserControl
         foreach(var c in new[]{font,back,align,vertical,placement,palette,phoneStyle})c.SelectionChanged+=(_,_)=>AppearanceChanged();
         foreach(var c in new[]{match,outline,speaker,structured,autoDetect,accent,coverMin,early,stack,ride,reviewed,centerOnly}){c.Checked+=(_,_)=>AppearanceChanged();c.Unchecked+=(_,_)=>AppearanceChanged();}
         size.ValueChanged+=(_,_)=>{if(updating)return;Edit(a=>a.WithFontSize((int)size.Value));updating=true;match.IsChecked=false;updating=false;};notificationHold.ValueChanged+=(_,_)=>AppearanceChanged();opacity.ValueChanged+=(_,_)=>Edit(a=>a with{Background=(int)opacity.Value});duration.ValueChanged+=(_,_)=>Edit(a=>a with{DurationMs=(int)duration.Value});interval.ValueChanged+=(_,_)=>Edit(a=>a with{IntervalMs=(int)interval.Value});fade.ValueChanged+=(_,_)=>AppearanceChanged();accentOpacity.ValueChanged+=(_,_)=>AppearanceChanged();accentStrength.ValueChanged+=(_,_)=>AppearanceChanged();
-        demo.Checked+=(_,_)=>{sample.Visibility=Visibility.Visible;Render();};demo.Unchecked+=(_,_)=>{sample.Visibility=Visibility.Collapsed;Render();};sample.TextChanged+=(_,_)=>Render();
+        demo.Checked+=(_,_)=>{refreshDialoguePreviewControls?.Invoke();Render();};demo.Unchecked+=(_,_)=>{refreshDialoguePreviewControls?.Invoke();Render();};sample.TextChanged+=(_,_)=>Render();
         canvas.MouseLeftButtonDown+=(_,e)=>{Begin(e.GetPosition(canvas));if(dragging)canvas.CaptureMouse();e.Handled=true;};canvas.MouseMove+=(_,e)=>{if(dragging)Move(e.GetPosition(canvas));};canvas.MouseLeftButtonUp+=(_,e)=>{End();canvas.ReleaseMouseCapture();};canvas.LostMouseCapture+=(_,_)=>End();
         canvas.TouchDown+=(_,e)=>{Begin(e.GetTouchPoint(canvas).Position);if(dragging)e.TouchDevice.Capture(canvas);e.Handled=true;};canvas.TouchMove+=(_,e)=>{if(dragging)Move(e.GetTouchPoint(canvas).Position);e.Handled=true;};canvas.TouchUp+=(_,e)=>{End();e.TouchDevice.Capture(null);e.Handled=true;};
         saveTimer.Tick+=(_,_)=>{saveTimer.Stop();Save();};frames.Tick+=(_,_)=>Refresh();Loaded+=(_,_)=>{frames.Start();if(!subscribed){subscribed=true;controller.AreaCaptionShown+=LiveArea;controller.LiveSubtitleShown+=LiveDialogue;controller.SubtitlesCleared+=ClearDialogue;controller.AreasCleared+=ClearLive;}};Unloaded+=(_,_)=>{frames.Stop();if(subscribed){subscribed=false;controller.AreaCaptionShown-=LiveArea;controller.LiveSubtitleShown-=LiveDialogue;controller.SubtitlesCleared-=ClearDialogue;controller.AreasCleared-=ClearLive;}if(saveTimer.IsEnabled){saveTimer.Stop();Save();}};
@@ -488,6 +472,7 @@ public sealed class ReadingAreaEditor : UserControl
         foreach(var card in shortcuts.Children.OfType<Button>())
             card.Visibility=narrow?Visibility.Collapsed:Visibility.Visible;
     }
+    private Action? refreshDialoguePreviewControls;
     private void LoadSelection()
     {
         if(updating||Selected is not {} a)return;
@@ -518,6 +503,7 @@ public sealed class ReadingAreaEditor : UserControl
         autoDetect.Visibility=a.Kind is ReadingAreaKind.Phone or ReadingAreaKind.Notification or ReadingAreaKind.Menu?Visibility.Visible:Visibility.Collapsed;
         selectionCard.BorderBrush=CardColor(a);areaState.Foreground=CardColor(a);name.Text=a.Name;name.IsEnabled=a.Id!="dialogue";enabled.IsChecked=a.Enabled;enabled.IsEnabled=a.Id!="dialogue";size.Value=a.FontSize;notificationHold.Value=a.Appearance?.NotificationHoldMs??1200;notificationHold.IsEnabled=a.Kind==ReadingAreaKind.Notification;opacity.Value=a.Background;duration.Value=a.DurationMs;duration.IsEnabled=a.Id!="dialogue";interval.Value=a.IntervalMs;interval.IsEnabled=a.Id!="dialogue";structured.IsEnabled=a.Id!="dialogue"&&a.Kind!=ReadingAreaKind.Controls;structured.IsChecked=a.Structured;autoDetect.IsChecked=a.AutoDetect;autoDetect.IsEnabled=a.Kind is ReadingAreaKind.Phone or ReadingAreaKind.Notification or ReadingAreaKind.Menu;var s=a.Appearance??new();phoneStyle.IsEnabled=a.Kind==ReadingAreaKind.Phone;phoneStyle.SelectedIndex=s.PhoneStyle=="floating"?1:0;font.SelectedIndex=Array.IndexOf(CaptionAppearance.Fonts,s.Font);back.SelectedIndex=Array.IndexOf(CaptionAppearance.Backdrops,s.Backdrop);align.SelectedIndex=Array.IndexOf(H,s.Align);vertical.SelectedIndex=Array.IndexOf(V,s.Vertical);placement.SelectedIndex=Array.IndexOf(CaptionAppearance.Positions,s.Position);palette.SelectedIndex=Array.IndexOf(Colors,s.SpeakerColor);match.IsChecked=s.MatchSize;outline.IsChecked=s.Outline;speaker.IsChecked=s.SpeakerColors;fade.Value=s.FadeMs;accent.IsChecked=s.Accent;accentOpacity.Value=s.AccentOpacity;accentStrength.Value=s.AccentStrength;coverMin.IsChecked=s.CoverMinimum;early.IsChecked=s.CoverEarly;stack.IsChecked=s.StackUp;ride.IsChecked=s.Ride;reviewed.IsChecked=s.ReviewedOnly;centerOnly.IsChecked=s.CenterOnly;foreach(var option in new[]{coverMin,early,stack,ride,centerOnly})option.IsEnabled=a.Kind==ReadingAreaKind.Dialogue;reviewed.IsEnabled=true;
         updating=false;
+        refreshDialoguePreviewControls?.Invoke();
         UpdateEnabled();
         UpdateCoordinates();
         Render();
@@ -584,12 +570,14 @@ public sealed class ReadingAreaEditor : UserControl
     }
     private void DrawPreview(ReadingArea area,string text,GameTranslator.Core.TextBox? source=null){
         var a=area.ManualOutput?(area.Appearance??new()) with{Position="custom"}:area.Appearance??new();var box=area.UsesMapOverlay?area.Source:a.Position=="custom"?area.Output:source is {} b?new CropRegion(b.Top,b.Bottom,b.Left,b.Right):area.Source;
-        var visual=CaptionVisual.Text(text,a,CaptionSizing.FontPixels(area.FontSize,1280,720,a.MatchSize,source is not null?controller.LastCaptionLineHeight:null),area.Background);visual.MaxWidth=(box.Right-box.Left)*1280;visual.IsHitTestVisible=false;visual.Measure(new Size(visual.MaxWidth,double.PositiveInfinity));
+        var visual=CaptionVisual.Text(text,a,CaptionSizing.FontPixels(area.FontSize,1280,720,a.MatchSize,source is not null?controller.LastCaptionLineHeight:null),area.Background);visual.MaxWidth=(box.Right-box.Left)*1280;visual.IsHitTestVisible=false;
+        if(a.Position=="cover"&&a.CoverMinimum){visual.MinHeight=(box.Bottom-box.Top)*720;visual.MinWidth=visual.MaxWidth;}
+        visual.Measure(new Size(visual.MaxWidth,double.PositiveInfinity));
         double w=visual.DesiredSize.Width,h=visual.DesiredSize.Height,x=box.Left*1280+(a.Align=="right"?(box.Right-box.Left)*1280-w:a.Align=="left"?0:((box.Right-box.Left)*1280-w)/2),y=box.Top*720;
         y=a.Position switch{"above"=>y-h-4,"below"=>box.Bottom*720+4,"cover"=>y+((box.Bottom-box.Top)*720-h)/2,_=>y+(a.Vertical=="top"?0:a.Vertical=="center"?((box.Bottom-box.Top)*720-h)/2:(box.Bottom-box.Top)*720-h)};
         Canvas.SetLeft(visual,Math.Clamp(x,0,Math.Max(0,1280-w)));Canvas.SetTop(visual,Math.Clamp(y,0,Math.Max(0,720-h)));canvas.Children.Add(visual);
     }
-    private void Render(){canvas.Children.Clear();canvas.Children.Add(image);if(last is null)canvas.Children.Add(sampleBadgeHolder!);if(IsExpandedPreview||demo.IsChecked!=true)RenderLive();if(IsExpandedPreview)return;foreach(var a in areas.Where(a=>a.Id==Selected?.Id)){Draw(a,a.Source,false);Draw(a,a.Output,true);}if(demo.IsChecked==true&&Selected is {} selectedArea)DrawPreview(selectedArea,sample.Text);}
+    private void Render(){canvas.Children.Clear();canvas.Children.Add(image);if(last is null)canvas.Children.Add(sampleBadgeHolder!);if(IsExpandedPreview||demo.IsChecked!=true||Selected?.Kind!=ReadingAreaKind.Dialogue)RenderLive();if(IsExpandedPreview)return;foreach(var a in areas.Where(a=>a.Id==Selected?.Id)){Draw(a,a.Source,false);Draw(a,a.Output,true);}if(demo.IsChecked==true&&Selected is {Kind:ReadingAreaKind.Dialogue} selectedArea)DrawPreview(selectedArea,sample.Text);}
     private void Draw(ReadingArea area,CropRegion bounds,bool output)
     {
         bool active=output==dragOutput;

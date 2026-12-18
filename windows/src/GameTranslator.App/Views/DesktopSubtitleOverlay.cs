@@ -34,7 +34,7 @@ public sealed class DesktopSubtitleOverlay : Window
     private void Render(string text,int duration,SubtitleStyle style,GameTranslator.Core.TextBox? box,double? lineHeight=null)
     {
         var bounds=CaptionBounds;var a=(style.Appearance??new()).Validate();double size=CaptionSizing.FontPixels(style.FontSize,bounds.Width,bounds.Height,a.MatchSize,lineHeight);
-        var b=box??new GameTranslator.Core.TextBox(.1,.74,.9,.9);
+        var b=CaptionSizing.FitOpaqueCover(box??new GameTranslator.Core.TextBox(.1,.74,.9,.9),text,style,lineHeight);
         var visual=CaptionVisual.Text(text,a,size,style.Background,style.Bold);visual.MaxWidth=Math.Max(100,(b.Right-b.Left)*bounds.Width);visual.Measure(new Size(visual.MaxWidth,double.PositiveInfinity));
         if(a.Position=="cover"&&a.CoverMinimum){visual.MinWidth=(b.Right-b.Left)*bounds.Width;visual.MinHeight=(b.Bottom-b.Top)*bounds.Height;visual.Measure(new Size(visual.MaxWidth,double.PositiveInfinity));}
         var width=Math.Min(visual.MaxWidth,visual.DesiredSize.Width);var height=visual.DesiredSize.Height;
