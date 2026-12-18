@@ -48,8 +48,10 @@ final class PhoneAreas implements AutoCloseable {
       ||phonePriority(state)<phonePriority(phoneOwner);
  }
  private long lastVisualCheck;
- private boolean needsVisualCheck(long now){
-  return now-lastVisualCheck>=(ReadingOptions.thermalStatus(context)>=android.os.PowerManager.THERMAL_STATUS_MODERATE?260:175)&&states.stream().anyMatch(s->!s.witnesses.isEmpty()&&!s.rows.isEmpty());
+ private boolean needsVisualCheck(long now,boolean includePhone){
+  return now-lastVisualCheck>=(ReadingOptions.thermalStatus(context)>=android.os.PowerManager.THERMAL_STATUS_MODERATE?260:175)
+      &&states.stream().anyMatch(s->!s.witnesses.isEmpty()&&!s.rows.isEmpty()
+          &&(includePhone||!"phone".equals(s.card.optString("kind"))));
  }
  private void verifyVisibleCards(Bitmap frame,long now){
   lastVisualCheck=now;
@@ -61,7 +63,7 @@ final class PhoneAreas implements AutoCloseable {
     s.lastVisualMatchAt=now;s.awaitingVisual=false;s.visualMisses=0;
     // Matching a few pixels cannot cancel negative OCR evidence on scene-bound cards.
     String kind=s.card.optString("kind");
-    boolean negativeSceneRead=s.missingSince>0&&(LabelPlacement.applies(kind)||"map".equals(kind)||"instructions".equals(kind));
+    boolean negativeSceneRead=s.missingSince>0&&(LabelPlacement.applies(kind)||"map".equals(kind)||"instructions".equals(kind)||"phone".equals(kind));
     if(!negativeSceneRead){
      s.missedFrames=0;cancelMissing(s);
      if(s==mapObserver&&"map".equals(kind)){mapSeen=now;mapMisses=0;}
@@ -84,17 +86,23 @@ final class PhoneAreas implements AutoCloseable {
     }
     if(negativeSceneRead)continue;
     if(waiting)publish(s);
-    if(s.visible&&s.lastPayload!=null&&now-s.lastPublish>=1450)renew(s,now);
+    if(!"phone".equals(kind)&&s.visible&&s.lastPayload!=null&&now-s.lastPublish>=1450)renew(s,now);
     continue;
    }
    s.awaitingVisual=true;
    if(++s.visualMisses<2){
     String kind=s.card.optString("kind");
-    if("map".equals(kind)||"menu".equals(kind)){
+    if(boundedSceneExit(kind)||"phone".equals(kind)){
      s.visualEpoch++;
      // The prior crop is no longer trustworthy. Let this card recheck on the next available lane.
      s.readAt=0;
     }
+    continue;
+   }
+   if("phone".equals(s.card.optString("kind"))){
+    // A verified header change can start exit detection even if OCR is busy.
+    // Keep the phone card's configured absence grace and require positive OCR to cancel it.
+    missing(s,now);
     continue;
    }
    if(s==mapObserver&&"map".equals(s.card.optString("kind")))clearMapEvidence();
@@ -121,17 +129,17 @@ final class PhoneAreas implements AutoCloseable {
   }
   return selected;
  }
- synchronized boolean needsFrame(){long now=SystemClock.elapsedRealtime();return due(now)!=null||needsVisualCheck(now);}
- synchronized boolean needsVisualFrame(){return needsVisualCheck(SystemClock.elapsedRealtime());}
+ synchronized boolean needsFrame(){long now=SystemClock.elapsedRealtime();return due(now)!=null||needsVisualCheck(now,false);}
+ synchronized boolean needsVisualFrame(){return needsVisualCheck(SystemClock.elapsedRealtime(),false);}
  synchronized void verifyFrame(Bitmap frame){
   long now=SystemClock.elapsedRealtime();
-  if(needsVisualCheck(now))verifyVisibleCards(frame,now);
+  if(needsVisualCheck(now,true))verifyVisibleCards(frame,now);
  }
  void offer(Bitmap full){offer(full,()->{});}
  boolean offer(Bitmap full,Runnable finished){
   long now=SystemClock.elapsedRealtime();State s;AtomicBoolean reading;long generation,visualEpoch;
   synchronized(this){
-   if(needsVisualCheck(now))verifyVisibleCards(full,now);
+   if(needsVisualCheck(now,true))verifyVisibleCards(full,now);
    s=due(now);
    if(s==null)return false;
    reading=lane(s);
@@ -232,7 +240,7 @@ final class PhoneAreas implements AutoCloseable {
   if("notification".equals(kind))return warm?650:Math.min(interval,260);
   // Retry one doubtful scene read within its grace period, not at the stable 1.4s cadence.
   if(boundedSceneExit(kind)&&s.missingSince>0&&s.missedFrames==1)return Math.min(interval,warm?400:200);
-  if(s.visible&&!s.awaitingVisual&&!s.witnesses.isEmpty()&&now-s.lastVisualMatchAt<=450
+  if(!"phone".equals(kind)&&s.visible&&!s.awaitingVisual&&!s.witnesses.isEmpty()&&now-s.lastVisualMatchAt<=450
       &&s.rows.stream().allMatch(row->!row.text.isEmpty()))return Math.max(interval,1400);
   if(warm)return Math.max(interval,650);
   if(s==phoneOwner&&interval==450)return 280;
@@ -390,6 +398,15 @@ final class PhoneAreas implements AutoCloseable {
   if(phone&&rows.stream().noneMatch(r->r.heading)&&rows.stream().anyMatch(r->s.rows.stream().anyMatch(old->key(old.source).equals(key(r.source)))))for(Row old:s.rows)if(old.heading)rows.add(0,old);
   if(phone){s.rowSeen.entrySet().removeIf(e->now-e.getValue()>4500);for(Row r:rows)s.rowSeen.put(key(r.source),now);if(shared>=1)for(Row old:s.rows)if(!old.heading&&now-s.rowSeen.getOrDefault(key(old.source),0L)<=4000&&!rows.stream().anyMatch(r->RectF.intersects(r.box,old.box)))rows.add(old);s.layout=PhoneMessageEvidence.layout(rows);}
   if(phone&&!ownPhone(s,now,coherent))return;
+  if(phone&&image!=null){
+   // Track the coherent conversation header, never scrolling message bubbles.
+   Row header=coherent?rows.stream().filter(r->r.heading).findFirst().orElse(null):null;
+   if(header!=null){
+    CaptionWitness witness=CaptionWitness.from(image,header.box,absolute(s,header.box));
+    s.witnesses=witness==null?Collections.emptyList():List.of(witness);
+   }else s.witnesses=Collections.emptyList();
+   s.awaitingVisual=false;s.visualMisses=0;s.lastVisualMatchAt=now;
+  }
   String candidate=String.join("\n",rows.stream().map(r->r.source).toArray(String[]::new));PipelineLog.event(s.card.optString("id"),"card_selected","قُبل نص البطاقة",candidate);if(!key(candidate).equals(key(s.candidate))){s.candidate=candidate;s.since=now;s.retryAt=0;s.failures=0;}s.rows=rows;
   Status.cardActivity=s.card.optString("name");
   Status.cardActivityAt=now;

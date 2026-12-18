@@ -98,6 +98,48 @@ public class LiveTransitions0524Test {
         }finally{original.recycle();changed.recycle();}
     }
 
+    @Test public void phoneHeaderExitRejectsOldOcrAndDoesNotIncreaseFullFrameCadence()throws Exception{
+        var context=RuntimeEnvironment.getApplication();
+        context.getSharedPreferences("reading",0).edit().clear().commit();
+        context.getSharedPreferences("area-memory",0).edit().clear().commit();
+        JSONObject bounds=ReadingCards.box(0,0,1,1);
+        ReadingCards.save(context,new JSONArray().put(ReadingCards.card("phone","Phone","phone",bounds,bounds,true)
+                .put("phoneGoneMs",650)));
+        Bitmap chat=Bitmap.createBitmap(640,360,Bitmap.Config.ARGB_8888);
+        Bitmap scrolled=Bitmap.createBitmap(640,360,Bitmap.Config.ARGB_8888);
+        Bitmap gameplay=Bitmap.createBitmap(640,360,Bitmap.Config.ARGB_8888);
+        chat.eraseColor(Color.BLACK);scrolled.eraseColor(Color.BLACK);gameplay.eraseColor(Color.BLACK);
+        for(int y=42;y<66;y++)for(int x=126;x<194;x++)if(x%8<4){
+            chat.setPixel(x,y,Color.WHITE);scrolled.setPixel(x,y,Color.WHITE);
+        }
+        for(int y=105;y<260;y++)for(int x=25;x<270;x++)scrolled.setPixel(x,y,Color.WHITE);
+        List<JSONObject> events=new ArrayList<>();
+        try(PhoneAreas areas=new PhoneAreas(context,s->CompletableFuture.completedFuture("نص مترجم"),events::add,null)){
+            Object state=((List<?>)ReflectionHelpers.getField(areas,"states")).get(0);
+            var accept=PhoneAreas.class.getDeclaredMethod("accept",state.getClass(),long.class,List.class,Bitmap.class,long.class);
+            accept.setAccessible(true);
+            long epoch=ReflectionHelpers.getField(state,"visualEpoch");
+            accept.invoke(areas,state,0L,PhoneStability089Test.chat(),chat,epoch);
+            tick(300);
+            assertEquals(java.util.Set.of("phone"),PhoneStability089Test.visible(events));
+            tick(300);
+            assertFalse("A phone witness uses frames captured for other work",areas.needsVisualFrame());
+            areas.verifyFrame(scrolled);
+            assertFalse((Boolean)ReflectionHelpers.getField(state,"awaitingVisual"));
+            tick(300);areas.verifyFrame(gameplay);
+            assertTrue((Boolean)ReflectionHelpers.getField(state,"awaitingVisual"));
+            accept.invoke(areas,state,0L,PhoneStability089Test.chat(),chat,epoch);
+            assertTrue("Pre-exit OCR must not reset phone scene evidence",
+                (Boolean)ReflectionHelpers.getField(state,"awaitingVisual"));
+            tick(300);areas.verifyFrame(gameplay);
+            tick(500);
+            assertEquals(java.util.Set.of("phone"),PhoneStability089Test.visible(events));
+            tick(151);
+            assertTrue(PhoneStability089Test.visible(events).isEmpty());
+            assertTrue(events.get(events.size()-1).getBoolean("clear"));
+        }finally{chat.recycle();scrolled.recycle();gameplay.recycle();}
+    }
+
     @Test public void oneNegativeMapReadRequestsQuickConfirmationAndClearsWithoutAnotherOcr()throws Exception{
         var context=RuntimeEnvironment.getApplication();
         context.getSharedPreferences("reading",0).edit().clear().commit();
