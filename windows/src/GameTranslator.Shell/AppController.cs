@@ -1148,6 +1148,11 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public ReadingLayout ReadingBaseline {
         get {var saved=store.Load<ReadingLayout>("reading-user-baseline-v1");if(saved is not null)return saved;var current=CaptureReadingLayout();store.Save("reading-user-baseline-v1",current);return current;}
     }
+    public ReadingArea? PersonalDialogueStyle
+    {
+        get => store.Load<ReadingArea>("dialogue-personal-style-v1");
+        set { if(value?.Kind==ReadingAreaKind.Dialogue)store.Save("dialogue-personal-style-v1",value); }
+    }
     public void SaveReadingBaseline(ReadingLayout layout){var previous=ReadingBaseline;store.Save("reading-user-baseline-previous-v1",previous);store.Save("reading-user-baseline-v1",layout);}
     public event Action<AreaCaption>? AreaCaptionShown;
     public event Action<AreaTrace>? AreaTraceObserved;

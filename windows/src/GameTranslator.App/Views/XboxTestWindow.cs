@@ -273,7 +273,7 @@ public sealed class XboxTestWindow : Window
         var brand=new DockPanel{LastChildFill=true};
         var logo=new Image{Source=Icon,Width=34,Height=34,Margin=new Thickness(9,0,4,0)};
         DockPanel.SetDock(logo,Dock.Left);brand.Children.Add(logo);brand.Children.Add(title);
-        shell.Children.Add(Surface(brand,5));
+        var topBar=new StackPanel();topBar.Children.Add(Surface(brand,5));shell.Children.Add(topBar);
         updateLabel.Tag="update-status";connectionBar.Tag="connection-status";
         start.Uid="dex-primary";start.Background=mint;start.Foreground=Ink(18,55,37);start.MinHeight=40;start.MinWidth=115;start.Padding=new Thickness(10,4,10,4);
         var toolbar=new DockPanel{LastChildFill=true,Margin=new Thickness(0,6,0,5)};
@@ -360,9 +360,8 @@ public sealed class XboxTestWindow : Window
 
         var exitLive=Button("رجوع للتشغيل السريع",()=>{readingEditor.SetExpandedPreview(false);tabs.SelectedIndex=5;});
         exitLive.Visibility=Visibility.Collapsed;commands.Children.Add(exitLive);
-        var sourceShortcut=Button("مصدر اللعبة",()=>tabs.SelectedIndex=0);commands.Children.Add(sourceShortcut);
+        var sourceShortcut=Button("إعدادات مصدر اللعبة",()=>tabs.SelectedIndex=0);
         void OpenHistory()=>new TranslationHistoryWindow(comparison.FilePath,[sourceState,targetState,overlayState,connectionBar,readState]){Owner=this}.ShowDialog();
-        commands.Children.Add(Button("سجل الترجمات",OpenHistory));
         AddTab("④ الشاشة والربط",screenAt,styleAt);
         var appearance=new StackPanel{FlowDirection=FlowDirection.RightToLeft};
         appearance.Children.Add(Label("الخط والخلفية والموقع تُعدّل لكل مربع من «مناطق القراءة». الحوار مستقل عن القوائم والرسائل.",18));
@@ -571,10 +570,10 @@ public sealed class XboxTestWindow : Window
         }
         quickMain.Children.Add(tvCard);
         var quickStart=Row();quickStart.Children.Add(start);
-        var launchHint=Label("تقدر تبدأ بالمحرك المحفوظ من دون إعادة الاختبار.",12);launchHint.Foreground=muted;quickStart.Children.Add(launchHint);
+        var quickReady=Label("افتح نافذة اللعبة أولًا.",12);quickReady.Foreground=muted;quickStart.Children.Add(quickReady);
         var launchPanel=Surface(quickStart,4);
-        launchPanel.Margin=new Thickness(0,5,0,0);launchPanel.Background=Ink(22,47,43);launchPanel.BorderBrush=Ink(48,87,75);
-        DockPanel.SetDock(launchPanel,Dock.Bottom);quickMainHost.Children.Add(launchPanel);
+        launchPanel.Margin=new Thickness(0,0,0,5);launchPanel.Background=Ink(22,47,43);launchPanel.BorderBrush=Ink(48,87,75);
+        DockPanel.SetDock(launchPanel,Dock.Top);quickMainHost.Children.Add(launchPanel);
         quickMainHost.Children.Add(new ScrollViewer{Tag="quick-rows",Content=quickMain,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
         quickSide.Children.Add(new TextBlock{Text=firstRun?"إعداد أول مرة":"جلسة اللعب",FontSize=17,FontWeight=FontWeights.SemiBold,Margin=new Thickness(4,2,4,1)});
         quickSide.Children.Add(Label(firstRun?"افتح المصدر، اضبط المحرك، ثم اربط الشاشة. تظل الخطوات هنا.":"اختَر المصدر ثم شغّل الترجمة بإعداداتك الحالية.",13));
@@ -583,6 +582,16 @@ public sealed class XboxTestWindow : Window
         var imageHint=Label("مشهد توضيحي · المعاينة المباشرة في منطقة القراءة.",12);quickSide.Children.Add(imageHint);
         var quickReadingButton=Button("فتح مناطق القراءة",()=>tabs.SelectedItem=readingTab);CompactButton(quickReadingButton);quickSide.Children.Add(quickReadingButton);
         quickSide.Children.Add(largePreview);
+        CompactButton(sourceShortcut);quickSide.Children.Add(sourceShortcut);
+        var fastDialogue=new CheckBox{Content="حوار أسرع · تجريبي",IsChecked=controller.QuickDialogue,Margin=new Thickness(4,7,4,4),
+            ToolTip="يقلّل انتظار ثبات نص الحوار فقط؛ لا يغيّر توقيت بقية البطاقات أو المحرك."};
+        fastDialogue.Checked+=(_,_)=>controller.QuickDialogue=true;
+        fastDialogue.Unchecked+=(_,_)=>controller.QuickDialogue=false;
+        PropertyChangedEventHandler syncFast=(_,e)=>{if(e.PropertyName==nameof(AppController.QuickDialogue))
+            Dispatcher.InvokeAsync(()=>fastDialogue.IsChecked=controller.QuickDialogue);};
+        controller.PropertyChanged+=syncFast;
+        Closed+=(_,_)=>controller.PropertyChanged-=syncFast;
+        quickSide.Children.Add(fastDialogue);
         bool? denseQuick=null;
         quickBody.SizeChanged+=(_,e)=>{
             bool dense=e.NewSize.Height<410||e.NewSize.Width<940;
@@ -590,7 +599,6 @@ public sealed class XboxTestWindow : Window
             denseQuick=dense;
             quickSideWidth.Width=new GridLength(dense?177:280);
             quickImage.Visibility=imageHint.Visibility=dense?Visibility.Collapsed:Visibility.Visible;
-            launchHint.Visibility=dense?Visibility.Collapsed:Visibility.Visible;
             quickStart.Margin=dense?new Thickness(0):new Thickness(0,5,0,5);
             foreach(var (frame,heading,value) in quickRows){
                 frame.Padding=new Thickness(dense?3:6);
@@ -603,6 +611,7 @@ public sealed class XboxTestWindow : Window
         tabs.Items.Add(quickPage);
         void RefreshQuick(){
             quickInfo.Text=sourceState.Text;
+            quickReady.Text=controller.IsRunning?"الترجمة شغّالة":controller.LastFrame is null?"افتح نافذة اللعبة أولًا":controller.TvClients>0?"المصدر والشاشة جاهزان":"المصدر جاهز · تحقّق من وجهة العرض";
             quickEngineState.Text=((engineChoice.SelectedItem as ComboBoxItem)?.Content?.ToString()??"المحرك المحفوظ")+" · "+lastEngineCheck;
             quickTvState.Text=controller.DesktopOnly?"العرض على الكمبيوتر فقط":controller.TvClients>0?targetState.Text:controller.Tv is not null?"شاشة محفوظة · بانتظار التطبيق على التلفزيون":controller.DesktopOverlayEnabled?"طبقة الكمبيوتر مفعّلة. لو تبي العرض على الشاشة، تقدر تربطها هنا.":targetState.Text;
         }
@@ -641,7 +650,6 @@ public sealed class XboxTestWindow : Window
             largePreview.Content=compact?"رجوع لمنطقة القراءة":"العرض المباشر";
             exitLive.Visibility=compact?Visibility.Visible:Visibility.Collapsed;
             flow.Visibility=compact||tabs.SelectedIndex==5?Visibility.Collapsed:Visibility.Visible;
-            sourceShortcut.Visibility=compact?Visibility.Collapsed:Visibility.Visible;
             PaintNavigation();
         }
         void RailIcon(Button target,string icon){
@@ -667,6 +675,7 @@ public sealed class XboxTestWindow : Window
                 _=>"M8,5 L5,5 2,8 2,12 5,15 8,15 M14,5 L17,5 20,8 20,12 17,15 14,15 M7,10 L15,10"});
             item.FontSize=13;item.MinHeight=37;item.Margin=new Thickness(1,3,1,3);rail.Children.Add(item);nav.Add(item);
         }
+        var historyAction=Button("سجل الترجمات",OpenHistory);historyAction.Tag="dex-history-shortcut";rail.Children.Add(historyAction);
         var guideAction=Button("الدليل",ShowActivationSteps);rail.Children.Add(guideAction);
         var footer=new StackPanel();
         footer.Children.Add(new Separator{Margin=new Thickness(1,3,1,3),Background=edge});
@@ -674,7 +683,7 @@ public sealed class XboxTestWindow : Window
         preferences.Tag="dex-settings-shortcut";
         System.Windows.Automation.AutomationProperties.SetName(preferences,"إعدادات التطبيق");
         footer.Children.Add(preferences);
-        foreach(var action in new[]{guideAction,preferences}){action.MinHeight=34;action.FontSize=13;action.Padding=new Thickness(6,2,6,2);action.Margin=new Thickness(1,2,1,2);}
+        foreach(var action in new[]{historyAction,guideAction,preferences}){action.MinHeight=34;action.FontSize=13;action.Padding=new Thickness(6,2,6,2);action.Margin=new Thickness(1,2,1,2);}
         DockPanel.SetDock(footer,Dock.Bottom);railBody.Children.Add(footer);
         railBody.Children.Add(new ScrollViewer{Content=rail,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
         readingEditor.ExpandedPreviewChanged+=SetCompact;
@@ -705,7 +714,8 @@ public sealed class XboxTestWindow : Window
         status.FontSize=12;status.Margin=new Thickness(4,2,4,2);
         diagnostics.Children.Add(new ScrollViewer{Content=status,MaxHeight=30,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
         live.Children.Add(diagnostics);
-        live.Children.Add(Surface(states,3));
+        var statusHeader=Surface(states,3);statusHeader.Margin=new Thickness(0,4,0,0);
+        topBar.Children.Add(statusHeader);
         Grid.SetRow(live,3);shell.Children.Add(live);
         Content=shell;UpdateConnectionBar();RefreshQuick();
         DesktopSubtitleOverlay.IsOverlayEnabled = controller.DesktopOverlayEnabled;

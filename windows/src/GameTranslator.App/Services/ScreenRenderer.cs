@@ -174,7 +174,7 @@ public static class ScreenRenderer
                 ("01-quick",5,1366,750,false),("02-first-run",5,1366,750,true),
                 ("03-cards",2,1366,750,false),("04-engines",1,1366,750,false),
                 ("05-connection",3,1366,750,false),("06-settings",4,1366,750,false),
-                ("07-cards-compact",2,1090,650,false),("08-quick-compact",5,1090,650,false),("09-caption-style",2,1366,750,false),("10-live",2,1366,750,false),("11-memory",4,1366,750,false),("12-log-settings",4,1366,750,false)}){
+                ("07-cards-compact",2,1090,650,false),("08-quick-compact",5,1090,650,false),("09-caption-style",2,1366,750,false),("10-live",2,1366,750,false),("11-memory",4,1366,750,false),("12-log-settings",4,1366,750,false),("13-edit-card",2,1090,650,false)}){
                 XboxTestWindow? window=null;
                 try{
                 var controller=Demo(OnboardingStep.Done);
@@ -190,6 +190,13 @@ public static class ScreenRenderer
                 var tabs=LogicalElements(grid).OfType<System.Windows.Controls.TabControl>().Single(x=>Equals(x.Tag,"dex-setup-pages"));
                 tabs.SelectedIndex=index;
                 window.Show();window.UpdateLayout();
+                if(name=="13-edit-card"){
+                    var cards=(System.Windows.Controls.ComboBox)LogicalElements(grid).Single(x=>Equals(x.Tag,"reading-card-picker"));
+                    var firstOptional=Array.FindIndex(original.Areas,a=>a.Kind==ReadingAreaKind.Menu);
+                    if(firstOptional<1)throw new InvalidOperationException("Review fixture must contain a menu reading card.");
+                    cards.SelectedIndex=firstOptional;
+                    window.UpdateLayout();
+                }
                 if(!original.Areas.SequenceEqual(controller.CaptureReadingLayout().Areas))throw new InvalidOperationException($"Review case {name}: startup changed the saved card fixture.");
                 if(!LogicalElements(grid).Any(x=>Equals(x.Tag,"connection-status")&&x.IsVisible))throw new InvalidOperationException("Status bar missing.");
                 FrameworkElement Tagged(string tag)=>LogicalElements(grid).Single(x=>Equals(x.Tag,tag));
@@ -207,6 +214,9 @@ public static class ScreenRenderer
                     if(!settings.IsVisible||button.Height<30||button.Top<nav.Top||button.Bottom>nav.Bottom-1)
                         throw new InvalidOperationException($"Review case {name}: settings was clipped in the navigation rail.");
                 }
+                var workspaceStatus=Bounds(Tagged("connection-status"));
+                if(workspaceStatus.Bottom>Bounds(tabs).Top+1)
+                    throw new InvalidOperationException($"Review case {name}: connection status is not above the workspace.");
                 if(index==5){
                     AssertSeparate("quick-action-column","quick-session-column");
                     foreach(var tag in new[]{"quick-open-source","translation-start"}){
@@ -215,6 +225,8 @@ public static class ScreenRenderer
                             throw new InvalidOperationException($"Review case {name}: essential button {tag} is clipped or hidden.");
                     }
                     var viewport=Bounds(Tagged("quick-rows"));
+                    if(Bounds(Tagged("translation-start")).Bottom>viewport.Top+1)
+                        throw new InvalidOperationException($"Review case {name}: Start must be above the options.");
                     foreach(var tag in new[]{"quick-pair-screen","quick-test-screen"}){
                         var button=Tagged(tag);var pos=Bounds(button);
                         if(!button.IsVisible||pos.Top<viewport.Top-1||pos.Bottom>viewport.Bottom+1||
@@ -229,6 +241,11 @@ public static class ScreenRenderer
                     var toolbar=Tagged("reading-preview-toolbar");
                     if(!toolbar.IsVisible||Bounds(toolbar).Bottom>bounds.Top+1)
                         throw new InvalidOperationException($"Review case {name}: preview controls must be above the video panel.");
+                    if(name=="13-edit-card"){
+                        var toggle=Tagged("area-enabled");
+                        if(!toggle.IsVisible||Bounds(toggle).Bottom>Bounds(Tagged("reading-sections")).Top+1)
+                            throw new InvalidOperationException("Card activation must be shown before editing tabs.");
+                    }
                     if(name=="07-cards-compact"){
                         var preview=(System.Windows.Controls.Viewbox)Tagged("reading-preview-image");
                         var image=Bounds((FrameworkElement)preview.Child);

@@ -60,7 +60,15 @@ public static class SourceCardLayout
    double height=block.Select(l=>l.LineHeight??l.Box!.Value.Bottom-l.Box.Value.Top).Min();
    var peers=rows.Where(l=>!block.Contains(l)).Select(l=>l.Box!.Value).ToArray();
    var measuredWords=block.SelectMany(line=>line.Words??[]).Where(word=>!KnownMissionIcon(word,block.First(line=>line.Words?.Contains(word)==true),reading)).ToArray();
-   if(measuredWords.Length>0)box=measuredWords.Select(word=>word.Box).Aggregate((a,b)=>a.Union(b));
+   if(measuredWords.Length>0)
+   {
+    var words=measuredWords.Select(word=>word.Box).Aggregate((a,b)=>a.Union(b));
+    bool nativeNeighbor=block.Any(line=>line.Words?.Any(word=>KnownMissionIcon(word,line,reading))==true)
+        ||rows.Any(line=>MapFieldText.NumericToken(line.Text)&&line.Box is {} peer&&peer.Bottom>box.Top&&peer.Top<box.Bottom);
+    // OCR can report a full line but only locate a subset of its words. Do not expose
+    // the omitted source letters, except where a known native icon/number shares the row.
+    box=nativeNeighbor?new(words.Left,Math.Min(box.Top,words.Top),words.Right,Math.Max(box.Bottom,words.Bottom)):box.Union(words);
+   }
    double top=Math.Max(0,box.Top-Math.Max(2d/frame.Height,height*.28)),bottom=Math.Min(1,box.Bottom+Math.Max(3d/frame.Height,height*.45));
    double left=Math.Max(0,box.Left-height*frame.Height/frame.Width*.24);
    double right=Math.Min(1,box.Right+height*frame.Height/frame.Width*.32);

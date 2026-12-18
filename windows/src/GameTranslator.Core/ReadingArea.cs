@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 namespace GameTranslator.Core;
 
+public enum DialoguePresentationPreset { Personal, CoverOriginal, OutlineAbove, RoundedAbove }
+
 public enum ReadingAreaKind { Dialogue, Phone, Menu, Instructions, Notification, MapCard, Text, Controls, Tip }
 
 /// <summary>Source coordinates and output placement are independent; all coordinates are normalized.</summary>
@@ -37,6 +39,32 @@ public sealed record ReadingArea(string Id, string Name, ReadingAreaKind Kind, C
         var left=Math.Clamp((Source.Left+Source.Right-width)/2,0,1-width);
         var top=position=="above"?Source.Top-height-.006:Source.Bottom+.006;top=Math.Clamp(top,0,1-height);
         return Bound(new(top,top+height,left,left+width));
+    }
+    public ReadingArea WithDialoguePresentation(ReadingArea basis, DialoguePresentationPreset preset)
+    {
+        if(Kind!=ReadingAreaKind.Dialogue||basis.Kind!=ReadingAreaKind.Dialogue)return this;
+        var style=basis.Appearance??DefaultAppearance(Kind);
+        var result=this with { Appearance=style, FontSize=basis.FontSize, Background=basis.Background };
+        return preset switch
+        {
+            DialoguePresentationPreset.CoverOriginal => result with
+            {
+                Background=100, Appearance=style with
+                {
+                    Backdrop=style.Backdrop is "rectangle" or "game"?style.Backdrop:"game",
+                    Position="cover", Align="center", Vertical="center", Outline=true, CoverMinimum=true
+                }
+            },
+            DialoguePresentationPreset.OutlineAbove => result with
+            {
+                Background=0, Appearance=style with { Backdrop="none", Position="above", Outline=true, Accent=false }
+            },
+            DialoguePresentationPreset.RoundedAbove => result with
+            {
+                Appearance=style with { Backdrop="rounded", Position="above", Outline=true, Accent=false }
+            },
+            _ => result
+        };
     }
     public ReadingArea WithSimpleDialogueStyle() => Kind!=ReadingAreaKind.Dialogue ? this : this with
     {

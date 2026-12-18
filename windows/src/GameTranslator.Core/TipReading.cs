@@ -31,7 +31,7 @@ internal static class TipReading
         return Reading.Empty;
     }
 
-    internal static (PanelLayout Panel,CropRegion Output)? PlaceNotice(PanelLayout panel,TextBox roi,int width,int height,int fontSize,bool match)
+    internal static (PanelLayout Panel,CropRegion Output)? PlaceNotice(PanelLayout panel,TextBox roi,int width,int height,int fontSize,bool match,bool below=false)
     {
         var cells=panel.Cells.Where(cell=>!string.IsNullOrWhiteSpace(cell.Text)).OrderBy(cell=>cell.Box.Top).ToArray();
         if(cells.Length==0)return null;
@@ -47,19 +47,38 @@ internal static class TipReading
             metrics.Add((glyph,row));total+=row;
         }
         double fitted=Math.Min(.11,Math.Min(total,source.Bottom-source.Top+.013));
-        double top=source.Top-.008-fitted;
-        if(top<0)top=source.Bottom+.008;
-        if(top+fitted>1)return null;
+        double aboveTop=source.Top-.008-fitted,belowTop=source.Bottom+.008;
+        double top=below?belowTop:aboveTop;
+        if(top<0||top+fitted>1)top=below?aboveTop:belowTop;
+        if(top<0||top+fitted>1)return null;
         double y=.003;
         var result=new List<PanelCell>();
         for(int i=0;i<cells.Length;i++){
             var (glyph,row)=metrics[i];double end=y+row;
-            result.Add(cells[i] with{Box=new(.018,i==0?0:y/total,.982,i+1==cells.Length?1:end/total),
-                Background=cells[0].Background,Foreground=cells[0].Foreground,Bubble=false,LineHeight=glyph/total});
+            result.Add(cells[i] with{Box=new(.032,.035+.93*(i==0?0:y/total),.968,.035+.93*(i+1==cells.Length?1:end/total)),
+                Bubble=false,LineHeight=glyph/total*(cells[i].Heading ? .92 : 1)});
             y=end;
         }
-        return (new(Math.Max(1,(int)((right-left)*width)),Math.Max(1,(int)(fitted*height)),"notification",null,result),
+        int pw=Math.Max(1,(int)((right-left)*width)),ph=Math.Max(1,(int)(fitted*height));
+        return (new(pw,ph,"notification",NoticePlate(pw,ph,cells.FirstOrDefault(c=>!c.Heading)?.Background??cells[0].Background),result),
             new(top,top+fitted,left,right));
+    }
+
+    private static string NoticePlate(int width,int height,string sampled)
+    {
+        double scale=Math.Min(1,Math.Min(512d/width,180d/height));
+        int w=Math.Max(1,(int)Math.Round(width*scale)),h=Math.Max(1,(int)Math.Round(height*scale));
+        if(!CaptionAppearance.IsColor(sampled)||!int.TryParse(sampled.AsSpan(1),System.Globalization.NumberStyles.HexNumber,
+            System.Globalization.CultureInfo.InvariantCulture,out int rgb))rgb=0xD6EEF1;
+        var plate=Frame.Blank(w,h);
+        double radius=Math.Min(w,h)*.18;
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+            double dx=Math.Max(0,radius-Math.Min(x+.5,w-x-.5)),dy=Math.Max(0,radius-Math.Min(y+.5,h-y-.5));
+            int i=y*plate.Stride+x*4;
+            plate.Pixels[i]=(byte)rgb;plate.Pixels[i+1]=(byte)(rgb>>8);plate.Pixels[i+2]=(byte)(rgb>>16);
+            plate.Pixels[i+3]=(byte)Math.Clamp((radius+.5-Math.Sqrt(dx*dx+dy*dy))*255,0,255);
+        }
+        return SpatialText.Png(plate,true,512,180);
     }
 
     internal static (PanelLayout Panel,CropRegion Output)? Arrange(Frame crop,TextLine line,TextBox roi,string text,int width,int height,bool above)

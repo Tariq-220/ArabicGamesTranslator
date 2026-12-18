@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace GameTranslator.Core.Tests;
+
+public sealed class DexTelevisionFeedbackTests
+{
+    [Fact]
+    public void DialoguePresetKeepsOriginalFontColorsAndEditedRectangles()
+    {
+        var original = new ReadingArea("dialogue", "Dialogue", ReadingAreaKind.Dialogue,
+            new(.72,.86,.10,.90), new(.60,.75,.14,.85), FontSize: 23, Background: 70,
+            Appearance: new(Font:"cairo", Backdrop:"game", Position:"above", SpeakerColor:"#70DDE7"), OcrReader:"paddle");
+        var edited = original with { Source = new(.70,.85,.12,.87), Output = new(.59,.70,.10,.90) };
+        var cover = edited.WithDialoguePresentation(original, DialoguePresentationPreset.CoverOriginal);
+        Assert.Equal(("cairo", "game", "cover", "center", 100), (cover.Appearance?.Font,cover.Appearance?.Backdrop,cover.Appearance?.Position,cover.Appearance?.Vertical,cover.Background));
+        Assert.Equal("#70DDE7",cover.Appearance?.SpeakerColor);
+        Assert.Equal(edited.Source,cover.Source);
+        Assert.Equal(edited.Output,cover.Output);
+        Assert.Equal("paddle",cover.OcrReader);
+        var bare = cover.WithDialoguePresentation(original, DialoguePresentationPreset.OutlineAbove);
+        Assert.Equal(("cairo","none","above",0),(bare.Appearance?.Font,bare.Appearance?.Backdrop,bare.Appearance?.Position,bare.Background));
+        Assert.True(bare.Appearance?.Outline);
+        Assert.Equal(edited,bare.WithDialoguePresentation(original, DialoguePresentationPreset.Personal));
+    }
+
+    [Fact]
+    public void MapCoverIncludesRecognizedLineEdgesEvenWhenWordBoxesAreIncomplete()
+    {
+        var frame=Frame.Blank(700,400);
+        var body=new TextLine("Find the weapons and cooking equipment",new(.08,.25,.78,.34),
+            Words:[new("Find",new(.09,.27,.19,.315))]);
+        var reading=new Reading([body,new("$14,600",new(.85,.25,.95,.34))]);
+        var standalone=SourceCardLayout.BuildMapOverlay(frame,new([body]),null);
+        var cell=Assert.Single(standalone.Cells);
+        Assert.True(cell.Box.Right>=.78);
+        Assert.True(cell.Box.Bottom>=.34);
+        var withValue=SourceCardLayout.BuildMapOverlay(frame,reading,null);
+        Assert.True(Assert.Single(withValue.Cells).Box.Right<.85);
+    }
+
+    [Fact]
+    public void ANewMapHeadingWithReadableBodyInvalidatesTheOldTaskButSmallOcrJitterDoesNot()
+    {
+        PanelLayout Map(string title,string body) => new(500,300,"map",null,[
+            new(title,"",new(.1,.1,.75,.15),"#161C28","#FFFFFF",.05,Heading:true),
+            new(body,"",new(.1,.2,.75,.32),"#161C28","#FFFFFF",.04)
+        ]);
+        var old=Map("RANDY'S WISH LIST","Pick up the supplies from Randy.");
+        Assert.True(ReadingAreaSession.ConfirmedMapSelectionChange(old,Map("TAKE OUT KITTY LITTER","Find the cooking equipment in Rockridge.")));
+        Assert.False(ReadingAreaSession.ConfirmedMapSelectionChange(old,Map("RANDY'S W1SH LIST","Pick up the supplies from Randy.")));
+        Assert.False(ReadingAreaSession.ConfirmedMapSelectionChange(old,Map("TAKE OUT KITTY LITTER","")));
+    }
+
+    [Fact]
+    public void NotificationUsesRoundedAlphaPlateAndHonorsBelowWithoutChangingItsText()
+    {
+        var roi=new TextBox(.65,.52,.98,.75);
+        var notice=new PanelLayout(350,140,"notification",null,[
+            new("Jason","جيسون",new(.1,.12,.8,.24),"#D6EEF1","#325583",.10,Heading:true),
+            new("What are you doing?","ماذا تفعل؟",new(.1,.35,.92,.69),"#D6EEF1","#10172C",.125)
+        ]);
+        var above=TipReading.PlaceNotice(notice,roi,1920,1080,24,true)!.Value;
+        var below=TipReading.PlaceNotice(notice,roi,1920,1080,24,true,below:true)!.Value;
+        Assert.True(above.Output.Bottom<.52+.12*.23);
+        Assert.True(below.Output.Top>.52+.69*.23);
+        Assert.Equal("جيسون",above.Panel.Cells[0].Text);
+        Assert.Equal("#325583",above.Panel.Cells[0].Foreground);
+        Assert.Equal("ماذا تفعل؟",above.Panel.Cells[1].Text);
+        Assert.All(above.Panel.Cells,c=>Assert.InRange(c.Box.Left,.03,.05));
+        var png=Convert.FromBase64String(above.Panel.Image!);
+        int Number(int n)=>System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(n,4));
+        Assert.Equal(6,png[25]);
+        using var packed=new MemoryStream(png,41,Number(33));
+        using var zlib=new System.IO.Compression.ZLibStream(packed,System.IO.Compression.CompressionMode.Decompress);
+        using var raw=new MemoryStream();zlib.CopyTo(raw);
+        var pixels=raw.ToArray();
+        int width=Number(16),height=Number(20);
+        int At(int x,int y)=>y*(width*4+1)+1+4*x+3;
+        Assert.Equal(0,pixels[At(0,0)]);
+        Assert.Equal(255,pixels[At(width/2,height/2)]);
+    }
+}
