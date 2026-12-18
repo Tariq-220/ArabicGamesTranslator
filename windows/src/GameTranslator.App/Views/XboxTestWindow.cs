@@ -626,15 +626,16 @@ public sealed class XboxTestWindow : Window
             bool engineReady=engineTestPassed||HasSavedQuickEngine()||controller.Settings.Style.Appearance?.ReviewedOnly==true;
             var engineName=UsesDeepL?"DeepL":(engineChoice.SelectedItem as ComboBoxItem)?.Content?.ToString()?.Split('—')[0].Trim()??"المحرك المحفوظ";
             string sourceHint=sourceReady?"جاهز · الصورة تصل":hasObservedFrame&&controller.IsRunning?"توقفت الصورة · تحقق من البث":"ناقص · افتح نافذة اللعبة";
-            string engineHint=engineProbe is ProbeState.Rejected or ProbeState.Failed?"راجع نتيجة الاختبار فوق":engineReady?"جاهز · يستخدم إعداداتك المحفوظة":testingKey?"جارٍ الاختبار":"ناقص · اضبط المحرك";
+            bool probeNeedsReview=engineProbe is ProbeState.Rejected or ProbeState.Failed;
+            string engineHint=testingKey?"جارٍ الاختبار":probeNeedsReview?"راجع نتيجة الاختبار فوق":engineReady?"جاهز · يستخدم إعداداتك المحفوظة":"ناقص · اضبط المحرك";
             string screenHint=controller.DesktopOnly?"جاهز · الكمبيوتر فقط":controller.TvClients>0?"جاهز · الشاشة متصلة":
                 controller.DesktopOverlayEnabled?"جاهز · طبقة الكمبيوتر":controller.Tv is not null?"بانتظار تطبيق Dex على التلفزيون":"ناقص · اربط الشاشة أو اختر الكمبيوتر";
             void SetStep(TextBlock line,string value,bool ready){line.Text=(ready?"✓  ":"")+value;line.Foreground=ready?stepReady:stepPending;}
             SetStep(quickInfo,sourceHint,sourceReady);
-            SetStep(quickEngineState,engineName+" · "+engineHint,engineReady&&engineProbe is not (ProbeState.Rejected or ProbeState.Failed));
+            SetStep(quickEngineState,engineName+" · "+engineHint,engineReady&&!testingKey&&!probeNeedsReview);
             SetStep(quickTvState,screenHint,screenReady);
-            quickReady.Text=controller.IsRunning?"الترجمة شغّالة":!sourceReady?"افتح نافذة اللعبة أولًا":!engineReady?"اضبط محرك الترجمة":!screenReady?screenHint:"جاهز للترجمة";
-            quickReady.Foreground=sourceReady&&screenReady&&engineReady?stepReady:stepPending;
+            quickReady.Text=controller.IsRunning?"الترجمة شغّالة":!sourceReady?"افتح نافذة اللعبة أولًا":testingKey?"جارٍ اختبار المحرك":probeNeedsReview?"راجع نتيجة اختبار المحرك فوق":!engineReady?"اضبط محرك الترجمة":!screenReady?screenHint:"جاهز للترجمة";
+            quickReady.Foreground=controller.IsRunning||sourceReady&&screenReady&&engineReady&&!testingKey&&!probeNeedsReview?stepReady:stepPending;
             quickEngineButton.IsEnabled=!testingKey;
 
         }
