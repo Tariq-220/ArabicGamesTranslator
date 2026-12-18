@@ -1353,7 +1353,7 @@ public sealed class XboxTestWindow : Window
         bool failed=controller.IsRunning&&controller.TranslatorStatus!=TranslatorStatus.Ready;
         PaintState(connectionBar,$"الترجمة: {engineState}",failed?bad:controller.IsRunning?ok:neutral,failed?badBg:controller.IsRunning?okBg:neutralBg);
         var (probe,fg,bg)=engineProbe switch{
-            ProbeState.Running=>("المحرك: جارٍ الاختبار",warn,warnBg),
+            ProbeState.Running=>("المحرك: جارٍ الاختبار",Color.FromRgb(170,213,255),Color.FromRgb(26,47,68)),
             ProbeState.Passed=>("المحرك: نجح الاختبار",ok,okBg),
             ProbeState.Rejected=>("المحرك: رُفض الاختبار",bad,badBg),
             ProbeState.Failed=>("المحرك: تعذّر الاختبار",warn,warnBg),
