@@ -129,3 +129,31 @@ assert.equal(draw[0], reconnected);
 const unrelatedHidden = {...replaced, srcObject: {getVideoTracks: () => [{readyState: 'live'}]}};
 context.document.querySelectorAll = () => [unrelatedHidden];
 assert.equal(run().status, 'WAIT_VIDEO', 'An unrelated hidden stream must not be adopted at lock.');
+
+
+{
+  let ts=20000, queries=0, layouts=0, encodes=0;
+  const playing=()=>({isConnected:true,paused:false,readyState:2,videoWidth:1280,videoHeight:720,currentTime:1,
+    srcObject:{getVideoTracks:()=>[{readyState:'live'}]},getBoundingClientRect:()=>{layouts++;return {width:100,height:100};}});
+  let lockedVideo=playing();
+  const lockedContext={
+    location:{hostname:'www.xbox.com'},window:{__arabicLocked:true},Date:{now:()=>ts},
+    document:{querySelectorAll:()=>{queries++;return [lockedVideo];},createElement:()=>({
+      getContext:()=>({drawImage:()=>{ts+=3;}}),toDataURL:()=>{encodes++;ts+=8;return 'data:image/jpeg;base64,AA==';}
+    })}
+  };
+  const poll=()=>JSON.parse(vm.runInNewContext(code,lockedContext));
+  assert.equal(poll().ageMs,11,'Locked frame age includes drawing and encoding');
+  assert.equal(poll().status,'WAIT_FRAME');
+  assert.equal(queries,1);assert.equal(layouts,1);assert.equal(encodes,1);
+  lockedVideo.currentTime+=.1;
+  assert.equal(poll().status,'FRAME');
+  assert.equal(queries,1,'Stable same stream skips document scanning');
+  ts+=900;
+  assert.equal(poll().status,'WAIT_FRAME');
+  assert.equal(queries,2,'Periodic discovery remains available during lock');
+  lockedVideo.isConnected=false;
+  lockedVideo=playing();
+  assert.equal(poll().status,'FRAME','Detached video immediately falls back to a visible replacement');
+  assert.equal(queries,3);assert.equal(layouts,2);
+}

@@ -6,12 +6,25 @@
   // A compact preview changes CSS dimensions, never the MediaStream resolution.
   const previous = window.__arabicGameReader;
   const locked = window.__arabicLocked;
-  const videos = Array.from(document.querySelectorAll('video')).filter(v => {
-    const r = v.getBoundingClientRect();
+  const live = v => {
     const tracks = v.srcObject && typeof v.srcObject.getVideoTracks === 'function' ? v.srcObject.getVideoTracks() : [];
+    return tracks.some(t => t.readyState === 'live');
+  };
+  const ready = v => v.readyState >= 2 && !v.paused && v.videoWidth > 0;
+  const scanAt = Date.now();
+  const known = locked && previous && previous.video;
+  const steady = known && known.isConnected && known.srcObject === previous.stream && ready(known) &&
+    live(known) && scanAt < (previous.nextLockedScanAt || 0);
+  // Locked playback has no visible preview to lay out. Reuse the same track
+  // between periodic rechecks, but immediately rediscover a detached/replaced video.
+  const videos = steady ? [known] : Array.from(document.querySelectorAll('video')).filter(v => {
     const anchored = previous && (previous.video === v || previous.stream === v.srcObject
       && previous.video.videoWidth === v.videoWidth && previous.video.videoHeight === v.videoHeight);
-    if (!tracks.some(t => t.readyState === 'live') || !(r.width > 0 && r.height > 0 || locked && anchored)) return false;
+    if (!live(v)) return false;
+    if (!(locked && anchored)) {
+      const r = v.getBoundingClientRect();
+      if (!(r.width > 0 && r.height > 0)) return false;
+    }
     if (window.__arabicWakeRecovery && anchored && v.paused && typeof v.play === 'function') {
       const now = Date.now();
       if (!previous.lastResume || now - previous.lastResume > 1000) {
@@ -19,7 +32,7 @@
         try { const resumed = v.play(); if (resumed && resumed.catch) resumed.catch(() => {}); } catch (e) { /* retry on next poll */ }
       }
     }
-    return v.readyState >= 2 && !v.paused && v.videoWidth > 0;
+    return ready(v);
   });
   if (!videos.length) {
     const now = Date.now(), checked = window.__arabicXboxStatusCheck;
@@ -54,6 +67,8 @@
     }
     state = window.__arabicGameReader = {video, stream: video.srcObject, count: null, canvas: document.createElement('canvas')};
   }
+  if (locked && !steady) state.nextLockedScanAt = scanAt + 850;
+  else if (!locked) state.nextLockedScanAt = 0;
   const completed = state.completed;
   state.completed = null;
   const frame = completed && completed.locked === locked && (window.__arabicDrainOnly || completed.full || !full && completed.rect === rect.join(':'))
@@ -79,10 +94,10 @@
     const canvas = state.canvas, w = Math.round(sw * scale), h = Math.round(sh * scale);
     if (canvas.width !== w) canvas.width = w;
     if (canvas.height !== h) canvas.height = h;
+    const capturedAt = Date.now();
     canvas.getContext('2d').drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
     const quality = locked ? .67 : .80;
     const payload = {full, aspect: video.videoWidth / video.videoHeight, dialogueBounds: window.__arabicBounds};
-    const capturedAt = Date.now();
     if (!locked && !state.useSync && typeof canvas.toBlob === 'function' && typeof FileReader !== 'undefined') {
       const job = {at: capturedAt};
       state.pending = job;
@@ -113,6 +128,6 @@
     let image = canvas.toDataURL('image/jpeg', quality);
     if (image.length >= 800000) image = canvas.toDataURL('image/jpeg', .50);
     state.count = count;
-    return output('FRAME', Object.assign(payload, {image}));
+    return output('FRAME', Object.assign(payload, {image, ageMs: Date.now() - capturedAt}));
   } catch (e) { return output(e && e.name === 'SecurityError' ? 'CAPTURE_BLOCKED' : 'WAIT_CAPTURE'); }
 })();
