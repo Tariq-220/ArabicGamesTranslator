@@ -386,14 +386,40 @@ public sealed class LiveServices : IAppServices
     {
         public string Read(Frame frame)=>ReadSpatial(frame).Text;
         public Reading ReadLines(Frame frame,bool deep)=>ReadSpatial(frame);
-        public Reading ReadSpatial(Frame frame)
+        private Frame? uiFrame;
+        private Reading uiRows=Reading.Empty;
+        private long lastUiRead=long.MinValue/2;
+        public Reading ReadSpatial(Frame frame)=>TryPaddle(frame)??fallback?.ReadSpatial(frame)??Reading.Empty;
+
+        public Reading ReadInterface(Frame frame,ReadingAreaKind kind)
+        {
+            var primary=TryPaddle(frame);
+            if(fallback is null)return primary??Reading.Empty;
+            var clock=Environment.TickCount64;
+            Reading supplemental=Reading.Empty;
+            if(uiFrame is {} previous&&UiRowRecovery.SamePixels(previous,frame))
+                supplemental=uiRows;
+            else if(clock-lastUiRead<310){
+                if(uiFrame is {} cachedFrame)supplemental=UiRowRecovery.UnchangedRows(cachedFrame,frame,uiRows);
+            }
+            else {
+                lastUiRead=clock;
+                try{
+                    supplemental=fallback.ReadSpatial(frame.Fit(1600));
+                    uiRows=supplemental;uiFrame=frame;
+                }catch(Exception e) when(e is InvalidOperationException or TimeoutException or System.Runtime.InteropServices.COMException){}
+            }
+            return primary is null?supplemental:UiRowRecovery.Merge(primary,supplemental,kind);
+        }
+
+        private static Reading? TryPaddle(Frame frame)
         {
             try{
                 return PaddleTextReader.Instance.ReadSpatial(frame);
             }
             catch(Exception error) when(error is Microsoft.ML.OnnxRuntime.OnnxRuntimeException or IOException or UnauthorizedAccessException or DllNotFoundException or TypeInitializationException or TimeoutException)
             {
-                return fallback?.ReadSpatial(frame)??Reading.Empty;
+                return null;
             }
         }
     }

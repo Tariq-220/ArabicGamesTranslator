@@ -114,6 +114,45 @@ public sealed class DexTelevisionFeedbackTests
         await latest.Task.WaitAsync(TimeSpan.FromSeconds(3));
     }
 
+    [Fact]
+    public void NewMapProgressIsNotMistakenForLineWrapping()
+    {
+        PanelLayout Map(string body)=>new(400,160,"map",null,[
+            new("RANDY'S WISH LIST","",new(.1,.1,.8,.15),"#161C28","#FFFFFF",.05,Heading:true),
+            new(body,"",new(.1,.23,.8,.45),"#161C28","#FFFFFF",.04)
+        ]);
+        var prior=Map("Collect the special vehicles and return them to the main showroom. 11/19");
+        Assert.False(ReadingAreaSession.SameMapProse(prior,Map("Collect the special vehicles and return them to the main showroom. 12/19")));
+    }
+
+    [Fact]
+    public async Task SameMapDescriptionRewrappedRenewsWithoutReflowOrClear()
+    {
+        var title=new TextLine("RANDY'S WISH LIST",new(.08,.1,.70,.15));
+        var initial=new Reading([title,new("Collect the special vehicles and return them to the main showroom.",new(.08,.23,.86,.33))]);
+        var rewrapped=new Reading([title,new("Collect the special vehicles and return",new(.08,.23,.85,.28)),
+            new("them to the main showroom.",new(.08,.29,.68,.35))]);
+        var reader=new MutableMapReader{Current=initial};
+        var frame=Frame.Blank(480,320);
+        var area=ReadingArea.MapCard() with{MapStyle="overlay",Source=new(0,1,0,1),IntervalMs=16,DurationMs=1200};
+        long at=100;
+        using var session=new ReadingAreaSession([area],()=>reader,new DelayedMapEngine(),()=>at,game:"GTA6");
+        session.SetTiming(new(SettleMs:0));
+        var captures=new System.Collections.Concurrent.ConcurrentQueue<AreaCaption>();
+        var first=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        session.Caption+=caption=>{captures.Enqueue(caption);if(!caption.Clear)first.TrySetResult();};
+        await session.ProcessAsync(frame);
+        await first.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        var firstCaption=captures.First();
+        reader.Current=rewrapped;
+        for(int n=0;n<4;n++){at+=650;await session.ProcessAsync(frame);await Task.Delay(15);}
+        Assert.True(captures.Count>=3);
+        Assert.All(captures,message=>{
+            Assert.False(message.Clear);
+            Assert.True(firstCaption.Panel!.Cells.SequenceEqual(message.Panel!.Cells));
+        });
+    }
+
     private sealed class MutableMapReader:ITextReader
     {
         public required Reading Current {get;set;}

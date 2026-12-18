@@ -54,7 +54,10 @@ public sealed class XboxTestWindow : Window
     private readonly Slider readRight = new() { Minimum=60,Maximum=100,Value=90,TickFrequency=1,IsSnapToTickEnabled=true,Width=220 };
     private readonly PasswordBox key = new() { Width = 320, Foreground = Brushes.White, Background = new SolidColorBrush(Color.FromRgb(34,50,71)), FlowDirection = FlowDirection.LeftToRight };
     private readonly ComboBox engineChoice = new() { MinWidth = 350, Foreground = Brushes.White, Background = new SolidColorBrush(Color.FromRgb(34,50,71)) };
-    private string lastEngineCheck="لم يُختبر المحرك بعد";
+    private string lastEngineCheck="لم يُختبر المحرك بعد.";
+    private enum ProbeState { Untested, Running, Passed, Rejected, Failed }
+    private ProbeState engineProbe;
+    private readonly TextBlock probeChip=Label("اختبار المحرك: لم يُجرَ",12);
     private bool engineTestPassed;
     private bool testingKey;
     private readonly ComboBox deepLMode=new(){MinWidth=350,MinHeight=48};
@@ -473,7 +476,7 @@ public sealed class XboxTestWindow : Window
         var quickBody=new Grid{Margin=new Thickness(2)};
         var quickGrid=new Grid{Tag="quick-layout",FlowDirection=FlowDirection.RightToLeft};
         quickGrid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
-        var quickSideWidth=new ColumnDefinition{Width=new GridLength(280)};quickGrid.ColumnDefinitions.Add(quickSideWidth);
+        var quickSideWidth=new ColumnDefinition{Width=new GridLength(264)};quickGrid.ColumnDefinitions.Add(quickSideWidth);
         var quickRows=new List<(Border frame,TextBlock heading,TextBlock value)>();
         var quickMain=new StackPanel();
         var quickMainHost=new DockPanel{Tag="quick-action-column",Margin=new Thickness(0,0,10,0)};
@@ -484,7 +487,8 @@ public sealed class XboxTestWindow : Window
         quickSideCard.Tag="quick-session-column";
         Grid.SetColumn(quickSideCard,1);quickGrid.Children.Add(quickSideCard);
         quickBody.Children.Add(quickGrid);
-        var quickInfo=Label("",14);var quickEngineState=Label("",13);var quickTvState=Label("",13);
+        var quickInfo=Label("",13);var quickEngineState=Label("",13);var quickTvState=Label("",13);
+        var stepReady=Ink(154,241,211);var stepPending=Ink(255,211,151);
         var sourceKinds=new ComboBox{MinHeight=32,Margin=new Thickness(3),MaxWidth=280,
             ItemsSource=new[]{"Xbox Remote Play","PS5 Remote Play","نافذة بث خارجية"}};
         var saveSource=controller.Settings.DesktopWindowName??"";
@@ -527,11 +531,13 @@ public sealed class XboxTestWindow : Window
             var row=new WrapPanel();foreach(var child in children)row.Children.Add(child);content.Children.Add(row);
             var frame=Surface(content,6);frame.Margin=new Thickness(0,0,0,6);quickRows.Add((frame,heading,value));return frame;
         }
-        quickMain.Children.Add(QuickRow("١ · مصدر اللعبة",quickInfo,sourceKinds,sourceOpen,externalBox));
+        var sourceStep=QuickRow("١ · مصدر اللعبة",quickInfo,sourceKinds,sourceOpen,externalBox);
+        quickMain.Children.Add(sourceStep);
         ChangeSourceUi();
         var quickEngineButton=Button("اختبر المحرك",async()=>await SaveKey());quickEngineButton.Tag="quick-engine-test";CompactButton(quickEngineButton);
-        var engineDetails=Button("تغيير المحرك أو مفتاح الخدمة",()=>tabs.SelectedIndex=1);CompactButton(engineDetails);
-        quickMain.Children.Add(QuickRow("٢ · محرك الترجمة",quickEngineState,quickEngineButton,engineDetails));
+        var engineDetails=Button("إعدادات المحرك",()=>tabs.SelectedIndex=1);CompactButton(engineDetails);
+        var engineStep=QuickRow("٢ · محرك الترجمة",quickEngineState,quickEngineButton,engineDetails);
+        quickMain.Children.Add(engineStep);
         var code=new InputBox{MinHeight=35,Width=135,MaxLength=8,FlowDirection=FlowDirection.LeftToRight,Margin=new Thickness(5),Tag="quick-tv-code"};
         System.Windows.Automation.AutomationProperties.SetName(code,"رمز التلفزيون");
         var codeStatus=Label("",13);
@@ -575,14 +581,19 @@ public sealed class XboxTestWindow : Window
         launchPanel.Margin=new Thickness(0,0,0,5);launchPanel.Background=Ink(22,47,43);launchPanel.BorderBrush=Ink(48,87,75);
         DockPanel.SetDock(launchPanel,Dock.Top);quickMainHost.Children.Add(launchPanel);
         quickMainHost.Children.Add(new ScrollViewer{Tag="quick-rows",Content=quickMain,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
-        quickSide.Children.Add(new TextBlock{Text=firstRun?"إعداد أول مرة":"جلسة اللعب",FontSize=17,FontWeight=FontWeights.SemiBold,Margin=new Thickness(4,2,4,1)});
-        quickSide.Children.Add(Label(firstRun?"افتح المصدر، اضبط المحرك، ثم اربط الشاشة. تظل الخطوات هنا.":"اختَر المصدر ثم شغّل الترجمة بإعداداتك الحالية.",13));
-        var sceneAsset=new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/GameTranslator;component/Assets/dex-preview-scene.jpg"));
-        var quickImage=new Image{Source=sceneAsset,Stretch=Stretch.Uniform,MaxHeight=183,Margin=new Thickness(4,6,4,6)};quickSide.Children.Add(quickImage);
-        var imageHint=Label("مشهد توضيحي · المعاينة المباشرة في منطقة القراءة.",12);quickSide.Children.Add(imageHint);
-        var quickReadingButton=Button("فتح مناطق القراءة",()=>tabs.SelectedItem=readingTab);CompactButton(quickReadingButton);quickSide.Children.Add(quickReadingButton);
-        quickSide.Children.Add(largePreview);
-        CompactButton(sourceShortcut);quickSide.Children.Add(sourceShortcut);
+        quickSide.Children.Add(new TextBlock{Text="معاينة اللعبة",FontSize=16,FontWeight=FontWeights.SemiBold,Margin=new Thickness(4,2,4,3)});
+        var quickImage=new Image{Stretch=Stretch.Uniform};
+        var imageHint=Label("بانتظار صورة اللعبة",12);imageHint.Foreground=muted;
+        imageHint.VerticalAlignment=VerticalAlignment.Center;imageHint.HorizontalAlignment=HorizontalAlignment.Center;
+        var previewWell=new Grid{Tag="quick-preview-well",Height=132,ClipToBounds=true,Background=Ink(11,20,31),Margin=new Thickness(0,2,0,5)};
+        previewWell.Children.Add(quickImage);previewWell.Children.Add(imageHint);quickSide.Children.Add(previewWell);
+        GameTranslator.Core.Frame? previewFrame=null;
+        var quickReadingButton=Button("تعديل مناطق القراءة",()=>tabs.SelectedItem=readingTab);CompactButton(quickReadingButton);quickSide.Children.Add(quickReadingButton);
+        CompactButton(largePreview);quickSide.Children.Add(largePreview);
+        CompactButton(sourceShortcut);
+        var moreTools=new WrapPanel();moreTools.Children.Add(sourceShortcut);
+        var sessionTools=new Expander{Header="أدوات إضافية",Foreground=muted,Content=moreTools,Margin=new Thickness(4,0,3,0)};
+        quickMain.Children.Add(sessionTools);
         var fastDialogue=new CheckBox{Content="حوار أسرع · تجريبي",IsChecked=controller.QuickDialogue,Margin=new Thickness(4,7,4,4),
             ToolTip="يقلّل انتظار ثبات نص الحوار فقط؛ لا يغيّر توقيت بقية البطاقات أو المحرك."};
         fastDialogue.Checked+=(_,_)=>controller.QuickDialogue=true;
@@ -591,14 +602,14 @@ public sealed class XboxTestWindow : Window
             Dispatcher.InvokeAsync(()=>fastDialogue.IsChecked=controller.QuickDialogue);};
         controller.PropertyChanged+=syncFast;
         Closed+=(_,_)=>controller.PropertyChanged-=syncFast;
-        quickSide.Children.Add(fastDialogue);
+        moreTools.Children.Add(fastDialogue);
         bool? denseQuick=null;
         quickBody.SizeChanged+=(_,e)=>{
             bool dense=e.NewSize.Height<410||e.NewSize.Width<940;
             if(denseQuick==dense)return;
             denseQuick=dense;
-            quickSideWidth.Width=new GridLength(dense?177:280);
-            quickImage.Visibility=imageHint.Visibility=dense?Visibility.Collapsed:Visibility.Visible;
+            quickSideWidth.Width=new GridLength(dense?175:264);
+            previewWell.Height=dense?87:132;
             quickStart.Margin=dense?new Thickness(0):new Thickness(0,5,0,5);
             foreach(var (frame,heading,value) in quickRows){
                 frame.Padding=new Thickness(dense?3:6);
@@ -610,10 +621,36 @@ public sealed class XboxTestWindow : Window
         var quickPage=new TabItem{Header="التشغيل السريع",Content=quickBody};
         tabs.Items.Add(quickPage);
         void RefreshQuick(){
-            quickInfo.Text=sourceState.Text;
-            quickReady.Text=controller.IsRunning?"الترجمة شغّالة":controller.LastFrame is null?"افتح نافذة اللعبة أولًا":controller.TvClients>0?"المصدر والشاشة جاهزان":"المصدر جاهز · تحقّق من وجهة العرض";
-            quickEngineState.Text=((engineChoice.SelectedItem as ComboBoxItem)?.Content?.ToString()??"المحرك المحفوظ")+" · "+lastEngineCheck;
-            quickTvState.Text=controller.DesktopOnly?"العرض على الكمبيوتر فقط":controller.TvClients>0?targetState.Text:controller.Tv is not null?"شاشة محفوظة · بانتظار التطبيق على التلفزيون":controller.DesktopOverlayEnabled?"طبقة الكمبيوتر مفعّلة. لو تبي العرض على الشاشة، تقدر تربطها هنا.":targetState.Text;
+            bool sourceReady=controller.LastFrame is not null&&Environment.TickCount64-frameObservedAt<=3000;
+            bool screenReady=controller.DesktopOnly||controller.TvClients>0||controller.DesktopOverlayEnabled;
+            bool engineReady=engineTestPassed||HasSavedQuickEngine()||controller.Settings.Style.Appearance?.ReviewedOnly==true;
+            var engineName=UsesDeepL?"DeepL":(engineChoice.SelectedItem as ComboBoxItem)?.Content?.ToString()?.Split('—')[0].Trim()??"المحرك المحفوظ";
+            string sourceHint=sourceReady?"جاهز · الصورة تصل":hasObservedFrame&&controller.IsRunning?"توقفت الصورة · تحقق من البث":"ناقص · افتح نافذة اللعبة";
+            string engineHint=engineProbe is ProbeState.Rejected or ProbeState.Failed?"راجع نتيجة الاختبار فوق":engineReady?"جاهز · يستخدم إعداداتك المحفوظة":testingKey?"جارٍ الاختبار":"ناقص · اضبط المحرك";
+            string screenHint=controller.DesktopOnly?"جاهز · الكمبيوتر فقط":controller.TvClients>0?"جاهز · الشاشة متصلة":
+                controller.DesktopOverlayEnabled?"جاهز · طبقة الكمبيوتر":controller.Tv is not null?"بانتظار تطبيق Dex على التلفزيون":"ناقص · اربط الشاشة أو اختر الكمبيوتر";
+            void SetStep(TextBlock line,string value,bool ready){line.Text=(ready?"✓  ":"")+value;line.Foreground=ready?stepReady:stepPending;}
+            SetStep(quickInfo,sourceHint,sourceReady);
+            SetStep(quickEngineState,engineName+" · "+engineHint,engineReady&&engineProbe is not (ProbeState.Rejected or ProbeState.Failed));
+            SetStep(quickTvState,screenHint,screenReady);
+            quickReady.Text=controller.IsRunning?"الترجمة شغّالة":!sourceReady?"افتح نافذة اللعبة أولًا":!engineReady?"اضبط محرك الترجمة":!screenReady?screenHint:"جاهز للترجمة";
+            quickReady.Foreground=sourceReady&&screenReady&&engineReady?stepReady:stepPending;
+            quickEngineButton.IsEnabled=!testingKey;
+
+        }
+        void DrawQuickPreview(){
+            if(!quickPage.IsSelected)return;
+            var next=Environment.TickCount64-frameObservedAt<=3000?controller.LastFrame:null;
+            imageHint.Visibility=next is null?Visibility.Visible:Visibility.Collapsed;
+            if(!ReferenceEquals(next,previewFrame)){
+                previewFrame=next;
+                if(next is null)quickImage.Source=null;
+                else{
+                    var small=next.Fit(480);
+                    var bitmap=System.Windows.Media.Imaging.BitmapSource.Create(small.Width,small.Height,96,96,PixelFormats.Bgr32,null,small.Pixels,small.Stride);
+                    bitmap.Freeze();quickImage.Source=bitmap;
+                }
+            }
         }
         var workspace=new Grid{FlowDirection=FlowDirection.RightToLeft};
         var railWidth=new ColumnDefinition{Width=new GridLength(172)};
@@ -693,20 +730,38 @@ public sealed class XboxTestWindow : Window
         Grid.SetRow(workspace,2);shell.Children.Add(workspace);
         var live=new StackPanel{Margin=new Thickness(8)};
         var states=new System.Windows.Controls.Primitives.UniformGrid{Rows=1,FlowDirection=FlowDirection.RightToLeft};
-        foreach(var state in new[]{sourceState,targetState,overlayState,connectionBar,readState}){
+        var probeDetails=Label("",13);
+        var probePopup=new System.Windows.Controls.Primitives.Popup{Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom,
+            StaysOpen=false,AllowsTransparency=true};
+        var probeSheet=new StackPanel{MaxWidth=365};
+        probeSheet.Children.Add(Label("تفاصيل اختبار المحرك",16));probeSheet.Children.Add(probeDetails);
+        probeSheet.Children.Add(Button("إغلاق",()=>probePopup.IsOpen=false));
+        probePopup.Child=Surface(probeSheet,10);
+        foreach(var state in new[]{sourceState,targetState,overlayState,connectionBar,readState,probeChip}){
             var chipBody=new DockPanel{Margin=new Thickness(6,1,6,1)};
             var point=new System.Windows.Shapes.Ellipse{Width=6,Height=6,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,5,0)};
             point.SetBinding(System.Windows.Shapes.Shape.FillProperty,new System.Windows.Data.Binding("Foreground"){Source=state});
             DockPanel.SetDock(point,Dock.Left);chipBody.Children.Add(point);chipBody.Children.Add(state);
             var chip=new Border{Child=chipBody,CornerRadius=new CornerRadius(7),BorderThickness=new Thickness(1),BorderBrush=edge,Margin=new Thickness(3,0,3,0)};
             chip.SetBinding(Border.BackgroundProperty,new System.Windows.Data.Binding("Background"){Source=state});
-            states.Children.Add(chip);
+            if(ReferenceEquals(state,probeChip)){
+                var probeButton=Button("",()=>{probeDetails.Text=lastEngineCheck;probePopup.IsOpen=true;});
+                probeButton.Tag="engine-check-result";probeButton.MinHeight=0;probeButton.Margin=new Thickness(3,0,3,0);probeButton.Padding=new Thickness(1,0,1,0);
+                probeButton.ContentTemplate=null;probeButton.Content=state;
+                probeButton.SetBinding(Control.BackgroundProperty,new System.Windows.Data.Binding("Background"){Source=state});
+                probeButton.SetBinding(Control.ForegroundProperty,new System.Windows.Data.Binding("Foreground"){Source=state});
+                probeButton.SetBinding(System.Windows.Automation.AutomationProperties.NameProperty,new System.Windows.Data.Binding("Text"){Source=state});
+                chipBody.Children.Clear();chip.Child=null;probePopup.PlacementTarget=probeButton;
+                states.Children.Add(probeButton);
+            }else states.Children.Add(chip);
         }
 
         var watch=new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background){Interval=TimeSpan.FromMilliseconds(750)};
         watch.Tick+=(_,_)=>{UpdateConnectionBar();RefreshQuick();};
-        if(!preview)Loaded+=(_,_)=>watch.Start();
-        Closed+=(_,_)=>watch.Stop();
+        var previewWatch=new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background){Interval=TimeSpan.FromMilliseconds(125)};
+        previewWatch.Tick+=(_,_)=>DrawQuickPreview();
+        if(!preview)Loaded+=(_,_)=>{watch.Start();previewWatch.Start();};
+        Closed+=(_,_)=>{watch.Stop();previewWatch.Stop();};
         var diagnostics=new DockPanel();
         var livePreview=new StackPanel();livePreview.Children.Add(timing);livePreview.Children.Add(Card(source));livePreview.Children.Add(Card(translated));
         var details=new Expander{Header="تفاصيل الجلسة",MaxWidth=480,MinWidth=118,Content=new ScrollViewer{Content=livePreview,MaxHeight=160,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,PanningMode=PanningMode.VerticalOnly},IsExpanded=false,Foreground=Brushes.White};
@@ -752,10 +807,7 @@ public sealed class XboxTestWindow : Window
             if(DirectPs5){if(!controller.HasAccount||controller.Console==null||!GameTranslator.RemotePlay.StreamSession.IsNativeAvailable){status.Text="أكمل اقتران PS5 المباشر وتأكد من وجود المحرك الأصلي.";return;}}
             else if(target==null){status.Text="اختر نافذة البث أولًا.";return;}
             ITextTranslator? quickFallback=engineChoice.SelectedIndex==1&&localFallback.IsChecked==true?ConfiguredQuickMt():null;
-            bool hasSavedEngine=UsesDeepL?controller.HasDeepLKey&&(engineChoice.SelectedIndex!=DeepLGeminiRaceEngine||controller.HasGeminiKey)
-                :engineChoice.SelectedIndex is 0 or 5?controller.HasGeminiKey
-                :engineChoice.SelectedIndex>=8?!string.IsNullOrWhiteSpace(SecureStore.Default.Load<string>(ProviderKeyId))
-                :engineChoice.SelectedIndex==7;
+            bool hasSavedEngine=HasSavedQuickEngine();
             if(!engineTestPassed&&!hasSavedEngine&&controller.Settings.Style.Appearance?.ReviewedOnly!=true){
                 await SaveKey();
                 if(!engineTestPassed){
@@ -993,7 +1045,7 @@ public sealed class XboxTestWindow : Window
     }
 
     private void ChooseEngine()
-    { engineTestPassed=false;lastEngineCheck="لم يُختبر المحرك المختار بعد";key.Clear();controller.Stop();UpdateConnectionBar();controller.ArabicEngineChoice=UsesDeepL?1:engineChoice.SelectedIndex;controller.DeepLRaceEnabled=UsesDeepLRace;controller.DeepLRaceWithGemini=engineChoice.SelectedIndex==DeepLGeminiRaceEngine;LiveServices.GeminiModel=engineChoice.SelectedIndex==5?"gemini-3.5-flash-lite":null;controller.SessionTranslator=null;controller.Settings=controller.Settings with {Engine=UsesDeepL?TranslationEngine.DeepL:TranslationEngine.Gemini};RefreshCloudModels(); }
+    { engineTestPassed=false;engineProbe=ProbeState.Untested;lastEngineCheck="لم يُختبر المحرك المختار بعد.";key.Clear();controller.Stop();UpdateConnectionBar();controller.ArabicEngineChoice=UsesDeepL?1:engineChoice.SelectedIndex;controller.DeepLRaceEnabled=UsesDeepLRace;controller.DeepLRaceWithGemini=engineChoice.SelectedIndex==DeepLGeminiRaceEngine;LiveServices.GeminiModel=engineChoice.SelectedIndex==5?"gemini-3.5-flash-lite":null;controller.SessionTranslator=null;controller.Settings=controller.Settings with {Engine=UsesDeepL?TranslationEngine.DeepL:TranslationEngine.Gemini};RefreshCloudModels(); }
     private bool IsLocalModel => engineChoice.SelectedIndex is >=2 and <=4 or 6;
     private string LocalModel => engineChoice.SelectedIndex==6?"hy-mt": engineChoice.SelectedIndex==3?"jisr-msa":engineChoice.SelectedIndex==4?"jisr-saudi":"quickmt";
     private static string LocalTokenPath()=>System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".arabicgames","local-token.txt");
@@ -1046,13 +1098,24 @@ public sealed class XboxTestWindow : Window
             status.Text="تعذر تشغيل المحرك المحلي. تحقق من ملفات مثبت Dex.";
         }
     }
+    private bool HasSavedQuickEngine()=>UsesDeepL?controller.HasDeepLKey&&(engineChoice.SelectedIndex!=DeepLGeminiRaceEngine||controller.HasGeminiKey)
+        :engineChoice.SelectedIndex is 0 or 5?controller.HasGeminiKey
+        :engineChoice.SelectedIndex>=8?!string.IsNullOrWhiteSpace(SecureStore.Default.Load<string>(ProviderKeyId))
+        :engineChoice.SelectedIndex==7;
+    private void MarkProbeRejection(OnlineKeyState state)
+    {
+        if(state is OnlineKeyState.Invalid or OnlineKeyState.ModelRejected)engineProbe=ProbeState.Rejected;
+    }
+
     private async Task SaveKey(){
-        if(testingKey)return;engineTestPassed=false;testingKey=true;lastEngineCheck="جارٍ اختبار المحرك…";UpdateConnectionBar();start.IsEnabled=false;testEngine.IsEnabled=false;azureRegion.IsEnabled=false;engineChoice.IsEnabled=false;cloudModel.IsEnabled=false;deepLMode.IsEnabled=false;key.IsEnabled=false;
-        try{await SaveKeyCore();}finally{lastEngineCheck=status.Text;testingKey=false;UpdateConnectionBar();start.IsEnabled=true;testEngine.IsEnabled=true;azureRegion.IsEnabled=true;engineChoice.IsEnabled=true;cloudModel.IsEnabled=true;deepLMode.IsEnabled=true;key.IsEnabled=true;}
+        if(testingKey)return;engineTestPassed=false;testingKey=true;engineProbe=ProbeState.Running;lastEngineCheck="جارٍ اختبار المحرك…";UpdateConnectionBar();start.IsEnabled=false;testEngine.IsEnabled=false;azureRegion.IsEnabled=false;engineChoice.IsEnabled=false;cloudModel.IsEnabled=false;deepLMode.IsEnabled=false;key.IsEnabled=false;
+        try{await SaveKeyCore();}finally{
+            if(engineProbe==ProbeState.Running)engineProbe=ProbeState.Failed;
+            testingKey=false;UpdateConnectionBar();start.IsEnabled=true;testEngine.IsEnabled=true;azureRegion.IsEnabled=true;engineChoice.IsEnabled=true;cloudModel.IsEnabled=true;deepLMode.IsEnabled=true;key.IsEnabled=true;}
     }
     private void EngineSuccess(string? sample=null){
-        if(sample!=null&&!ArabicOutputQuality.Accepts("Open the door.",sample)){engineTestPassed=false;status.Text="وصل رد من المحرك لكنه ليس ترجمة عربية صالحة. أعد الاختبار أو اختر محركًا آخر.";return;}
-        engineTestPassed=true;status.Text="✓ نجح اختبار محرك الترجمة — أصبح جاهزًا لترجمة نص اللعبة. هذا لا يختبر ظهور النص على الشاشة."+(sample is null?"":"\nالعينة: «"+sample.Trim()+"»");
+        if(sample!=null&&!ArabicOutputQuality.Accepts("Open the door.",sample)){engineTestPassed=false;engineProbe=ProbeState.Rejected;lastEngineCheck="وصل رد من المحرك لكنه ليس ترجمة عربية صالحة. أعد الاختبار أو اختر محركًا آخر.";return;}
+        engineTestPassed=true;engineProbe=ProbeState.Passed;lastEngineCheck="✓ نجح اختبار محرك الترجمة — أصبح جاهزًا لترجمة نص اللعبة. هذا لا يختبر ظهور النص على الشاشة."+(sample is null?"":"\nالعينة: «"+sample.Trim()+"»");
     }
     private ITextTranslator MicrosoftTranslator(string credential)
     {
@@ -1070,7 +1133,7 @@ public sealed class XboxTestWindow : Window
         var watch=System.Diagnostics.Stopwatch.StartNew();
         var result=await race.TranslateWithProviderAsync("Open the door.");
         EngineSuccess(result.Text);
-        if(engineTestPassed)status.Text+=$" · أول رد صالح: {result.Provider} ({watch.ElapsedMilliseconds} ms)";
+        if(engineTestPassed)lastEngineCheck+=$" · أول رد صالح: {result.Provider} ({watch.ElapsedMilliseconds} ms)";
     }
 
     private async Task SaveKeyCore()
@@ -1078,55 +1141,57 @@ public sealed class XboxTestWindow : Window
         if(UsesAzure){
             try {
                 var value=string.IsNullOrWhiteSpace(key.Password)?SecureStore.Default.Load<string>(ProviderKeyId):key.Password.Trim();
-                if(string.IsNullOrWhiteSpace(value)){status.Text="أدخل مفتاح مورد Azure Translator مرة واحدة.";return;}
+                if(string.IsNullOrWhiteSpace(value)){lastEngineCheck="أدخل مفتاح مورد Azure Translator مرة واحدة.";return;}
                 var translator=MicrosoftTranslator(value);
                 SecureStore.Default.Save(ProviderKeyId,value);SecureStore.Default.Save("arabic-azure-region",azureRegion.Text.Trim());key.Clear();
-                status.Text="مفتاح Azure محفوظ؛ جارٍ اختبار الترجمة…";
+                lastEngineCheck="مفتاح Azure محفوظ؛ جارٍ اختبار الترجمة…";
                 if(translator is FirstArabicTranslator race)await TestRaceAsync(race);
                 else EngineSuccess(await translator.TranslateAsync("Open the door."));
-            }catch(TranslatorException error){status.Text="المفتاح محفوظ. اختبار المحرك: "+error.Status+". عند الرفض تأكد من مفتاح مورد Translator ومنطقته؛ عند الحصة أو تعذر الخدمة أعد المحاولة لاحقًا.";}
-             catch(ArgumentException){status.Text="تحقق من المفتاح ومنطقة Azure: حروف إنجليزية وأرقام وشرطة فقط، أو فارغة للمورد العالمي.";}
-             catch{status.Text="تعذر حفظ أو اختبار Azure. لا تعاود إدخال المفتاح إن كان محفوظًا.";}return;
+            }catch(TranslatorException error){if(error.Status is TranslatorStatus.KeyRejected or TranslatorStatus.ModelRejected or TranslatorStatus.OutputRejected)engineProbe=ProbeState.Rejected;lastEngineCheck="المفتاح محفوظ. اختبار المحرك: "+error.Status+". عند الرفض تأكد من مفتاح مورد Translator ومنطقته؛ عند الحصة أو تعذر الخدمة أعد المحاولة لاحقًا.";}
+             catch(ArgumentException){lastEngineCheck="تحقق من المفتاح ومنطقة Azure: حروف إنجليزية وأرقام وشرطة فقط، أو فارغة للمورد العالمي.";}
+             catch{lastEngineCheck="تعذر حفظ أو اختبار Azure. لا تعاود إدخال المفتاح إن كان محفوظًا.";}return;
         }
         if(engineChoice.SelectedIndex>=8&&!UsesDeepL){
             try {
                 var value=string.IsNullOrWhiteSpace(key.Password)?SecureStore.Default.Load<string>(ProviderKeyId):key.Password.Trim();
-                if(string.IsNullOrWhiteSpace(value)){status.Text="أدخل مفتاح هذا المزوّد مرة واحدة.";return;}
-                SecureStore.Default.Save(ProviderKeyId,value);key.Clear();status.Text="حُفظ المفتاح بتشفير Windows؛ جارٍ اختبار النموذج…";
+                if(string.IsNullOrWhiteSpace(value)){lastEngineCheck="أدخل مفتاح هذا المزوّد مرة واحدة.";return;}
+                SecureStore.Default.Save(ProviderKeyId,value);key.Clear();lastEngineCheck="حُفظ المفتاح بتشفير Windows؛ جارٍ اختبار النموذج…";
                 var result=await AiTranslator.TestAsync(CloudProvider,value,SelectedCloudModel);
-                if(result.State==OnlineKeyState.Valid)EngineSuccess(result.Sample);else status.Text="لم ينجح اختبار المحرك: "+result.State+". المفتاح محفوظ؛ تحقق من الحصة والاتصال واسم النموذج.";
-            }catch{status.Text="تعذر حفظ المفتاح أو اختبار النموذج؛ تحقق من الاتصال والمزوّد.";}return;
+                if(result.State==OnlineKeyState.Valid)EngineSuccess(result.Sample);
+                else {MarkProbeRejection(result.State);lastEngineCheck="لم ينجح اختبار المحرك: "+result.State+". المفتاح محفوظ؛ تحقق من الحصة والاتصال واسم النموذج.";}
+            }catch{lastEngineCheck="تعذر حفظ المفتاح أو اختبار النموذج؛ تحقق من الاتصال والمزوّد.";}return;
         }
-        if(engineChoice.SelectedIndex==7){status.Text="جارٍ اختبار Google بدون مفتاح…";try{EngineSuccess(await new GoogleGtxTranslator().TranslateAsync("Open the door."));}catch{status.Text="تعذر اختبار Google. تحقق من الإنترنت أو جرّب لاحقًا.";}return;}
-        if(IsLocalModel){try{var sample=await LocalTranslator().TranslateAsync("Open the door.");EngineSuccess(sample);}catch(Exception error){status.Text=LocalError(error);}return;}
-        if (string.IsNullOrWhiteSpace(key.Password) && !(UsesDeepL?controller.HasDeepLKey:controller.HasGeminiKey)) { status.Text = "أدخل المفتاح مرة واحدة؛ لا يوجد مفتاح محفوظ لهذا المحرك."; return; }
-        status.Text = "جارٍ اختبار المفتاح؛ قد يستغرق الطلب الأول حتى 25 ثانية…";
+        if(engineChoice.SelectedIndex==7){lastEngineCheck="جارٍ اختبار Google بدون مفتاح…";try{EngineSuccess(await new GoogleGtxTranslator().TranslateAsync("Open the door."));}catch{lastEngineCheck="تعذر اختبار Google. تحقق من الإنترنت أو جرّب لاحقًا.";}return;}
+        if(IsLocalModel){try{var sample=await LocalTranslator().TranslateAsync("Open the door.");EngineSuccess(sample);}catch(Exception error){lastEngineCheck=LocalError(error);}return;}
+        if (string.IsNullOrWhiteSpace(key.Password) && !(UsesDeepL?controller.HasDeepLKey:controller.HasGeminiKey)) { lastEngineCheck = "أدخل المفتاح مرة واحدة؛ لا يوجد مفتاح محفوظ لهذا المحرك."; return; }
+        lastEngineCheck = "جارٍ اختبار المفتاح؛ قد يستغرق الطلب الأول حتى 25 ثانية…";
         try
         {
             var result = UsesDeepL ? (string.IsNullOrWhiteSpace(key.Password)?await controller.CheckDeepLKeyAsync():await controller.SetDeepLKeyAsync(key.Password)) : (string.IsNullOrWhiteSpace(key.Password)?await controller.TestSavedGeminiKeyAsync():await controller.SetGeminiKeyAsync(key.Password,persistUnverified:true));
+            MarkProbeRejection(result.State);
             bool saved=result.State==OnlineKeyState.Valid;
             if(saved)key.Clear();
             if(saved&&UsesDeepL){
                 try{
                     if(engineChoice.SelectedIndex==DeepLGeminiRaceEngine&&!controller.HasGeminiKey){
-                        status.Text="حُفظ مفتاح DeepL. احفظ مفتاح Gemini من خيار Gemini، ثم ارجع واختبر السباق.";return;
+                        lastEngineCheck="حُفظ مفتاح DeepL. احفظ مفتاح Gemini من خيار Gemini، ثم ارجع واختبر السباق.";return;
                     }
                     if(UsesDeepLRace)await TestRaceAsync(DeepLRaceTranslator());
                     else EngineSuccess(await controller.TestSavedDeepLTranslationAsync());
                 }
-                catch(TranslatorException error){status.Text="المفتاح محفوظ لكن اختبار وضع DeepL فشل: "+error.Status+". إذا كان الوضع غير مدعوم اختر تلقائيًا وأعد الاختبار.";}
-                catch{status.Text="مفتاح DeepL محفوظ؛ تعذر اختبار الترجمة الآن. جرّب الوضع التلقائي أو أعد المحاولة لاحقًا.";}
+                catch(TranslatorException error){if(error.Status is TranslatorStatus.KeyRejected or TranslatorStatus.ModelRejected or TranslatorStatus.OutputRejected)engineProbe=ProbeState.Rejected;lastEngineCheck="المفتاح محفوظ لكن اختبار وضع DeepL فشل: "+error.Status+". إذا كان الوضع غير مدعوم اختر تلقائيًا وأعد الاختبار.";}
+                catch{lastEngineCheck="مفتاح DeepL محفوظ؛ تعذر اختبار الترجمة الآن. جرّب الوضع التلقائي أو أعد المحاولة لاحقًا.";}
                 return;
             }
             if(saved){EngineSuccess();return;}
-            if(UsesDeepL){status.Text=result.State switch{
+            if(UsesDeepL){lastEngineCheck=result.State switch{
                 OnlineKeyState.QuotaExceeded=>"DeepL: وصل الحساب إلى حد الحصة أو الإنفاق."+(result.Limit>0?$" الاستخدام: {result.Used:N0} / {result.Limit:N0} حرف.":" راجع Usage وحد الإنفاق في DeepL API.")+(result.DetailCode is {} code?$" ({code})":""),
                 OnlineKeyState.RateLimited=>"DeepL: طلبات كثيرة مؤقتًا (429)، لا يعني نفاد الحصة. انتظر قليلًا ثم أعد الاختبار.",
                 OnlineKeyState.Invalid=>"DeepL: المفتاح مرفوض. تحقق من مفتاح DeepL API للحساب الصحيح.",
                 _=>"تعذر الاتصال بـDeepL: "+result.State+(result.DetailCode is {} detail?$" ({detail})":"")};return;}
-            status.Text= (controller.HasGeminiKey && !UsesDeepL?"المفتاح محفوظ. نتيجة الاتصال: ":"نتيجة الاختبار: ")+result.State+(!UsesDeepL?"\n"+LiveServices.LastKeyCheckDetail:"");
+            lastEngineCheck= (controller.HasGeminiKey && !UsesDeepL?"المفتاح محفوظ. نتيجة الاتصال: ":"نتيجة الاختبار: ")+result.State+(!UsesDeepL?"\n"+LiveServices.LastKeyCheckDetail:"");
         }
-        catch { status.Text = "تعذر الاتصال بالمحرك المختار. المفتاح ما زال في الخانة."; }
+        catch { lastEngineCheck = "تعذر الاتصال بالمحرك المختار. المفتاح ما زال في الخانة."; }
     }
     private void UpdateConsoleHelp()
     {
@@ -1283,10 +1348,18 @@ public sealed class XboxTestWindow : Window
         bool pc=controller.DesktopOverlayEnabled;
         PaintState(overlayState,pc?"الكمبيوتر: الطبقة مفعّلة":"الكمبيوتر: الطبقة غير مفعّلة",pc?ok:neutral,pc?okBg:neutralBg);
         if(readCard is null)PaintState(readState,"آخر بطاقة قرأت: لا توجد",neutral,neutralBg);
-        var engineState = testingKey ? "جارٍ الاختبار" : !controller.IsRunning ? "متوقف" : controller.TranslatorStatus==TranslatorStatus.Ready ? "يعمل" : EngineStatus(controller.TranslatorStatus);
+        var engineState = !controller.IsRunning ? "متوقف" : controller.TranslatorStatus==TranslatorStatus.Ready ? "يعمل" : EngineStatus(controller.TranslatorStatus);
         bool failed=controller.IsRunning&&controller.TranslatorStatus!=TranslatorStatus.Ready;
         PaintState(connectionBar,$"الترجمة: {engineState}",failed?bad:controller.IsRunning?ok:neutral,failed?badBg:controller.IsRunning?okBg:neutralBg);
-        connectionBar.ToolTip=lastEngineCheck;
+        var (probe,fg,bg)=engineProbe switch{
+            ProbeState.Running=>("المحرك: جارٍ الاختبار",warn,warnBg),
+            ProbeState.Passed=>("المحرك: نجح الاختبار",ok,okBg),
+            ProbeState.Rejected=>("المحرك: رُفض الاختبار",bad,badBg),
+            ProbeState.Failed=>("المحرك: تعذّر الاختبار",warn,warnBg),
+            _=>("اختبار المحرك",neutral,neutralBg)
+        };
+        PaintState(probeChip,probe,fg,bg);
+        probeChip.ToolTip=lastEngineCheck;
     }
     private void Changed(object? sender, PropertyChangedEventArgs e)
     {

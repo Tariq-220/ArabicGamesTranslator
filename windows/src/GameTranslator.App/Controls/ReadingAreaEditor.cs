@@ -388,7 +388,6 @@ public sealed class ReadingAreaEditor : UserControl
             canvas.ReleaseMouseCapture();
             scroll.ScrollToTop();
             LoadSelection();
-            UpdatePositionButtons();
         };name.TextChanged+=(_,_)=>{
             Edit(a=>a with{Name=name.Text});
             if(!updating&&Selected is {} a&&list.SelectedItem is ComboBoxItem item){item.Content=a.Name;UpdateSelectionVisual(a);}

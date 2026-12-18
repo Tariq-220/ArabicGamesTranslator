@@ -15,7 +15,7 @@ try {
     foreach($folder in @($versions,$base)){if((Get-Item -LiteralPath $folder -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Redirected installation folder is not supported.'}}
     $manifest=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'review.json') -Raw|ConvertFrom-Json
     $allowed=@('GameTranslator.exe','GameTranslator.dll','GameTranslator.Core.dll','GameTranslator.Shell.dll','GameTranslator.Translation.dll','GameTranslator.RemotePlay.dll','GameTranslator.TvInstall.dll','GameTranslator.deps.json','GameTranslator.runtimeconfig.json')
-    if($manifest.version -ne '0.5.42' -or @($manifest.files).Count -ne $allowed.Count){throw 'Invalid review manifest.'}
+    if($manifest.version -ne '0.5.43' -or @($manifest.files).Count -ne $allowed.Count){throw 'Invalid review manifest.'}
     $old=(Get-Content -LiteralPath (Join-Path $base 'GameTranslator.runtimeconfig.json') -Raw|ConvertFrom-Json).runtimeOptions.includedFrameworks
     $new=(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'files/GameTranslator.runtimeconfig.json') -Raw|ConvertFrom-Json).runtimeOptions.includedFrameworks
     if(-not $old -or -not $new -or (Compare-Object -ReferenceObject @($old | ForEach-Object {"$($_.name)/$($_.version)"}|Sort-Object) -DifferenceObject @($new|ForEach-Object {"$($_.name)/$($_.version)"}|Sort-Object))){throw 'The existing Dex runtime differs from this review. No files were changed.'}

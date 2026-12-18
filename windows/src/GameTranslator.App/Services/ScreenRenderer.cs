@@ -219,6 +219,12 @@ public static class ScreenRenderer
                     throw new InvalidOperationException($"Review case {name}: connection status is not above the workspace.");
                 if(index==5){
                     AssertSeparate("quick-action-column","quick-session-column");
+                    var quickPreview=Tagged("quick-preview-well");
+                    if(!quickPreview.IsVisible||Bounds(quickPreview).Width<120)
+                        throw new InvalidOperationException($"Review case {name}: quick preview is hidden or clipped.");
+                    var result=Tagged("engine-check-result");
+                    if(!result.IsVisible||Bounds(result).Bottom>Bounds(tabs).Top+1)
+                        throw new InvalidOperationException($"Review case {name}: engine test feedback must be in the fixed status header.");
                     foreach(var tag in new[]{"quick-open-source","translation-start"}){
                         var button=Tagged(tag);var pos=Bounds(button);
                         if(!button.IsVisible||pos.Width<40||pos.Height<20||pos.Left<0||pos.Right>grid.ActualWidth||pos.Top<0||pos.Bottom>grid.ActualHeight)

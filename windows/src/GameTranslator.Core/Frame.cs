@@ -174,6 +174,7 @@ public interface ITextReader
     Reading ReadMap(Frame image)=>ReadSpatial(image);
     /// <summary>Spatial panels retain original glyph positions/colours, rather than white-subtitle preprocessing.</summary>
     Reading ReadSpatial(Frame image) => ReadLines(image, false);
+    Reading ReadInterface(Frame image,ReadingAreaKind kind)=>ReadSpatial(image);
     string Read(Frame image);
     /// <summary><paramref name="deep"/> false ise boş bölgede büyütülmüş okuma denenmez (işlemciyi çok daha az yorar).</summary>
     string Read(Frame image, bool deep) => Read(image);

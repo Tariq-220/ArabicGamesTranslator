@@ -147,7 +147,7 @@ public sealed class ReadingAreaSession : IDisposable
             }
             lifetime.Token.ThrowIfCancellationRequested();
             var unchanged=ReuseIdenticalFrames&&(s.Area.Kind!=ReadingAreaKind.MapCard||s.CachedReading.Lines.Count>0)&&s.CachedFrame is {} previous&&now()-s.CachedAt<1000&&previous.Width==crop.Width&&previous.Height==crop.Height&&previous.Stride==crop.Stride&&previous.Pixels.AsSpan().SequenceEqual(crop.Pixels);
-            var reading=unchanged?s.CachedReading:s.Area.Kind==ReadingAreaKind.Instructions?s.Reader.ReadLines(crop,true):s.Area.Kind==ReadingAreaKind.MapCard?(s.Area.UsesMapOverlay?MapFieldText.Split(s.Reader.ReadSpatial(crop)):s.Reader.ReadMap(crop)):s.Area.Kind==ReadingAreaKind.Controls?s.Reader.ReadSpatial(Math.Max(crop.Width,crop.Height)<=540?crop.Scaled(2):crop):s.Reader.ReadSpatial(crop);
+            var reading=unchanged?s.CachedReading:s.Area.Kind==ReadingAreaKind.Instructions?s.Reader.ReadLines(crop,true):s.Area.Kind==ReadingAreaKind.MapCard?(s.Area.UsesMapOverlay?MapFieldText.Split(s.Reader.ReadSpatial(crop)):s.Reader.ReadMap(crop)):s.Area.Kind==ReadingAreaKind.Controls?s.Reader.ReadInterface(Math.Max(crop.Width,crop.Height)<=540?crop.Scaled(2):crop,s.Area.Kind):s.Area.Kind==ReadingAreaKind.Menu?s.Reader.ReadInterface(crop,s.Area.Kind):s.Reader.ReadSpatial(crop);
             // An automatically detected inner light rectangle can omit the contact/header.
             // Recover only inside the original user box, at most one extra read per second.
             bool innerHeader=reading.Lines.Any(l=>l.Box is {} b&&b.Top<.22&&(ArabicGameNames.Speaker(l.Text.Trim()) is not null&&(b.Left+b.Right)/2 is >=.25 and <=.75||System.Text.RegularExpressions.Regex.IsMatch(l.Text.Trim(),@"^[0-9]{1,3} Members?$",System.Text.RegularExpressions.RegexOptions.IgnoreCase)));
@@ -566,11 +566,15 @@ public sealed class ReadingAreaSession : IDisposable
 
     internal static bool SameMapProse(PanelLayout? previous,PanelLayout? next)
     {
-        if(MapTitle(previous) is not {} a||MapTitle(next) is not {} b||a!=b)return false;
+        if(previous is not {Kind:"map"}||next is not {Kind:"map"})return false;
+        var a=MapTitle(previous);var b=MapTitle(next);
+        if(a is null&&b is null||a is not null&&b is not null&&!TextMatch.IsSimilar(a,b,.90))return false;
         static string Body(PanelLayout panel)=>Key(string.Join(" ",panel.Cells
             .Where(c=>!c.Heading).OrderBy(c=>c.Box.Top).Select(c=>StyledAreaText.Plain(c.Source)))).Replace(" ","");
-        var older=Body(previous!);var newer=Body(next!);
-        return older.Length>=24&&newer.Length>=24&&TextMatch.IsSimilar(older,newer,.92);
+        var older=Body(previous);var newer=Body(next);
+        // A new count (for example 11/19 -> 12/19) is actual progress, not OCR wrapping.
+        return older.Length>=24&&newer.Length>=24&&older.Where(char.IsDigit).SequenceEqual(newer.Where(char.IsDigit))&&
+            TextMatch.IsSimilar(older,newer,a==b?.92:.97);
     }
 
     private static bool MapReadOnlyChangedLayout(PanelLayout? oldSource,PanelLayout? current,PanelLayout? oldDisplay)

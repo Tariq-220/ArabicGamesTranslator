@@ -31,7 +31,8 @@ public static class ControlPrompts
   foreach(var row in reading.Lines)
   {
    var words=row.Words;
-   if(words is not {Count:>1}||Parse(row.Text) is not null||ButtonPrompts.IsPrompt(row.Text)){Add(row);continue;}
+   if(words is not {Count:>1}||Parse(row.Text) is not null||ButtonPrompts.IsPrompt(row.Text)||
+       CorroboratedXbox(words[0],words.Skip(1),row,true)||CorroboratedXbox(words[^1],words.Take(words.Count-1),row,false)){Add(row);continue;}
    int start=0;
    double lineHeight=(row.LineHeight??(row.Box is {} b?b.Bottom-b.Top:.035))*height;
    for(int i=1;i<=words.Count;i++)
@@ -43,6 +44,27 @@ public static class ControlPrompts
    }
   }
   return new(labels);
+
+  bool CorroboratedXbox(TextWord glyph,IEnumerable<TextWord> labelWords,TextLine row,bool prefix)
+  {
+   if(width<=0||height<=0||glyph.Text is not ("A" or "B" or "X" or "Y")||row.Box is not {} b)return false;
+   var words=labelWords.ToArray();
+   string body=string.Join(' ',words.Select(w=>w.Text));
+   if(words.Length is <1 or >5||body.Length>45||body.Count(char.IsLetter)<3||
+       body.IndexOfAny(['.','!',':','?',';'])>=0||!char.IsUpper(body[0])||PhoneReadingEvidence.IsDialogue(body))return false;
+   double rowHeight=Math.Max(.015,row.LineHeight??b.Bottom-b.Top);
+   double glyphX=(glyph.Box.Left+glyph.Box.Right)/2;
+   return reading.Lines.Any(peer=>{
+    var known=Parse(peer.Text);
+    if(known is not {} parsed||parsed.Button.Length==0||parsed.Prefix!=prefix||
+       peer.Box is not {} pb||peer.Words is not {Count:>1} cw)return false;
+    var pg=prefix?cw[0]:cw[^1];
+    if(pg.Text.Trim('(',')','[',']') is not ("A" or "B" or "X" or "Y")&&!ExplicitButton.IsMatch(pg.Text))return false;
+    double dy=Math.Abs((pb.Top+pb.Bottom-b.Top-b.Bottom)/2);
+    return dy>=rowHeight*.65&&dy<=Math.Min(.27,rowHeight*5)&&
+        Math.Abs((pg.Box.Left+pg.Box.Right)/2-glyphX)<=Math.Max(.021,.90*rowHeight*height/width);
+   });
+  }
 
   void Add(TextLine line)
   {
@@ -64,7 +86,9 @@ public static class ControlPrompts
      continue;
     }
     bool prompt=ButtonPrompts.IsPrompt(piece.Text);
-    bool prefix=parsed?.Prefix??(ExplicitButton.IsMatch(words[0].Text)||
+    bool inferredPrefix=CorroboratedXbox(words[0],words.Skip(1),piece,true);
+    bool inferredSuffix=CorroboratedXbox(words[^1],words.Take(words.Count-1),piece,false);
+    bool prefix=parsed?.Prefix??(inferredPrefix||ExplicitButton.IsMatch(words[0].Text)||
         prompt&&(words[0].Text is "X" or "O" or "OPTIONS" or "TOUCHPAD"));
     var glyph=prefix?words[0]:words[^1];
     TextWord[] body;
@@ -74,7 +98,7 @@ public static class ControlPrompts
      body=words.Skip(3).ToArray();
     else
     {
-     if(!ExplicitButton.IsMatch(glyph.Text)&&!(prefix&&prompt))continue;
+     if(!ExplicitButton.IsMatch(glyph.Text)&&!(prefix&&prompt)&&!(prefix?inferredPrefix:inferredSuffix))continue;
      static bool GlyphPart(TextWord word)=>ExplicitButton.IsMatch(word.Text)||word.Text is "+" or "/" or "OPTIONS" or "TOUCHPAD";
      body=(prefix?words.Skip(1).SkipWhile(GlyphPart):words.Take(words.Count-1).Reverse().SkipWhile(GlyphPart).Reverse()).ToArray();
     }
