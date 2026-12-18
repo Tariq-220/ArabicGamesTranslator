@@ -60,6 +60,7 @@ public final class CaptureService extends Service {
  private MediaProjection projection;private VirtualDisplay display;private ImageReader reader;
  private TextRecognizer recognizer;private Translator translator;private RelayServer server;
  private PowerManager.WakeLock wake;
+ private String archiveSession; // Accessed under the same monitor as publish().
  private final AtomicBoolean busy=new AtomicBoolean();
  private volatile boolean frameRepeatSafe;
  private int lastCropSignature,lastCropEpoch=-1;
@@ -98,16 +99,16 @@ public final class CaptureService extends Service {
     if(projection!=null){Status.message="أوقف مشاركة الشاشة قبل بدء PS5 المباشر.";return START_NOT_STICKY;}
     directSource="ps5";Status.running=true;Ps5Session.start(this);return START_NOT_STICKY;
    }
-   if("ps5-pause".equals(intent.getAction())){pauseDirect();directActive=false;releaseWake();Status.source="";Status.message="توقفت الترجمة؛ فيديو PS5 مستمر.";return START_NOT_STICKY;}
+   if("ps5-pause".equals(intent.getAction())){pauseDirect(true);directActive=false;releaseWake();Status.source="";Status.message="توقفت الترجمة؛ فيديو PS5 مستمر.";return START_NOT_STICKY;}
    if("ps5".equals(intent.getAction())) {
     if(projection!=null){Status.message="أوقف مشاركة الشاشة أولًا قبل تشغيل PS5 المباشر.";return START_NOT_STICKY;}
-    dev.arabicgames.update.UpdateActivity.setPlaySessionActive(true);directSource="ps5";epoch++;resetDialogueRecovery();PipelineLog.event("dialogue","session_start","بدأت جلسة القراءة","");gate.absent();Status.framesRead=0;Status.observedOcr="";Status.source="";Status.arabic="";directActive=true;initEngine();Status.running=true;started=SystemClock.elapsedRealtime();lastText=started;
+    dev.arabicgames.update.UpdateActivity.setPlaySessionActive(true);directSource="ps5";epoch++;finishArchive();resetDialogueRecovery();PipelineLog.event("dialogue","session_start","بدأت جلسة القراءة","");gate.absent();Status.framesRead=0;Status.observedOcr="";Status.source="";Status.arabic="";directActive=true;initEngine();Status.running=true;started=SystemClock.elapsedRealtime();lastText=started;
     if(wake==null){wake=((PowerManager)getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"ArabicGames:PS5");wake.acquire(4*60*60*1000L);}Ps5Session.start(this);return START_NOT_STICKY;
    }
    if("direct".equals(intent.getAction())) {
     Ps5Session.stop();if(projection==null)releaseWake();dev.arabicgames.update.UpdateActivity.setPlaySessionActive(true);directSource="xbox";
     if(projection!=null){Status.message="أوقف مشاركة الشاشة أولًا قبل فتح وضع Xbox المباشر.";return START_NOT_STICKY;}
-    epoch++;resetDialogueRecovery();PipelineLog.event("dialogue","session_start","بدأت جلسة القراءة","");gate.absent();Status.framesRead=0;Status.observedOcr="";Status.source="";Status.arabic="";directActive=true;initEngine();Status.running=true;started=SystemClock.elapsedRealtime();lastText=started;return START_NOT_STICKY;
+    epoch++;finishArchive();resetDialogueRecovery();PipelineLog.event("dialogue","session_start","بدأت جلسة القراءة","");gate.absent();Status.framesRead=0;Status.observedOcr="";Status.source="";Status.arabic="";directActive=true;initEngine();Status.running=true;started=SystemClock.elapsedRealtime();lastText=started;return START_NOT_STICKY;
    }
    if(projection!=null)return START_NOT_STICKY;
    if(!"capture".equals(intent.getAction()))return START_NOT_STICKY;
@@ -206,11 +207,13 @@ public final class CaptureService extends Service {
    .addOnSuccessListener(v->{if(closed||modelGeneration!=downloadingGeneration)return;modelDownloading=false;ready=true;Status.modelReady=true;Status.message="النموذج جاهز للجلسة. شغّل قراءة الفيديو بعد ظهور اللعبة.";})
    .addOnFailureListener(e->{if(closed||modelGeneration!=downloadingGeneration)return;modelDownloading=false;ready=false;Status.message="تعذر تجهيز النموذج للجلسة. افحص تنزيله من الصفحة الرئيسية ثم أعد فتح Xbox المباشر.";});
  }
- static void pauseDirect(){
+ static void pauseDirect(){pauseDirect(false);}
+ static void pauseDirect(boolean endSession){
   CaptureService s=current;
   if(s==null||!s.directActive)return;
   s.epoch++;s.resetDialogueRecovery();s.localQueue.reset();s.gate.absent();s.lease.clear();
   Status.arabic="";
+  if(endSession)s.finishArchive();
   s.checkpointSession();
   if(s.areas!=null)s.areas.sourceUnavailable();
   if(s.server!=null)s.server.clear();
@@ -376,6 +379,14 @@ public final class CaptureService extends Service {
      }
      String known=gate.cached(text);
      if(known!=null){publishReady(text,known,now,readDone,generation,"ذاكرة الترجمة");return;}
+     if(AiPreferences.preferSaved(this)&&text.indexOf('\n')>=0){
+      String game=AiPreferences.game(this);
+      String composed=SavedDialogueLines.resolve(text,line->{
+       String corrected=reviewedArea(line);
+       return corrected!=null?corrected:DialogueStore.get(this).remembered(game,line);
+      });
+      if(composed!=null){publishReady(text,composed,now,readDone,generation,"ذاكرة الجهاز — سطور محفوظة");return;}
+     }
      int settle=isLocal()?LocalTiming.settle(this):ReadingOptions.settleMs(this);
      if(!gate.accept(text,now,DialogueRegion.liveSettle(selection,text,settle,bitmapWidth,bitmapHeight,region))){CardDiagnostics.state("dialogue","بانتظار استقرار الحوار");PipelineLog.event("dialogue","settling","بانتظار ثبات النص قبل إرساله",text);busy.set(false);return;}
      retirePreviousDialogue(readDone,generation);
@@ -496,19 +507,25 @@ public final class CaptureService extends Service {
       .put("read_ms",readDone-captured).put("queue_ms",queueMs).put("inference_ms",inferenceMs)
       .put("publish_wait_ms",Math.max(0,relayStarted-translated)).put("relay_ms",handedOff-relayStarted)
       .put("total_ms",totalMs));}catch(org.json.JSONException ignored){}
-   if(getSharedPreferences("reading",0).getBoolean("history",true))DialogueStore.get(this).add(engine==null?"":engine.game,getSharedPreferences("reading",0).getString("region","subtitles"),text,arabic,origin,readDone-captured,translated-readDone,totalMs,inferenceMs,queueMs);
+   android.content.SharedPreferences writing=getSharedPreferences("reading",0);
+   if(writing.getBoolean("history",true)){
+    boolean archive=writing.getBoolean("archiveDialogueSessions",false);
+    if(archive&&archiveSession==null)archiveSession=DialogueSessionArchive.sessionName();
+    DialogueStore.get(this).add(engine==null?"":engine.game,writing.getString("region","subtitles"),text,arabic,origin,readDone-captured,translated-readDone,totalMs,inferenceMs,queueMs,archive?archiveSession:null);
+   }
    String context=text+" → "+arabic;synchronized(history){if(history.isEmpty()||!history.peekLast().equals(context)){history.addLast(context);while(history.size()>3)history.removeFirst();}}
    Status.metrics="المصدر: "+origin+" | قراءة: "+(readDone-captured)+" ms | ترجمة: "+(translated-readDone)+" ms | تجهيز السطر: "+totalMs+" ms (حتى الإرسال من الجوال، دون زمن البث أو العرض على الشاشة)";
    Status.message="ترجمة نشطة — "+origin;
 
   }finally{if(releaseFrame)busy.set(false);}
  }
+ private synchronized void finishArchive(){archiveSession=null;}
  private void checkpointSession(){
   if(getSharedPreferences("reading",0).getBoolean("history",true))DialogueStore.checkpointLoaded();
   PipelineLog.checkpoint();
  }
  private void releaseWake(){if(wake!=null){if(wake.isHeld())wake.release();wake=null;}}
- @Override public void onDestroy(){dev.arabicgames.update.UpdateActivity.setPlaySessionActive(false);Ps5Session.stop();directActive=false;closed=true;if(areas!=null)areas.close();checkpointSession();areaWorker.shutdownNow();tipWorker.shutdownNow();Status.source="";Status.arabic="";localQueue.reset();epoch++;ready=false;Status.running=false;Status.captureActive=false;Status.clients=0;Status.code="";ui.removeCallbacks(testLoop);
+ @Override public void onDestroy(){dev.arabicgames.update.UpdateActivity.setPlaySessionActive(false);Ps5Session.stop();directActive=false;closed=true;finishArchive();if(areas!=null)areas.close();checkpointSession();areaWorker.shutdownNow();tipWorker.shutdownNow();Status.source="";Status.arabic="";localQueue.reset();epoch++;ready=false;Status.running=false;Status.captureActive=false;Status.clients=0;Status.code="";ui.removeCallbacks(testLoop);
   if(server!=null){server.clear();server.stop();server=null;}current=null;
   if(display!=null)display.release();if(reader!=null)reader.close();if(projection!=null)projection.stop();
   if(localSession!=null){localSession.close();localSession=null;}aiWorker.shutdownNow();if(thread!=null)thread.quitSafely();if(recognizer!=null)recognizer.close();if(translator!=null)translator.close();

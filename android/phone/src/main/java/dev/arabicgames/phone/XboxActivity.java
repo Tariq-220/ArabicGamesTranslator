@@ -147,7 +147,7 @@ public final class XboxActivity extends Activity {
        }
        break;
       case "WAIT_FRAME":case "WAIT_CAPTURE":videoMissingAt=0;break;
-      case "CAPTURE_BLOCKED":Status.message="المشغّل يمنع قراءة الفيديو. جرّب مشاركة الشاشة إذا سمح بها النظام.";reading.stop();CaptureService.pauseDirect();updateButtons();break;
+      case "CAPTURE_BLOCKED":Status.message="المشغّل يمنع قراءة الفيديو. جرّب مشاركة الشاشة إذا سمح بها النظام.";reading.stop();CaptureService.pauseDirect(true);updateButtons();break;
       case "WAIT_VIDEO":
        if(streamAspect!=0){
         long uptime=SystemClock.elapsedRealtime();
@@ -204,7 +204,7 @@ public final class XboxActivity extends Activity {
   Button menu=new Button(this);menu.setText("⋮");menu.setTextSize(20);menu.setPadding(0,0,0,0);menu.setContentDescription("خيارات الجلسة");menu.setOnClickListener(v->menu(menu));heading.addView(menu,new LinearLayout.LayoutParams(Ui.dp(this,48),Ui.dp(this,48)));root.addView(heading);
   LinearLayout controls=new LinearLayout(this);controls.setTag("session-transport");controls.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);controls.setOrientation(LinearLayout.HORIZONTAL);
   startButton=Ui.button(this,controls,"بدء الترجمة",true,()->{reading.start();lockEligible=true;updateButtons();Status.message="جارٍ قراءة فيديو Xbox…";});weight(startButton,1);
-  stopButton=Ui.button(this,controls,"إيقاف",false,()->{reading.stop();proximity.stop();proximityButton.setSelected(false);releaseLockedWake();requestId++;pending=false;drainingFrame=false;CaptureService.pauseDirect();updateButtons();Status.message="الترجمة متوقفة بطلبك.";});weight(stopButton,.65f);
+  stopButton=Ui.button(this,controls,"إيقاف",false,()->{reading.stop();proximity.stop();proximityButton.setSelected(false);releaseLockedWake();requestId++;pending=false;drainingFrame=false;CaptureService.pauseDirect(true);updateButtons();Status.message="الترجمة متوقفة بطلبك.";});weight(stopButton,.65f);
   soundButton=Ui.button(this,controls,"",false,()->{phoneMuted=!phoneMuted;getPreferences(0).edit().putBoolean("phoneMuted",phoneMuted).apply();applyAudio();updateButtons();});weight(soundButton,1.4f);root.addView(controls);updateButtons();
   root.addView(new ConnectionBar(this));
   retryXbox=Ui.button(this,root,"إعادة اتصال Xbox",false,this::retryXboxConnection);
@@ -418,5 +418,5 @@ public final class XboxActivity extends Activity {
  }
  @Override public void onBackPressed(){if(cardEditor!=null){closeCardEditor();return;}if(dashboard!=null&&dashboard.expanded()){dashboard.compact();return;}if(darkCover!=null){exitDarkMode();return;}if(reading.requested()){openTools(MainActivity.class);return;}if(browser!=null&&browser.canGoBack())browser.goBack();else super.onBackPressed();}
  @Override public void onConfigurationChanged(android.content.res.Configuration config){super.onConfigurationChanged(config);if(dashboard!=null)dashboard.reflow();}
- @Override protected void onDestroy(){closeCardEditor();unregisterReceiver(screenPower);releaseLockedWake();LiveTools.detach(this);if(proximity!=null)proximity.stop();exitDarkMode();destroyed=true;ui.removeCallbacksAndMessages(null);CaptureService.pauseDirect();if(browser!=null){browser.stopLoading();browser.destroy();}super.onDestroy();}
+ @Override protected void onDestroy(){closeCardEditor();unregisterReceiver(screenPower);releaseLockedWake();LiveTools.detach(this);if(proximity!=null)proximity.stop();exitDarkMode();destroyed=true;ui.removeCallbacksAndMessages(null);CaptureService.pauseDirect(true);if(browser!=null){browser.stopLoading();browser.destroy();}super.onDestroy();}
 }

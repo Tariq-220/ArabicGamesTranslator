@@ -107,6 +107,34 @@ public class DialogueFlow090Test {
   DialogueStore.get(context).flush();
   assertNotNull(DialogueStore.get(context).remembered("GTA6",fresh));
  });}
+ @Test public void knownLinesPublishTogetherWithoutNetworkAndArchiveWithoutManualExport()throws Exception{withProvider(200,(service,calls,relay)->{
+  context.getSharedPreferences("reading",0).edit().putBoolean("archiveDialogueSessions",true).commit();
+  var store=DialogueStore.get(context);
+  String first="Jason: Stay near the wagon.",second="Lucia: I'll keep the light on.";
+  store.rememberArea("GTA6",first,"جيسون: ابق قرب العربة.");
+  store.rememberArea("GTA6",second,"لوسيا: سأترك الضوء مشتعلاً.");
+  float[] roi=ReadingCards.primary(context);
+  String pair=first+"\n"+second;
+  var selected=new DialogueRegion.Selection(pair,"selected",2,2,null,true);
+  service.processRecognized(pair,selected,800,110,roi,SystemClock.elapsedRealtime(),0);
+  assertTrue(Status.arabic.contains("العربة"));assertTrue(Status.arabic.contains("الضوء"));
+  assertEquals(0,calls.get());
+  store.flush();
+  assertEquals(1,store.sessionArchives().length);
+  var out=new java.io.ByteArrayOutputStream();store.copySessionArchive(store.sessionArchives()[0].getName(),out);
+  var archived=new JSONObject(out.toString(StandardCharsets.UTF_8).strip());
+  assertEquals(pair,archived.getString("source"));
+  assertEquals(0,archived.getLong("translation_ms"));
+  assertFalse(archived.has("key"));
+  ReflectionHelpers.setField(service,"directActive",true);
+  CaptureService.pauseDirect(true);
+  store.flush();
+  service.processRecognized(first,new DialogueRegion.Selection(first,"selected",1,1,null,true),800,110,roi,SystemClock.elapsedRealtime(),1);
+  assertTrue(Status.arabic.contains("العربة"));
+  assertEquals(0,calls.get());
+  store.flush();
+  assertEquals(2,store.sessionArchives().length);
+ });}
  @Test public void sameUnlabelledLineWithDifferentPunctuationKeepsItsFirstDeepLTranslation()throws Exception{withProvider(200,(service,calls,relay)->{
   float[] roi=ReadingCards.primary(context);
   String full="We can still meet at the old station.";

@@ -60,11 +60,11 @@ final class DialogueStore {
  }
  interface Sink{void write(File file,String json)throws IOException;}
  private final Sink sink;
- private final File file;private final ReviewedPairs persistentReviewed;private final DialogueMemory memory;private final ArrayList<JSONObject> lines=new ArrayList<>();
+ private final File file;private final DialogueSessionArchive archives;private final ReviewedPairs persistentReviewed;private final DialogueMemory memory;private final ArrayList<JSONObject> lines=new ArrayList<>();
  private final ExecutorService writer=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"dialogue-storage");t.setDaemon(true);return t;});
  private long revision,nextId;private boolean writing;
  DialogueStore(File file){this(file,(target,json)->{File temp=new File(target.getPath()+".tmp");java.nio.file.Files.write(temp.toPath(),json.getBytes(StandardCharsets.UTF_8));java.nio.file.Files.move(temp.toPath(),target.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);});}
- DialogueStore(File file,Sink sink){this.sink=sink;this.file=file;this.memory=new DialogueMemory(new File(file.getPath()+".memory.jsonl"),writer);this.persistentReviewed=new ReviewedPairs(new File(file.getPath()+".reviewed.json"));try{if(file.exists()&&file.length()<4_000_000){JSONArray stored=new JSONArray(new String(java.nio.file.Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8));for(int i=Math.max(0,stored.length()-200);i<stored.length();i++){JSONObject entry=stored.getJSONObject(i);lines.add(entry);nextId=Math.max(nextId,entry.optLong("id"));}}}catch(Exception ignored){lines.clear();}
+ DialogueStore(File file,Sink sink){this.sink=sink;this.file=file;this.archives=new DialogueSessionArchive(new File(file.getPath()+".sessions"));this.memory=new DialogueMemory(new File(file.getPath()+".memory.jsonl"),writer);this.persistentReviewed=new ReviewedPairs(new File(file.getPath()+".reviewed.json"));try{if(file.exists()&&file.length()<4_000_000){JSONArray stored=new JSONArray(new String(java.nio.file.Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8));for(int i=Math.max(0,stored.length()-200);i<stored.length();i++){JSONObject entry=stored.getJSONObject(i);lines.add(entry);nextId=Math.max(nextId,entry.optLong("id"));}}}catch(Exception ignored){lines.clear();}
   for(JSONObject entry:lines){
    if(entry.optBoolean("reported")||entry.optInt("rating")<0){forget(entry);continue;}
    if(entry.optBoolean("reviewed"))continue;
@@ -111,13 +111,26 @@ final class DialogueStore {
  synchronized void add(String game,String mode,String source,String arabic,String engine){add(game,mode,source,arabic,engine,0,0,0);}
  synchronized void add(String game,String mode,String source,String arabic,String engine,long readMs,long translationMs,long totalMs){add(game,mode,source,arabic,engine,readMs,translationMs,totalMs,-1,0);}
  synchronized void add(String game,String mode,String source,String arabic,String engine,long readMs,long translationMs,long totalMs,long inferenceMs,long queueMs){
+  add(game,mode,source,arabic,engine,readMs,translationMs,totalMs,inferenceMs,queueMs,null);
+ }
+ synchronized void add(String game,String mode,String source,String arabic,String engine,long readMs,long translationMs,long totalMs,long inferenceMs,long queueMs,String archive){
   if(source.length()>2000||arabic.length()>3000)return;
   game=game.substring(0,Math.min(200,game.length()));engine=engine.substring(0,Math.min(200,engine.length()));
-  if(!lines.isEmpty()){JSONObject previous=lines.get(lines.size()-1);if(source.equals(previous.optString("source"))&&arabic.equals(previous.optString("arabic"))&&game.equals(previous.optString("game"))&&mode.equals(previous.optString("mode"))&&engine.equals(previous.optString("engine")))return;}
+  boolean duplicate=false;
+  if(!lines.isEmpty()){JSONObject previous=lines.get(lines.size()-1);duplicate=source.equals(previous.optString("source"))&&arabic.equals(previous.optString("arabic"))&&game.equals(previous.optString("game"))&&mode.equals(previous.optString("mode"))&&engine.equals(previous.optString("engine"));}
+  if(duplicate&&archive==null)return;
   String warning=TranslationQuality.warning(source,arabic);
-  remember(game,source,arabic,engine,warning);
-  try{lines.add(new JSONObject().put("id",++nextId).put("time",System.currentTimeMillis()).put("game",game).put("mode",mode).put("source",source).put("arabic",arabic).put("engine",engine).put("reviewed",false).put("read_ms",readMs).put("translation_ms",translationMs).put("total_ms",totalMs).put("inference_ms",inferenceMs).put("queue_ms",queueMs).put("quality_warning",warning));while(lines.size()>200)lines.remove(0);changed();}catch(JSONException ignored){}
+  if(!duplicate)remember(game,source,arabic,engine,warning);
+  try{JSONObject entry=new JSONObject().put("id",++nextId).put("time",System.currentTimeMillis()).put("game",game).put("mode",mode).put("source",source).put("arabic",arabic).put("engine",engine).put("reviewed",false).put("read_ms",readMs).put("translation_ms",translationMs).put("total_ms",totalMs).put("inference_ms",inferenceMs).put("queue_ms",queueMs).put("quality_warning",warning);
+   if(!duplicate){lines.add(entry);while(lines.size()>200)lines.remove(0);changed();}
+   if(archive!=null)writer.execute(()->{
+    try{archives.append(archive,entry.toString());}
+    catch(IOException error){android.util.Log.w("DialogueStore","Unable to save session archive.");}
+   });
+  }catch(JSONException ignored){}
  }
+ File[] sessionArchives(){return archives.list();}
+ void copySessionArchive(String name,OutputStream out)throws IOException{archives.copy(name,out);}
  synchronized JSONArray snapshot(){try{return new JSONArray(new JSONArray(lines).toString());}catch(JSONException e){return new JSONArray();}}
  synchronized void revise(long id,String arabic){if(arabic.trim().isEmpty()||arabic.length()>3000)throw new IllegalArgumentException();for(JSONObject entry:lines)if(entry.optLong("id")==id){persistentReviewed.put(entry.optString("game"),entry.optString("source"),arabic.trim());try{if(!entry.has("original_arabic"))entry.put("original_arabic",entry.optString("arabic"));entry.put("arabic",arabic.trim()).put("reviewed",true);changed();}catch(JSONException ignored){}return;}}
  synchronized String reviewed(String game,String source){
@@ -128,7 +141,9 @@ final class DialogueStore {
  synchronized void rate(long id,int rating){if(rating!=1&&rating!=-1)throw new IllegalArgumentException();for(JSONObject e:lines)if(e.optLong("id")==id){try{e.put("rating",rating);if(rating<0)forget(e);changed();}catch(JSONException ignored){}return;}}
  synchronized void flag(long id){for(JSONObject e:lines)if(e.optLong("id")==id){try{e.put("reported",true);forget(e);changed();}catch(JSONException ignored){}return;}}
  private void forget(JSONObject entry){memory.forget(entry.optString("game"),entry.optString("source"),entry.optString("arabic"));}
- synchronized void clear(){persistentReviewed.clear();memory.clear();lines.clear();changed();try{java.nio.file.Files.write(file.toPath(),"[]".getBytes(StandardCharsets.UTF_8));}catch(IOException e){throw new IllegalStateException("Cannot clear history",e);}}
+ synchronized void clear(){persistentReviewed.clear();memory.clear();lines.clear();changed();writer.execute(()->{
+  try{archives.clear();}catch(IOException error){android.util.Log.w("DialogueStore","Unable to clear session archives.");}
+ });try{java.nio.file.Files.write(file.toPath(),"[]".getBytes(StandardCharsets.UTF_8));}catch(IOException e){throw new IllegalStateException("Cannot clear history",e);}}
  void flush()throws Exception{writer.submit(()->{}).get(10,TimeUnit.SECONDS);}
  synchronized String pack(String game,boolean reviewedOnly)throws Exception{
   JSONObject pairs=new JSONObject();Set<String> conflicts=new HashSet<>();

@@ -7,8 +7,8 @@ import android.widget.*;
 import org.json.*;
 
 public final class HistoryActivity extends Activity {
- private LinearLayout rows;private TextView status;private CheckBox savedLocal;private String pendingExport;private boolean exportingLog,diagnostics;private TextView diagnosticText;private final android.os.Handler live=new android.os.Handler(android.os.Looper.getMainLooper());private final Runnable refreshDiagnostics=new Runnable(){public void run(){if(diagnostics)renderDiagnostics();live.postDelayed(this,1200);}};
- @Override public void onCreate(Bundle saved){LiveTools.theme(this);super.onCreate(saved);PipelineLog.bind(this);
+ private LinearLayout rows;private TextView status;private CheckBox savedLocal;private String pendingExport,pendingArchive;private boolean exportingLog,diagnostics;private TextView diagnosticText;private final android.os.Handler live=new android.os.Handler(android.os.Looper.getMainLooper());private final Runnable refreshDiagnostics=new Runnable(){public void run(){if(diagnostics)renderDiagnostics();live.postDelayed(this,1200);}};
+ @Override public void onCreate(Bundle saved){LiveTools.theme(this);super.onCreate(saved);PipelineLog.bind(this);if(saved!=null)pendingArchive=saved.getString("sessionArchive");
   LinearLayout root=Ui.column(this);root.setBackgroundColor(Ui.BG);root.setPadding(Ui.dp(this,16),Ui.dp(this,16),Ui.dp(this,16),Ui.dp(this,16));root.addView(Ui.text(this,"سجل الترجمة وتشخيص القراءة",24));
   root.addView(Ui.text(this,"آخر 200 سطر محفوظة على هذا الجوال فقط. تصحيحك المعتمد يُستخدم تلقائيًا عند تكرار النص نفسه في اللعبة نفسها؛ لا نعتمد ناتج AI كتصحيح. التصحيحات المعتمدة محفوظة منفصلة حتى لو خرج السطر من آخر 200 سطر؛ المسح الصريح يحذفها أيضًا. السطور الآلية قد تكون خاطئة. لا يوجد رفع جماعي تلقائي.",14));
   root.addView(Ui.text(this,"التشخيص يشمل آخر 400 حدث لكل البطاقات: النص الخام، المقبول والمستبعد، طلبات المحرك وأخطاءه وأوقات العرض. تتكرر الإطارات كعداد لتقليل التخزين. لا نسجل الصور أو المفاتيح.",14));
@@ -19,7 +19,14 @@ public final class HistoryActivity extends Activity {
   shared.setChecked(SharedDialogueMemory.receives(this));
   shared.setOnCheckedChangeListener((button,receive)->SharedDialogueMemory.setReceive(this,receive));root.addView(shared);
   Ui.button(this,root,"المساهمة في ذاكرة Dex المشتركة",false,this::sharedContribution);
-  CheckBox enabled=new CheckBox(this);enabled.setText("حفظ سجل النصوص محليًا");enabled.setTextColor(Ui.TEXT);enabled.setChecked(getSharedPreferences("reading",0).getBoolean("history",true));enabled.setOnCheckedChangeListener((b,on)->getSharedPreferences("reading",0).edit().putBoolean("history",on).apply());root.addView(enabled);
+  android.content.SharedPreferences writing=getSharedPreferences("reading",0);
+  CheckBox enabled=new CheckBox(this);enabled.setText("حفظ الحوار في الذاكرة المحلية");enabled.setTextColor(Ui.TEXT);enabled.setChecked(writing.getBoolean("history",true));root.addView(enabled);
+  CheckBox archive=new CheckBox(this);archive.setText("أرشفة سجل الحوار لكل جلسة تلقائيًا");archive.setTextColor(Ui.TEXT);
+  archive.setChecked(writing.getBoolean("archiveDialogueSessions",false));archive.setEnabled(enabled.isChecked());root.addView(archive);
+  enabled.setOnCheckedChangeListener((b,on)->{writing.edit().putBoolean("history",on).apply();archive.setEnabled(on);});
+  archive.setOnCheckedChangeListener((b,on)->writing.edit().putBoolean("archiveDialogueSessions",on).apply());
+  root.addView(Ui.text(this,"ما تحتاج تعيد الاستيراد على نفس الجوال. الأرشيف اختياري، محلي، ويحتفظ بآخر 12 ملف جلسة لنقلها عند الحاجة.",13));
+  Ui.button(this,root,"تصدير جلسة محفوظة (JSONL)",false,this::chooseSessionArchive);
   Ui.button(this,root,"مقارنة QuickMT وDeepL على الحوار نفسه",false,()->new AlertDialog.Builder(this).setTitle("مقارنة عادلة للمحركين").setMessage(EngineComparison.summary(DialogueStore.get(this).snapshot())).setPositiveButton("حسنًا",null).show());
   Ui.button(this,root,"تصدير سجل المقارنة مع الأوقات",false,this::exportLog);
   Ui.button(this,root,"تصدير حزمة اللعبة الحالية",false,()->new AlertDialog.Builder(this).setTitle("تصدير حزمة اللعبة الحالية").setItems(new String[]{"السطور التي صححتها فقط","الكل — ترجمة آلية تحتاج مراجعة"},(d,which)->export(which==0)).show());
@@ -30,7 +37,7 @@ public final class HistoryActivity extends Activity {
   savedLocal.setOnCheckedChangeListener((b,on)->AiPreferences.prefs(this).edit().putBoolean("preferSaved",on).apply());root.addView(savedLocal);
   Ui.button(this,root,"استيراد سجل الجوال أو ويندوز إلى الذاكرة المحلية (JSONL)",false,()->startActivityForResult(
       new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),803));
-  Ui.button(this,root,"مسح السجل المحلي",false,()->new AlertDialog.Builder(this).setMessage("مسح جميع أسطر السجل من هذا الجوال؟").setPositiveButton("مسح",(d,w)->{try{DialogueStore.get(this).clear();PipelineLog.clear(this);render();}catch(Exception e){status.setText("تعذر مسح السجل؛ أعد المحاولة.");}}).setNegativeButton("إلغاء",null).show());
+  Ui.button(this,root,"مسح السجل المحلي",false,()->new AlertDialog.Builder(this).setMessage("مسح السجل والذاكرة والتصحيحات وأرشيف الجلسات من هذا الجوال؟").setPositiveButton("مسح",(d,w)->{try{DialogueStore.get(this).clear();PipelineLog.clear(this);render();}catch(Exception e){status.setText("تعذر مسح السجل؛ أعد المحاولة.");}}).setNegativeButton("إلغاء",null).show());
   status=Ui.text(this,"",13);root.addView(status);rows=Ui.column(this);root.addView(rows);Ui.button(this,root,"رجوع",false,this::finish);
   ScrollView scroll=new ScrollView(this);scroll.addView(root);Ui.page(this,scroll);render();
  }
@@ -70,7 +77,33 @@ public final class HistoryActivity extends Activity {
  }
  private void exportLog(){try{JSONArray entries=DialogueStore.get(this).snapshot();StringBuilder jsonl=new StringBuilder();jsonl.append(new JSONObject().put("type","session-metrics").put("provider",AiPreferences.provider(this)).put("version",Ui.version(this)).put("cards",ReadingCards.load(this)).put("effective_dialogue_region",new JSONArray(CaptureService.dialogueBounds()==null?ReadingCards.primary(this):CaptureService.dialogueBounds())).put("last_line",Status.metrics).put("last_inference",Status.cloudMetrics).put("frames",Status.framesRead).put("pipeline",PipelineMetrics.snapshot()).put("local_frame_ms",LocalTiming.interval(this)).put("local_settle_ms",LocalTiming.settle(this)).put("local_max_age_ms",LocalTiming.maxAge(this)).toString()).append('\n');for(int i=0;i<entries.length();i++)jsonl.append(entries.getJSONObject(i).toString()).append('\n');JSONArray events=PipelineLog.snapshot(this);for(int i=0;i<events.length();i++)jsonl.append(events.getJSONObject(i).toString()).append('\n');pendingExport=jsonl.toString();exportingLog=true;startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"comparison-phone.jsonl"),801);}catch(Exception e){status.setText("تعذر تصدير السجل.");}}
  private void export(boolean reviewed){try{exportingLog=false;String game=AiPreferences.game(this);pendingExport=DialogueStore.get(this).pack(game,reviewed);startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"ArabicGames-Pack.json"),801);}catch(Exception e){status.setText("لا توجد سطور مناسبة للعبة المختارة. صحّح سطرًا أو اختر تصدير الكل، وتأكد من اسم اللعبة في إعدادات المحرك.");}}
+ private void chooseSessionArchive(){
+  java.io.File[] files=DialogueStore.get(this).sessionArchives();
+  if(files.length==0){status.setText("ما فيه جلسة مؤرشفة. فعّل الأرشفة والعب حتى يظهر حوار.");return;}
+  var date=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,java.text.DateFormat.SHORT);
+  String[] labels=new String[files.length];
+  for(int i=0;i<files.length;i++)labels[i]=(i+1)+" · "+date.format(new java.util.Date(files[i].lastModified()));
+  new AlertDialog.Builder(this).setTitle("اختر جلسة للتصدير").setItems(labels,(d,which)->{
+   pendingArchive=files[which].getName();
+   try{startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream")
+      .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,pendingArchive),804);}
+   catch(ActivityNotFoundException error){pendingArchive=null;status.setText("تعذر فتح اختيار مكان حفظ الملف.");}
+  }).show();
+ }
+ @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putString("sessionArchive",pendingArchive);}
  @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);
+  if(request==804){
+   String name=pendingArchive;pendingArchive=null;
+   if(result==RESULT_OK&&data!=null&&data.getData()!=null&&name!=null){
+    var uri=data.getData();
+    java.util.concurrent.CompletableFuture.supplyAsync(()->{
+     try(var out=getContentResolver().openOutputStream(uri)){
+      DialogueStore.get(this).copySessionArchive(name,out);return true;
+     }catch(Exception error){return false;}
+    }).thenAccept(ok->runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())status.setText(ok?"تم تصدير الجلسة. ترجماتها المحفوظة تُستخدم على هذا الجوال بدون إعادة استيراد.":"تعذر تصدير الجلسة، جرّب مرة أخرى.");}));
+   }
+   return;
+  }
   if(request==802&&result==RESULT_OK&&data!=null){importReviewed(data.getData());return;}
   if(request==803&&result==RESULT_OK&&data!=null){importComparisonHistory(data.getData());return;}
   if(request!=801)return;if(result==RESULT_OK&&data!=null&&pendingExport!=null){try(java.io.OutputStream out=getContentResolver().openOutputStream(data.getData())){out.write(pendingExport.getBytes(java.nio.charset.StandardCharsets.UTF_8));status.setText(exportingLog?"تم تصدير السجل مع أوقات القراءة والترجمة. لا يحتوي مفاتيح أو بيانات ربط.":"تم التصدير. يمكنك استيراد الحزمة من الصفحة الرئيسية لتسريع السطور المعروفة.");}catch(Exception e){status.setText("تعذر حفظ ملف الحزمة.");}}pendingExport=null;}

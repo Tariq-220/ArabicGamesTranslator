@@ -22,6 +22,7 @@ final class DialogueMemory {
     private final Map<String, String> entries = new LinkedHashMap<>();
     private final File file;
     private final Executor writer;
+    private boolean repairNeeded; // only touched by the serial writer
 
     DialogueMemory(File file, Executor writer) {
         this.file = file;
@@ -88,8 +89,8 @@ final class DialogueMemory {
 
     void checkpoint() {
         writer.execute(()->{
-            if(file.length()<=COMPACT_BYTES*3/4)return;
-            try { compact(); } catch(IOException ignored) {}
+            if(!repairNeeded&&file.length()<=COMPACT_BYTES*3/4)return;
+            try { compact(); repairNeeded=false; } catch(IOException ignored) {repairNeeded=true;}
         });
     }
 
@@ -97,8 +98,10 @@ final class DialogueMemory {
         writer.execute(() -> {
             try {
                 compact();
+                repairNeeded=false;
                 onSaved.run();
             } catch (IOException ignored) {
+                repairNeeded=true;
                 // Leave the import marker unset so the next launch can retry.
             }
         });
@@ -116,7 +119,8 @@ final class DialogueMemory {
         writer.execute(() -> {
             try {
                 Files.deleteIfExists(file.toPath());
-            } catch (IOException ignored) {}
+                repairNeeded=false;
+            } catch (IOException ignored) {repairNeeded=true;}
         });
     }
 
@@ -136,10 +140,11 @@ final class DialogueMemory {
 
     private void append(String key, String text) {
         try {
+            if(repairNeeded){compact();repairNeeded=false;return;}
             Files.write(file.toPath(), record(key, text).getBytes(StandardCharsets.UTF_8),
                     StandardOpenOption.CREATE, StandardOpenOption.APPEND);
             if (file.length() > COMPACT_BYTES) compact();
-        } catch (IOException ignored) {}
+        } catch (IOException ignored) {repairNeeded=true;}
     }
 
     private void compact() throws IOException {
