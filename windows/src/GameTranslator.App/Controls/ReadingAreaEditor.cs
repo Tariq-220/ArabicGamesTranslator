@@ -77,7 +77,9 @@ public sealed class ReadingAreaEditor : UserControl
         System.Windows.Automation.AutomationProperties.SetName(list,"البطاقة المختارة");
         list.MinHeight=32;list.Width=155;list.FontSize=13;list.Tag="reading-card-picker";
         shortcuts.Children.Add(list);
-        editorHeader.Children.Add(shortcuts);
+        var headerRow=new WrapPanel();
+        headerRow.Children.Add(shortcuts);
+        editorHeader.Children.Add(headerRow);
         root.Children.Add(editorHeader);
 
 
@@ -169,7 +171,7 @@ public sealed class ReadingAreaEditor : UserControl
         placement.SelectionChanged+=(_,_)=>UpdatePositionButtons();
         placements.Children.Add(positions);
         var picture=new DockPanel{Tag="reading-preview",Margin=new Thickness(6),FlowDirection=FlowDirection.RightToLeft};
-        var commands=new WrapPanel();
+        var commands=new WrapPanel{Tag="reading-preview-toolbar",Margin=new Thickness(4,0,4,5),VerticalAlignment=VerticalAlignment.Center};
         commands.Children.Add(previewRate);
         commands.Children.Add(new TextBlock{Text="معاينة المصدر",FontSize=16,FontWeight=FontWeights.SemiBold,Foreground=Brushes.White,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(6,0,6,0)});
         var enlarge=new Button{Tag="expand-reading-preview",Content="تكبير المعاينة",MinHeight=32,Padding=new Thickness(8,4,8,4),Margin=new Thickness(3)};
@@ -196,8 +198,7 @@ public sealed class ReadingAreaEditor : UserControl
         commands.Children.Add(demo);
         commands.Children.Add(dialogueOnly);
         DockPanel.SetDock(appearanceSampleTitle,Dock.Top);picture.Children.Add(appearanceSampleTitle);
-        DockPanel.SetDock(commands,Dock.Top);
-        picture.Children.Add(commands);
+        headerRow.Children.Add(commands);
         note.Text="اسحب المربع أو مقابضه. الأزرق يحدد القراءة، والبنفسجي يحدد مكان الترجمة.";
         DockPanel.SetDock(note,Dock.Bottom);
         picture.Children.Add(note);

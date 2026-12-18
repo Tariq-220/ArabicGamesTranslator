@@ -226,6 +226,9 @@ public static class ScreenRenderer
                     AssertSeparate("reading-video-panel","reading-inspector");
                     var bounds=Bounds(Tagged("reading-video-panel"));
                     if(bounds.Height<185||bounds.Width<270)throw new InvalidOperationException($"Review case {name}: the reading preview is too small.");
+                    var toolbar=Tagged("reading-preview-toolbar");
+                    if(!toolbar.IsVisible||Bounds(toolbar).Bottom>bounds.Top+1)
+                        throw new InvalidOperationException($"Review case {name}: preview controls must be above the video panel.");
                     if(name=="07-cards-compact"){
                         var preview=(System.Windows.Controls.Viewbox)Tagged("reading-preview-image");
                         var image=Bounds((FrameworkElement)preview.Child);
