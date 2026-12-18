@@ -20,9 +20,11 @@ public sealed class ReadingAreaEditor : UserControl
 {
     private readonly AppController controller;private readonly List<ReadingArea> areas;
     private readonly TextBlock selectedTitle=new(){FontSize=16,FontWeight=FontWeights.SemiBold,Foreground=Brushes.White,TextTrimming=TextTrimming.CharacterEllipsis,Margin=new Thickness(6)};
-    private readonly StackPanel shortcuts=new(){Margin=new Thickness(0,0,0,6)};
+    private readonly WrapPanel shortcuts=new(){Margin=new Thickness(0,0,0,6)};
     public bool IsExpandedPreview {get;private set;}
     public event Action<bool>? ExpandedPreviewChanged;
+    private readonly Dictionary<string,string> dirtyCoordinates=new(StringComparer.Ordinal);
+    private readonly Dictionary<string,long> latestRevisions=new(StringComparer.Ordinal);
     private Action<bool>? changeAppearance;
     public void SetAppearancePage(bool visible)=>changeAppearance?.Invoke(visible);
     private Action<bool>? changePreview;
@@ -76,6 +78,8 @@ public sealed class ReadingAreaEditor : UserControl
         System.Windows.Automation.AutomationProperties.SetName(list,"البطاقة المختارة");
         toolbar.Children.Add(list);
         editorHeader.Children.Add(toolbar);
+        editorHeader.Children.Add(shortcuts);
+        root.Children.Add(editorHeader);
 
 
 
@@ -87,13 +91,35 @@ public sealed class ReadingAreaEditor : UserControl
         root.Children.Add(body);
         var settings=new StackPanel{FlowDirection=FlowDirection.RightToLeft,Margin=new Thickness(8)};
         var readingSettings=new StackPanel();
+        var appearanceSettings=new StackPanel{Visibility=Visibility.Collapsed};
+        var timingSettings=new StackPanel{Visibility=Visibility.Collapsed};
+        var managementSettings=new StackPanel{Visibility=Visibility.Collapsed};
+        var sectionTabs=new UniformGrid{Rows=1,Margin=new Thickness(2,4,2,6)};
+        var sectionButtons=new List<Button>();
+        int editingSection=0;
+        void SelectSection(int selected){
+            editingSection=selected;
+            foreach(var (panel,index) in new[]{readingSettings,appearanceSettings,timingSettings,managementSettings}.Select((panel,index)=>(panel,index)))
+                panel.Visibility=index==selected?Visibility.Visible:Visibility.Collapsed;
+            for(int i=0;i<sectionButtons.Count;i++){
+                sectionButtons[i].Background=new SolidColorBrush(i==selected?Color.FromRgb(24,59,51):Color.FromRgb(23,38,53));
+                sectionButtons[i].Foreground=i==selected?new SolidColorBrush(Color.FromRgb(159,234,180)):Brushes.White;
+            }
+        }
+
         bool appearanceActive=false;
         var appearanceSampleTitle=new TextBlock{Text="معاينة الترجمة · مشهد توضيحي عند عدم وصول البث",FontSize=17,FontWeight=FontWeights.SemiBold,Foreground=Brushes.White,Margin=new Thickness(7,5,7,9),Visibility=Visibility.Collapsed};
-        var appearanceSettings=new StackPanel{Visibility=Visibility.Collapsed};
         settings.Children.Add(headingForCards());
-        settings.Children.Add(new ScrollViewer{Content=shortcuts,MaxHeight=172,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
-        settings.Children.Add(editorHeader);
-        TextBlock headingForCards()=>new(){Text="بطاقات القراءة",Foreground=new SolidColorBrush(Color.FromRgb(175,202,220)),FontSize=16,Margin=new Thickness(3,2,3,7)};
+        for(int i=0;i<4;i++){
+            int idx=i;
+            var item=Action(new[]{"المكان","المظهر","التوقيت","إدارة"}[idx],()=>{
+                SetAppearancePage(idx==1);
+                SelectSection(idx);
+            });
+            item.FontSize=12;item.MinHeight=34;item.Margin=new Thickness(2);
+            sectionTabs.Children.Add(item);sectionButtons.Add(item);
+        }
+        TextBlock headingForCards()=>new(){Text="تعديل البطاقة",Foreground=new SolidColorBrush(Color.FromRgb(175,202,220)),FontSize=16,Margin=new Thickness(3,2,3,7)};
         var scroll=new ScrollViewer{Content=settings,Tag="setup-scroll",FlowDirection=FlowDirection.LeftToRight,VerticalScrollBarVisibility=ScrollBarVisibility.Visible,
             HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,PanningMode=PanningMode.VerticalOnly};
         long lastScroll=0;
@@ -132,6 +158,7 @@ public sealed class ReadingAreaEditor : UserControl
         placements.Children.Add(positions);
         var picture=new DockPanel{Tag="reading-preview",Margin=new Thickness(6),FlowDirection=FlowDirection.RightToLeft};
         var commands=new WrapPanel();
+        commands.Children.Add(previewRate);
         commands.Children.Add(new TextBlock{Text="معاينة المصدر",FontSize=16,FontWeight=FontWeights.SemiBold,Foreground=Brushes.White,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(6,0,6,0)});
         var enlarge=new Button{Tag="expand-reading-preview",Content="تكبير المعاينة",MinHeight=40,Padding=new Thickness(8,4,8,4),Margin=new Thickness(3)};
         changePreview=expanded=>{
@@ -177,12 +204,16 @@ public sealed class ReadingAreaEditor : UserControl
         cardIdentity.Children.Add(enabled);
         cardIdentity.Children.Add(cardPauseNote);
         selection.Children.Add(selectedTitle);
-        selection.Children.Add(cardIdentity);
+
         selection.Children.Add(areaState);
         selectionCard.Child=selection;
+        settings.Children.Add(sectionTabs);
         settings.Children.Add(selectionCard);
         settings.Children.Add(readingSettings);
         settings.Children.Add(appearanceSettings);
+        settings.Children.Add(timingSettings);
+        settings.Children.Add(managementSettings);
+        SelectSection(0);
         bool demoBeforeAppearance=false;
         changeAppearance=visible=>{
             if(visible==appearanceActive)return;
@@ -193,11 +224,10 @@ public sealed class ReadingAreaEditor : UserControl
             canvas.Background=visible&&!IsExpandedPreview?exampleBrush:blankBrush;
             UpdatePositionButtons();
             demo.IsChecked=visible||demoBeforeAppearance;
-            readingSettings.Visibility=visible?Visibility.Collapsed:Visibility.Visible;
-            appearanceSettings.Visibility=visible?Visibility.Visible:Visibility.Collapsed;
+            SelectSection(visible?1:0);
             scroll.ScrollToTop();
         };
-        AddField(readingSettings,"قارئ النص لهذه البطاقة",ocrReader);
+
         ocrReader.IsEnabled=controller.HasPaddleOcr;
         ocrReader.SelectionChanged+=(_,_)=>Edit(area=>area with{OcrReader=ocrReader.SelectedIndex==1?"paddle":"windows"});
         quickDialogue.IsChecked=controller.QuickDialogue;
@@ -310,7 +340,14 @@ public sealed class ReadingAreaEditor : UserControl
         outputOptions.Children.Add(outputSize);
         position.Children.Add(outputOptions);
         position.Children.Add(Action("رسم جديد للمربع المختار",()=>{draw=true;note.Text=dragOutput?"اسحب على المعاينة لرسم مربع الترجمة.":"اسحب على المعاينة لرسم مربع القراءة.";Render();}));
-        readingSettings.Children.Add(EditorSection("مربعات القراءة والترجمة",position));
+        readingSettings.Children.Add(position);
+        AddField(readingSettings,"قارئ النص لهذه البطاقة",ocrReader);
+        readingSettings.Children.Add(Action("استخدام موضع العرض التلقائي المحفوظ",()=>{
+            if(Selected is not {} a||a.Kind==ReadingAreaKind.Dialogue)return;
+            Edit(item=>item with{ManualOutput=false});
+            LoadSelection();note.Text="عاد الموضع التلقائي لهذه البطاقة. مربع الظهور اليدوي ما زال محفوظًا.";
+        }));
+
 
         var advanced=new StackPanel();
         advanced.Children.Add(quickDialogue);
@@ -321,7 +358,7 @@ public sealed class ReadingAreaEditor : UserControl
         AddSlider(timingOptions,"مدة المنطقة · ms",duration,"0");
         AddSlider(timingOptions,"فاصل قراءة المنطقة · ms",interval,"0");
         advanced.Children.Add(timingOptions);
-        readingSettings.Children.Add(EditorSection("خيارات القراءة المتقدمة",advanced));
+        timingSettings.Children.Add(advanced);
 
         var manage=new StackPanel();
         var extra=Action("+ منطقة قراءة إضافية بنفس التنسيق",AddAdditional);
@@ -331,10 +368,12 @@ public sealed class ReadingAreaEditor : UserControl
         manage.Children.Add(Action("اعتماد الإعدادات الحالية كأساسية",()=>{Save();controller.SaveReadingBaseline(new ReadingLayout(1,areas.ToArray()));note.Text="حُفظ تخطيط البطاقات للاستعادة.";}));
         manage.Children.Add(Action("مواضع البرنامج الافتراضية لهذه البطاقة",()=>{if(Selected is {} a){areas[list.SelectedIndex]=ReadingArea.Restore(a);LoadSelection();Save();}}));
         manage.Children.Add(Action("حذف البطاقة",Remove));
-        readingSettings.Children.Add(addCards);
-        readingSettings.Children.Add(EditorSection("إدارة البطاقة واستعادة الإعدادات",manage));
+        managementSettings.Children.Add(cardIdentity);
+        managementSettings.Children.Add(addCards);
+        managementSettings.Children.Add(manage);
         Content=root;
         list.SelectionChanged+=(_,_)=>{
+            dirtyCoordinates.Clear();
             dragging=false;
             draw=false;
             dragOutput=false;
@@ -390,9 +429,9 @@ public sealed class ReadingAreaEditor : UserControl
         input.LostKeyboardFocus+=(_,_)=>Apply();input.KeyDown+=(_,e)=>{if(e.Key==Key.Enter){Apply();e.Handled=true;}};slider.ValueChanged+=(_,_)=>Update();Update();
         Grid.SetColumn(input,1);Grid.SetColumn(plus,2);row.Children.Add(minus);row.Children.Add(input);row.Children.Add(plus);p.Children.Add(row);
     }
-    private void Coordinates(StackPanel panel,string key,string title){var grid=new UniformGrid{Columns=4};var inputs=new List<InputBox>();foreach(var label in new[]{"اليسار","الأعلى","العرض","الارتفاع"}){var cell=new StackPanel();cell.Children.Add(new TextBlock{Text=label,FontSize=12,Margin=new Thickness(3)});var input=Input();input.FlowDirection=FlowDirection.LeftToRight;inputs.Add(input);cell.Children.Add(input);grid.Children.Add(cell);input.LostKeyboardFocus+=(_,_)=>ApplyCoordinates(key);input.KeyDown+=(_,e)=>{if(e.Key==Key.Enter){ApplyCoordinates(key);e.Handled=true;}};}coordinates[key]=inputs.ToArray();panel.Children.Add(new TextBlock{Text=title,Margin=new Thickness(4)});panel.Children.Add(grid);}
-    private void ApplyCoordinates(string key){if(updating||Selected is not {} a)return;try{var n=coordinates[key].Select(t=>double.Parse(new string(t.Text.Trim().TrimEnd('%','٪').Select(c=>char.IsDigit(c)?(char)('0'+char.GetNumericValue(c)):c).ToArray()).Replace(',','.').Replace('٫','.'),CultureInfo.InvariantCulture)/100).ToArray();if(n.Any(x=>!double.IsFinite(x))||n[2]<.03||n[3]<.03)throw new FormatException();var b=ReadingArea.Bound(new(n[1],n[1]+n[3],n[0],n[0]+n[2]));Edit(x=>key=="source"?x with{Source=b}:x with{Output=b,Appearance=(x.Appearance??new()) with{Position="custom"}});LoadSelection();}catch(FormatException){note.Text="أدخل نسبًا صحيحة: يسار، أعلى، عرض، ارتفاع. أصغر ضلع 3%.";}}
-    private void UpdateCoordinates(){if(Selected is not {} a)return;bool old=updating;updating=true;foreach(var key in new[]{"source","output"}){var b=key=="source"?a.Source:a.PresentationOutput();var n=new[]{b.Left,b.Top,b.Right-b.Left,b.Bottom-b.Top};for(int i=0;i<4;i++){coordinates[key][i].Text=(n[i]*100).ToString("0.0",CultureInfo.InvariantCulture);coordinates[key][i].IsReadOnly=false;}}updating=old;}
+    private void Coordinates(StackPanel panel,string key,string title){var grid=new UniformGrid{Columns=4};var inputs=new List<InputBox>();foreach(var label in new[]{"اليسار","الأعلى","العرض","الارتفاع"}){var cell=new StackPanel();cell.Children.Add(new TextBlock{Text=label,FontSize=12,Margin=new Thickness(3)});var input=Input();input.FlowDirection=FlowDirection.LeftToRight;inputs.Add(input);cell.Children.Add(input);grid.Children.Add(cell);input.TextChanged+=(_,_)=>{if(!updating&&Selected is {} edited)dirtyCoordinates[key]=edited.Id;};input.LostKeyboardFocus+=(_,_)=>ApplyCoordinates(key);input.KeyDown+=(_,e)=>{if(e.Key==Key.Enter){ApplyCoordinates(key);e.Handled=true;}};}coordinates[key]=inputs.ToArray();panel.Children.Add(new TextBlock{Text=title,Margin=new Thickness(4)});panel.Children.Add(grid);}
+    private void ApplyCoordinates(string key){if(updating||Selected is not {} a||!dirtyCoordinates.Remove(key,out var edited)||edited!=a.Id)return;try{var n=coordinates[key].Select(t=>double.Parse(new string(t.Text.Trim().TrimEnd('%','٪').Select(c=>char.IsDigit(c)?(char)('0'+char.GetNumericValue(c)):c).ToArray()).Replace(',','.').Replace('٫','.'),CultureInfo.InvariantCulture)/100).ToArray();if(n.Any(x=>!double.IsFinite(x))||n[2]<.03||n[3]<.03)throw new FormatException();var b=ReadingArea.Bound(new(n[1],n[1]+n[3],n[0],n[0]+n[2]));if(key=="source"?a.Source!=b:a.Output!=b)Edit(x=>key=="source"?x with{Source=b}:x.WithManualOutput(b));LoadSelection();}catch(FormatException){note.Text="أدخل نسبًا صحيحة: يسار، أعلى، عرض، ارتفاع. أصغر ضلع 3%.";}}
+    private void UpdateCoordinates(){if(Selected is not {} a)return;bool old=updating;updating=true;foreach(var key in new[]{"source","output"}){var b=key=="source"?a.Source:a.Output;var n=new[]{b.Left,b.Top,b.Right-b.Left,b.Bottom-b.Top};for(int i=0;i<4;i++){coordinates[key][i].Text=(n[i]*100).ToString("0.0",CultureInfo.InvariantCulture);coordinates[key][i].IsReadOnly=false;}}updating=old;}
     private void ResizeOutput(double factor){Edit(a=>a.ResizeOutput(factor));LoadSelection();note.Text="تغيّر مربع الترجمة للبطاقة المختارة فقط؛ مربع القراءة محفوظ.";}
     private void AppearanceChanged(){if(updating)return;Edit(a=>a with{Structured=structured.IsChecked==true,AutoDetect=autoDetect.IsChecked==true,Appearance=new(Font:CaptionAppearance.Fonts[Math.Max(0,font.SelectedIndex)],Backdrop:CaptionAppearance.Backdrops[Math.Max(0,back.SelectedIndex)],Align:H[Math.Max(0,align.SelectedIndex)],Vertical:V[Math.Max(0,vertical.SelectedIndex)],Position:CaptionAppearance.Positions[Math.Max(0,placement.SelectedIndex)],MatchSize:match.IsChecked==true,SpeakerColors:speaker.IsChecked==true,SpeakerColor:Colors[Math.Max(0,palette.SelectedIndex)],Outline:outline.IsChecked==true,FadeMs:(int)fade.Value,Accent:accent.IsChecked==true,CoverMinimum:coverMin.IsChecked==true,CoverEarly:early.IsChecked==true,StackUp:stack.IsChecked==true,Ride:ride.IsChecked==true,ReviewedOnly:reviewed.IsChecked==true,CenterOnly:centerOnly.IsChecked==true,AccentOpacity:(int)accentOpacity.Value,AccentStrength:(int)accentStrength.Value,PhoneStyle:phoneStyle.SelectedIndex==1?"floating":"panel",NotificationHoldMs:(int)notificationHold.Value)});}
     private void Add(ReadingArea area){var existing=areas.FindIndex(a=>a.SamePreset(area));if(existing>=0){list.SelectedIndex=existing;note.Text="البطاقة موجودة واختيرت للتعديل. الحذف ضمن إدارة البطاقة.";return;}if(areas.Count>=25){note.Text="يمكن حفظ 24 منطقة قراءة.";return;}areas.Add(area.Validate());Rebuild(areas.Count-1);Save();}
@@ -403,8 +442,8 @@ public sealed class ReadingAreaEditor : UserControl
     {
         selectedTitle.Text="تعدّل الآن: "+area.Name;
         shortcuts.Children.Clear();
-        shortcuts.ToolTip="اختر من بطاقاتك المحفوظة؛ كل بطاقة تحتفظ بإعداداتها";
-        for(int i=0;i<areas.Count;i++){
+        shortcuts.ToolTip="هذه اختصارات البطاقات الأولى؛ القائمة أعلى منها تعرض كل البطاقات.";
+        for(int i=0;i<Math.Min(6,areas.Count);i++){
             var index=i;var item=areas[i];bool current=index==list.SelectedIndex;
             var card=Action(item.Name+(current?" · قيد التعديل":""),()=>list.SelectedIndex=index);
             card.MinHeight=32;card.Padding=new Thickness(9,3,9,3);card.ToolTip=item.Name;
@@ -427,13 +466,15 @@ public sealed class ReadingAreaEditor : UserControl
         notificationOptions.Visibility=a.Kind==ReadingAreaKind.Notification?Visibility.Visible:Visibility.Collapsed;
         timingOptions.Visibility=a.Id=="dialogue"?Visibility.Collapsed:Visibility.Visible;
         bool followsSource=a.UsesMapOverlay||a.UsesSpatialLabels;
-        outputOptions.Visibility=manualAppearance.Visibility=followsSource?Visibility.Collapsed:Visibility.Visible;
+        outputOptions.Visibility=Visibility.Visible;
+        manualAppearance.Visibility=followsSource?Visibility.Collapsed:Visibility.Visible;
         speakerOptions.Visibility=a.Kind==ReadingAreaKind.Dialogue?Visibility.Visible:Visibility.Collapsed;
         outline.Visibility=a.UsesMapOverlay||a.UsesSpatialLabels&&a.SpatialStyle=="cover"?Visibility.Collapsed:Visibility.Visible;
-        editOutput.Visibility=followsSource?Visibility.Collapsed:Visibility.Visible;
+        editOutput.Visibility=Visibility.Visible;
+        sourcePositionNote.Text="مربع الظهور المحفوظ لا يغيّر القراءة. تعديله يفعّل الظهور اليدوي، مع بقاء إعداد التلقائي.";
         sourcePositionNote.Visibility=followsSource?Visibility.Visible:Visibility.Collapsed;
         cardIdentity.Visibility=a.Kind==ReadingAreaKind.Dialogue?Visibility.Collapsed:Visibility.Visible;
-        if(followsSource)dragOutput=false;
+
         foreach(var option in new[]{coverMin,early,stack,ride,centerOnly})option.Visibility=a.Kind==ReadingAreaKind.Dialogue?Visibility.Visible:Visibility.Collapsed;
         structured.Visibility=a.Id!="dialogue"&&a.Kind!=ReadingAreaKind.Controls&&!followsSource?Visibility.Visible:Visibility.Collapsed;
         autoDetect.Visibility=a.Kind is ReadingAreaKind.Phone or ReadingAreaKind.Notification or ReadingAreaKind.Menu?Visibility.Visible:Visibility.Collapsed;
@@ -459,6 +500,8 @@ public sealed class ReadingAreaEditor : UserControl
     private void Import(){var dialog=new Microsoft.Win32.OpenFileDialog{Filter="ArabicGames layout (*.json)|*.json"};if(dialog.ShowDialog()!=true)return;try{var imported=ReadingLayout.Import(System.IO.File.ReadAllText(dialog.FileName));areas.Clear();var dialogue=imported.Areas.Single(a=>a.Kind==ReadingAreaKind.Dialogue) with{Id="dialogue"};areas.Add(dialogue);areas.AddRange(imported.Areas.Where(a=>a.Kind!=ReadingAreaKind.Dialogue));Rebuild(0);Save();}catch(Exception e)when(e is ArgumentException or System.Text.Json.JsonException or System.IO.IOException){note.Text="لم نستورد الملف: "+e.Message;}}
     private void LiveArea(AreaCaption caption)
     {
+        if(latestRevisions.TryGetValue(caption.Id,out var previousRevision)&&previousRevision>=caption.Revision)return;
+        latestRevisions[caption.Id]=caption.Revision;
         if(caption.Clear){if(!live.Remove(caption.Id))return;rendered.Remove(caption.Id);}
         else{
             bool unchanged=live.TryGetValue(caption.Id,out var prior)&&prior.Caption.Text==caption.Text&&
@@ -471,12 +514,22 @@ public sealed class ReadingAreaEditor : UserControl
     }
     private void LiveDialogue(string text,int ms,GameTranslator.Core.TextBox? box){liveDialogue=text;liveBox=box;dialogueUntil=Environment.TickCount64+ms;Render();}
     private void ClearDialogue(){liveDialogue="";dialogueUntil=0;Render();}
-    private void ClearLive(){live.Clear();rendered.Clear();Render();}
+    private void ClearLive(){live.Clear();rendered.Clear();latestRevisions.Clear();Render();}
+    private readonly TextBlock previewRate=new(){FontSize=11,Foreground=Brushes.LightSteelBlue,Margin=new Thickness(6,4,6,4),VerticalAlignment=VerticalAlignment.Center,ToolTip="معدل رسم المعاينة فقط؛ ليس زمن القراءة أو الترجمة أو بث Xbox."};
+    private long lastPreviewRateAt;
+    private int previewPainted;
     private int previewBusy;
     private readonly Func<bool> pausePreview;
     private async void Refresh(){
         if(!IsVisible)return;if(Selected is {} selected){var status=controller.ReadingAreaStatus(selected.Id);if(areaState.Text!=status)areaState.Text=status;}frames.Interval=TimeSpan.FromMilliseconds(1000d/controller.Timing.PreviewFps);
-        if(!pausePreview()&&controller.LastFrame is {} f&&!ReferenceEquals(last,f)&&Interlocked.Exchange(ref previewBusy,1)==0){try{var picture=controller.Timing.FullResolutionPreview||Math.Max(f.Width,f.Height)<=1280?f:await Task.Run(()=>f.Fit(1280));if(!IsVisible||pausePreview())return;last=f;if(previewBitmap is null||previewBitmap.PixelWidth!=picture.Width||previewBitmap.PixelHeight!=picture.Height){previewBitmap=new WriteableBitmap(picture.Width,picture.Height,96,96,PixelFormats.Bgr32,null);image.Source=previewBitmap;RenderOptions.SetBitmapScalingMode(image,BitmapScalingMode.LowQuality);}previewBitmap.WritePixels(new Int32Rect(0,0,picture.Width,picture.Height),picture.Pixels,picture.Stride,0);}finally{Volatile.Write(ref previewBusy,0);}}
+        if(!pausePreview()&&controller.LastFrame is {} f&&!ReferenceEquals(last,f)&&Interlocked.Exchange(ref previewBusy,1)==0){try{var picture=controller.Timing.FullResolutionPreview||Math.Max(f.Width,f.Height)<=1280?f:await Task.Run(()=>f.Fit(1280));if(!IsVisible||pausePreview())return;last=f;if(previewBitmap is null||previewBitmap.PixelWidth!=picture.Width||previewBitmap.PixelHeight!=picture.Height){previewBitmap=new WriteableBitmap(picture.Width,picture.Height,96,96,PixelFormats.Bgr32,null);image.Source=previewBitmap;RenderOptions.SetBitmapScalingMode(image,BitmapScalingMode.LowQuality);}previewBitmap.WritePixels(new Int32Rect(0,0,picture.Width,picture.Height),picture.Pixels,picture.Stride,0);previewPainted++;}finally{Volatile.Write(ref previewBusy,0);}}
+        var timeNow=Environment.TickCount64;
+        if(lastPreviewRateAt==0)lastPreviewRateAt=timeNow;
+        else if(timeNow-lastPreviewRateAt>=1250){
+            var shown=Math.Round(previewPainted*1000d/(timeNow-lastPreviewRateAt));
+            previewRate.Text=$"المعاينة {shown:0}/{controller.Timing.PreviewFps} إطار/ث";
+            lastPreviewRateAt=timeNow;previewPainted=0;
+        }
         var expired=live.Where(x=>Environment.TickCount64>=x.Value.Until).Select(x=>x.Key).ToArray();foreach(var id in expired){live.Remove(id);rendered.Remove(id);}if(expired.Length>0||dialogueUntil>0&&Environment.TickCount64>=dialogueUntil){dialogueUntil=0;Render();}
     }
     private void RenderLive(){
@@ -490,13 +543,13 @@ public sealed class ReadingAreaEditor : UserControl
         if(Environment.TickCount64<dialogueUntil&&!string.IsNullOrWhiteSpace(liveDialogue))DrawPreview(areas[0],liveDialogue,liveBox);
     }
     private void DrawPreview(ReadingArea area,string text,GameTranslator.Core.TextBox? source=null){
-        var a=area.Appearance??new();var box=area.UsesMapOverlay?area.Source:a.Position=="custom"?area.Output:source is {} b?new CropRegion(b.Top,b.Bottom,b.Left,b.Right):area.Source;
+        var a=area.ManualOutput?(area.Appearance??new()) with{Position="custom"}:area.Appearance??new();var box=area.UsesMapOverlay?area.Source:a.Position=="custom"?area.Output:source is {} b?new CropRegion(b.Top,b.Bottom,b.Left,b.Right):area.Source;
         var visual=CaptionVisual.Text(text,a,CaptionSizing.FontPixels(area.FontSize,1280,720,a.MatchSize,source is not null?controller.LastCaptionLineHeight:null),area.Background);visual.MaxWidth=(box.Right-box.Left)*1280;visual.IsHitTestVisible=false;visual.Measure(new Size(visual.MaxWidth,double.PositiveInfinity));
         double w=visual.DesiredSize.Width,h=visual.DesiredSize.Height,x=box.Left*1280+(a.Align=="right"?(box.Right-box.Left)*1280-w:a.Align=="left"?0:((box.Right-box.Left)*1280-w)/2),y=box.Top*720;
         y=a.Position switch{"above"=>y-h-4,"below"=>box.Bottom*720+4,"cover"=>y+((box.Bottom-box.Top)*720-h)/2,_=>y+(a.Vertical=="top"?0:a.Vertical=="center"?((box.Bottom-box.Top)*720-h)/2:(box.Bottom-box.Top)*720-h)};
         Canvas.SetLeft(visual,Math.Clamp(x,0,Math.Max(0,1280-w)));Canvas.SetTop(visual,Math.Clamp(y,0,Math.Max(0,720-h)));canvas.Children.Add(visual);
     }
-    private void Render(){canvas.Children.Clear();canvas.Children.Add(image);if(IsExpandedPreview||demo.IsChecked!=true)RenderLive();if(IsExpandedPreview)return;foreach(var a in areas.Where(a=>a.Id==Selected?.Id)){Draw(a,a.Source,false);if(!a.UsesMapOverlay&&!a.UsesSpatialLabels)Draw(a,a.PresentationOutput(),true);}if(demo.IsChecked==true&&Selected is {} selectedArea)DrawPreview(selectedArea,sample.Text);}
+    private void Render(){canvas.Children.Clear();canvas.Children.Add(image);if(IsExpandedPreview||demo.IsChecked!=true)RenderLive();if(IsExpandedPreview)return;foreach(var a in areas.Where(a=>a.Id==Selected?.Id)){Draw(a,a.Source,false);Draw(a,a.Output,true);}if(demo.IsChecked==true&&Selected is {} selectedArea)DrawPreview(selectedArea,sample.Text);}
     private void Draw(ReadingArea area,CropRegion bounds,bool output)
     {
         bool active=output==dragOutput;
@@ -512,7 +565,7 @@ public sealed class ReadingAreaEditor : UserControl
         Outline(color,active?6:3,new SolidColorBrush(Color.FromArgb(active?(byte)24:(byte)0,30,130,165)));
         var label=new Border{Background=Brushes.Black,BorderBrush=color,BorderThickness=new Thickness(2),
             CornerRadius=new CornerRadius(4),Padding=new Thickness(7,2,7,2),IsHitTestVisible=false,
-            Child=new TextBlock{Text=area.Name+" · "+(output?"الترجمة":"القراءة")+(active?" · قيد التعديل":""),Foreground=Brushes.White,
+            Child=new TextBlock{Text=area.Name+" · "+(output?"الظهور اليدوي المحفوظ":"القراءة")+(active?" · قيد التعديل":""),Foreground=Brushes.White,
                 FontSize=23,FontWeight=active?FontWeights.Bold:FontWeights.Normal,FlowDirection=FlowDirection.RightToLeft}};
         Canvas.SetLeft(label,x+4);Canvas.SetTop(label,y>=40?y-38:y+5);canvas.Children.Add(label);
         if(!active)return;
@@ -522,7 +575,7 @@ public sealed class ReadingAreaEditor : UserControl
         }
     }
     private static Point[] Handles(CropRegion b){double l=b.Left*1280,r=b.Right*1280,t=b.Top*720,d=b.Bottom*720;return [new(l,t),new((l+r)/2,t),new(r,t),new(r,(t+d)/2),new(r,d),new((l+r)/2,d),new(l,d),new(l,(t+d)/2)];}
-    private void Begin(Point p){if(IsExpandedPreview||Selected is not {} a)return;anchor=p;handle=-1;if(!draw){bool found=false;foreach(var output in new[]{dragOutput}){var b=output?a.PresentationOutput():a.Source;var handles=Handles(b);for(int i=0;i<8;i++)if((handles[i]-p).Length<17){handle=i;found=true;break;}if(found){dragOutput=output;break;}}if(!found){foreach(var output in new[]{dragOutput}){var b=output?a.PresentationOutput():a.Source;if(p.X>=b.Left*1280&&p.X<=b.Right*1280&&p.Y>=b.Top*720&&p.Y<=b.Bottom*720){dragOutput=output;found=true;break;}}if(!found)return;}}original=dragOutput?a.PresentationOutput():a.Source;dragging=true;}
-    private void Move(Point p){if(Selected is not {} a)return;double dx=(p.X-anchor.X)/1280,dy=(p.Y-anchor.Y)/720;CropRegion b;if(draw)b=new(Math.Min(anchor.Y,p.Y)/720,Math.Max(anchor.Y,p.Y)/720,Math.Min(anchor.X,p.X)/1280,Math.Max(anchor.X,p.X)/1280);else if(handle>=0){b=original;if(handle is 0 or 6 or 7)b=b with{Left=original.Left+dx};if(handle is 2 or 3 or 4)b=b with{Right=original.Right+dx};if(handle is 0 or 1 or 2)b=b with{Top=original.Top+dy};if(handle is 4 or 5 or 6)b=b with{Bottom=original.Bottom+dy};}else{dx=Math.Clamp(dx,-original.Left,1-original.Right);dy=Math.Clamp(dy,-original.Top,1-original.Bottom);b=new(original.Top+dy,original.Bottom+dy,original.Left+dx,original.Right+dx);}b=ReadingArea.Bound(b);areas[list.SelectedIndex]=dragOutput?a with{Output=b,Appearance=(a.Appearance??new()) with{Position="custom"}}:a with{Source=b};UpdateCoordinates();Render();}
+    private void Begin(Point p){if(IsExpandedPreview||Selected is not {} a)return;anchor=p;handle=-1;if(!draw){bool found=false;foreach(var output in new[]{dragOutput}){var b=output?a.Output:a.Source;var handles=Handles(b);for(int i=0;i<8;i++)if((handles[i]-p).Length<17){handle=i;found=true;break;}if(found){dragOutput=output;break;}}if(!found){foreach(var output in new[]{dragOutput}){var b=output?a.Output:a.Source;if(p.X>=b.Left*1280&&p.X<=b.Right*1280&&p.Y>=b.Top*720&&p.Y<=b.Bottom*720){dragOutput=output;found=true;break;}}if(!found)return;}}original=dragOutput?a.Output:a.Source;dragging=true;}
+    private void Move(Point p){if(Selected is not {} a)return;double dx=(p.X-anchor.X)/1280,dy=(p.Y-anchor.Y)/720;CropRegion b;if(draw)b=new(Math.Min(anchor.Y,p.Y)/720,Math.Max(anchor.Y,p.Y)/720,Math.Min(anchor.X,p.X)/1280,Math.Max(anchor.X,p.X)/1280);else if(handle>=0){b=original;if(handle is 0 or 6 or 7)b=b with{Left=original.Left+dx};if(handle is 2 or 3 or 4)b=b with{Right=original.Right+dx};if(handle is 0 or 1 or 2)b=b with{Top=original.Top+dy};if(handle is 4 or 5 or 6)b=b with{Bottom=original.Bottom+dy};}else{dx=Math.Clamp(dx,-original.Left,1-original.Right);dy=Math.Clamp(dy,-original.Top,1-original.Bottom);b=new(original.Top+dy,original.Bottom+dy,original.Left+dx,original.Right+dx);}b=ReadingArea.Bound(b);areas[list.SelectedIndex]=dragOutput?a.WithManualOutput(b):a with{Source=b};UpdateCoordinates();Render();}
     private void End(){if(!dragging)return;dragging=false;draw=false;Save();LoadSelection();}
 }

@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Media;
 using GameTranslator.App.Services;
 using GameTranslator.Core;
 using Microsoft.Web.WebView2.Core;
@@ -36,6 +37,13 @@ public sealed class XboxPlayerWindow : Window
         StateChanged+=(_,_)=>{if(!closing&&WindowState==WindowState.Minimized)WindowState=WindowState.Normal;};
         pictureTimer.Tick+=async(_,_)=>await MeasureVideoPicture();
         Closed+=(_,_)=>{closing=true;pictureTimer.Stop();WindowCaptureService.UnregisterInternalPlayer(playerHandle);browser.Dispose();};
+    }
+    internal Rect? CaptionTarget()
+    {
+        if(closing||RecordingPaused||!IsVisible||!IsActive||PresentationSource.FromVisual(this)?.CompositionTarget is not {} composition||
+            WindowCaptureService.CurrentPlayerCaptureBounds(playerHandle) is not {} px)return null;
+        var convert=composition.TransformFromDevice;
+        return new Rect(convert.Transform(px.TopLeft),convert.Transform(px.BottomRight));
     }
     public async Task PauseForRecordingAsync(){if(closing||browser.CoreWebView2 is not {} web)return;RecordingPaused=true;try{await web.ExecuteScriptAsync("window.__arabicGamesDisconnect?.();document.querySelectorAll('video').forEach(v=>{v.pause();if(v.srcObject)v.srcObject.getTracks().forEach(t=>t.stop());});");}catch{}web.Navigate("about:blank");message.Text="تم تحرير جلسة Remote Play للتجربة. سجّل من Xbox، ثم افتح البث من المترجم لاستئنافه. تسجيل Microsoft محفوظ.";message.Visibility=Visibility.Visible;}
     public void ResumeAfterRecording(){if(!RecordingPaused||closing)return;RecordingPaused=false;message.Visibility=Visibility.Collapsed;browser.CoreWebView2?.Navigate("https://play.xbox.com/remoteplay");}

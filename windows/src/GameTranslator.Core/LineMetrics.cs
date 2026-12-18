@@ -45,6 +45,8 @@ public sealed record LineMetrics(int? OcrMs, int? TranslationMs, int TotalMs, in
     public int? FirstObservedTotalMs {get;init;}
     public int? BeforeRequestMs {get;init;}
     public int? PipelineWaitMs {get;init;}
+    /// <summary>Actual elapsed OCR quality hold before queuing, included in BeforeRequestMs; null if no hold.</summary>
+    public int? QualityHoldMs {get;init;}
     public int? CaptureMs {get;init;}
     public string? CaptureBackend {get;init;}
 

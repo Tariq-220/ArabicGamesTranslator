@@ -79,6 +79,7 @@ public sealed class ReadingAreaSession : IDisposable
     {
         try
         {
+            mapProbeFrame=null;
             State? state=null;
             lock(gate)
             {
@@ -234,7 +235,7 @@ public sealed class ReadingAreaSession : IDisposable
             if(spatialGeometry)
                 panel=SpatialLabelLayout.Build(crop,reading,allSpatialText,actualSource,frame.Width,frame.Height,s.Area.SpatialStyle=="cover",s.Area.Appearance?.MatchSize==false?s.Area.FontSize*frame.Height/1080d:null,s.Area.Kind);
             else if(s.Area.Kind==ReadingAreaKind.Controls)panel=ControlPrompts.Build(crop,reading);
-            if(s.Area.Kind==ReadingAreaKind.MapCard&&s.Area.MapStyle=="formatted"&&translator.SupportsStyledAreas&&reading.Lines.Any(l=>l.Box is not null))panel=unchanged&&s.Panel is {Kind:"map"} cachedPanel?cachedPanel:SourceCardLayout.BuildMap(crop,reading);
+            if(s.Area.Kind==ReadingAreaKind.MapCard&&(s.Area.MapStyle=="formatted"||s.Area.ManualOutput&&s.Area.MapStyle=="overlay")&&translator.SupportsStyledAreas&&reading.Lines.Any(l=>l.Box is not null))panel=unchanged&&s.Panel is {Kind:"map"} cachedPanel?cachedPanel:SourceCardLayout.BuildMap(crop,reading);
             if(s.Area.Kind==ReadingAreaKind.MapCard&&s.Area.MapStyle=="classic")panel=null;
             var knownPhonePage=s.Area.Kind==ReadingAreaKind.Phone&&panel is not null&&s.Phone.MatchesCurrentPage(panel);
             var verifiedPhone=s.Area.Kind==ReadingAreaKind.Phone&&PhoneReadingEvidence.VerifiedConversation(crop,reading,new(actualSource.Top,actualSource.Bottom,actualSource.Left,actualSource.Right),knownPhonePage);
@@ -521,7 +522,7 @@ public sealed class ReadingAreaSession : IDisposable
 
     private void Observe(State s,string text,PanelLayout? panel,Frame frame)
     {
-        AreaCaption? clear=null,renewed=null;bool start=false;
+        AreaCaption? clear=null,renewed=null;CancellationTokenSource? cancelled=null;bool start=false;
         lock(gate)
         {
             if(disposed||!states.Contains(s))return;
@@ -530,7 +531,7 @@ public sealed class ReadingAreaSession : IDisposable
             {
                 if(s.Misses==0)s.MissingSince=at;
                 var gone=s.Area.Kind is ReadingAreaKind.Menu or ReadingAreaKind.Controls or ReadingAreaKind.MapCard?Math.Min(250,timing.GoneMs):s.Area.Kind==ReadingAreaKind.Notification?Math.Max(timing.GoneMs,s.Area.Appearance?.NotificationHoldMs??1200):s.Area.Kind==ReadingAreaKind.Phone?Math.Max(900,timing.GoneMs):timing.GoneMs;
-                if((s.Visible||s.Candidate.Length>0)&&++s.Misses>=2&&at-s.MissingSince>=gone){s.Visible=false;s.Sent="";s.Candidate="";s.LastResult="";s.LastPanel=s.LastSourcePanel=null;s.PanelFrame=null;s.OwnedMessages=null;s.PhoneBounds=null;s.StrongPhone=false;s.MapEvidenceAt=s.MapProofAt=long.MinValue/2;s.Phone.Reset();s.Generation++;s.Revision++;clear=Make(s,"",true);}
+                if((s.Visible||s.Candidate.Length>0)&&++s.Misses>=2&&at-s.MissingSince>=gone){cancelled=s.ActiveTranslation;s.Visible=false;s.Sent="";s.Candidate="";s.LastResult="";s.LastPanel=s.LastSourcePanel=null;s.PanelFrame=null;s.OwnedMessages=null;s.PhoneBounds=null;s.StrongPhone=false;s.MapEvidenceAt=s.MapProofAt=long.MinValue/2;s.Phone.Reset();s.Generation++;s.Revision++;clear=Make(s,"",true);}
             }
             else
             {
@@ -542,6 +543,7 @@ public sealed class ReadingAreaSession : IDisposable
                 if(s.Visible&&s.LastResult.Length>0&&SharesVisibleContent(s.LastPanel,s.Panel,s.Sent==s.Candidate)&&at-s.LastEmit>=s.Area.DurationMs/2){s.LastEmit=at;s.Revision++;renewed=Make(s,s.LastResult) with{Panel=s.LastPanel,Appearance=Presentation(s.Area,s.LastPanel),MapMask=s.Area.UsesMapOverlay};}
             }
         }
+        try{cancelled?.Cancel();}catch(ObjectDisposedException){}
         if(clear is not null){Trace?.Invoke(new(s.Area.Id,s.Area.Name,"[source gone]","","cleared"));Caption?.Invoke(clear);}if(renewed is not null)Caption?.Invoke(renewed);
         if(start)_=Task.Run(()=>Translate(s));
     }
@@ -591,7 +593,7 @@ public sealed class ReadingAreaSession : IDisposable
             if(panel is {Kind:"notification"}){
                 var body=panel.Cells.Where(c=>!c.Heading).ToArray();if(body.Length==0)body=panel.Cells.ToArray();if(!body.Any(c=>!string.IsNullOrWhiteSpace(c.Text)))return;
                 if(body.Any(c=>string.IsNullOrWhiteSpace(c.Text))&&!final)return;
-                if(area.AutoDetect&&TipReading.PlaceNotice(panel,sourceBounds,fullWidth,fullHeight,area.FontSize,
+                if(area.AutoDetect&&!area.ManualOutput&&TipReading.PlaceNotice(panel,sourceBounds,fullWidth,fullHeight,area.FontSize,
                     area.Appearance?.MatchSize!=false) is {} adjacentNotice)
                 {
                     (panel,output)=adjacentNotice;
@@ -607,7 +609,7 @@ public sealed class ReadingAreaSession : IDisposable
                 if(oldDisplay is {Kind:"phone"} previous&&oldSource is {} raw&&panel.Cells.Count==raw.Cells.Count&&panel.Cells.Select((c,i)=>Key(raw.Cells[i].Source)==Key(c.Source)).All(same=>same)&&!panel.Cells.Where((c,i)=>previous.Cells[i].Text.Length>0&&c.Text.Length>previous.Cells[i].Text.Length+2).Any())panel=panel with{Width=previous.Width,Height=previous.Height,Cells=panel.Cells.Select((c,i)=>c with{Box=previous.Cells[i].Box,LineHeight=previous.Cells[i].LineHeight}).ToArray()};
                 else panel=SpatialText.ReflowPhone(panel,area.Appearance?.MatchSize==false?area.FontSize*fullWidth/1920d/scale:null);
             }
-            if(area.Kind==ReadingAreaKind.Tip&&frame is not null&&reading.Lines.FirstOrDefault() is {} tip){
+            if(!area.ManualOutput&&area.Kind==ReadingAreaKind.Tip&&frame is not null&&reading.Lines.FirstOrDefault() is {} tip){
                 var adjacent=TipReading.Arrange(frame,tip,sourceBounds,result,fullWidth,fullHeight,area.Appearance?.Position=="above");
                 if(adjacent is null)return;
                 (panel,output)=adjacent.Value;
@@ -628,6 +630,7 @@ public sealed class ReadingAreaSession : IDisposable
                 double font=area.Appearance?.MatchSize==false?area.FontSize*fullWidth/1920d:bodyFonts.Length>0?bodyFonts[bodyFonts.Length/2]:area.FontSize*fullWidth/1920d;
                 panel=SourceCardLayout.ArrangeMap(frame,reading,panel,width,height,Math.Max(6,font),area.Background);output=o;
             }
+            if(area.ManualOutput)output=area.Output;
             lock(gate){
                 if(disposed||!states.Contains(s)||s.Generation!=generation||s.Candidate!=candidate||!(s.Panel?.Cells.Select(c=>Key(c.Source))??[]).SequenceEqual(rawPanel?.Cells.Select(c=>Key(c.Source))??[]))return;
                 s.Output=output;s.DisplayedSourceBounds=sourceBounds;s.LastResult=result;s.LastSourcePanel=rawPanel;s.LastPanel=panel;s.LastEmit=now();s.Visible=true;s.Revision++;

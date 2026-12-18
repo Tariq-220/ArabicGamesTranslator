@@ -76,6 +76,8 @@ public sealed class SecureStore(string path)
 /// <summary>Uygulamanın kullanıcıya özel klasörü (%LOCALAPPDATA%\GameTranslator).</summary>
 public static class AppPaths
 {
-    public static string Data { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GameTranslatorArabic");
+    public static string Data { get; } = Environment.GetCommandLineArgs().Contains("--render-dex-review",StringComparer.Ordinal)
+        ? Path.Combine(Path.GetTempPath(),"DexUiReview",Guid.NewGuid().ToString("N"))
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GameTranslatorArabic");
     public static string Models { get; } = Path.Combine(Data, "models");
 }

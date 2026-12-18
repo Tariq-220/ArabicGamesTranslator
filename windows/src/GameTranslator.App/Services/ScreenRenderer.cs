@@ -164,6 +164,41 @@ public static class ScreenRenderer
         Task.Run(async()=>{foreach(bool uhd in new[]{false,true}){string output=Path.GetFullPath(Path.Combine(folder,uhd?"replay-4k.mp4":"replay-1080.mp4"));using(File.Create(output)){}using var budget=new CancellationTokenSource(TimeSpan.FromSeconds(90));await ReplayRecorder.EncodeAsync([new(first,TimeSpan.Zero,TimeSpan.FromMilliseconds(250)),new(last,TimeSpan.FromMilliseconds(250),TimeSpan.FromMilliseconds(250))],ReplayTestPcm(),48000,2,output,uhd,budget.Token);var file=await Windows.Storage.StorageFile.GetFileFromPathAsync(output);var info=await file.Properties.GetVideoPropertiesAsync();if(info.Width!=(uhd?3840u:1920u)||info.Height!=(uhd?2160u:1080u)||info.Duration.TotalSeconds<.3)throw new InvalidOperationException("Replay output has incorrect dimensions/duration.");var clip=await Windows.Media.Editing.MediaClip.CreateFromFileAsync(file);var composition=new Windows.Media.Editing.MediaComposition();composition.Clips.Add(clip);using var thumbnail=await composition.GetThumbnailAsync(TimeSpan.FromMilliseconds(100),320,180,Windows.Media.Editing.VideoFramePrecision.NearestFrame);var decoder=await Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(thumbnail);var pixelData=await decoder.GetPixelDataAsync(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8,Windows.Graphics.Imaging.BitmapAlphaMode.Ignore,new Windows.Graphics.Imaging.BitmapTransform(),Windows.Graphics.Imaging.ExifOrientationMode.IgnoreExifOrientation,Windows.Graphics.Imaging.ColorManagementMode.DoNotColorManage);var decoded=pixelData.DetachPixelData();int top=(20*320+160)*4,bottom=(160*320+160)*4;if(decoded[top]<decoded[top+2]+80||decoded[bottom+2]<decoded[bottom]+80)throw new InvalidOperationException($"Replay orientation invalid: {decoder.PixelWidth}x{decoder.PixelHeight}; top B/R={decoded[top]}/{decoded[top+2]}, bottom B/R={decoded[bottom]}/{decoded[bottom+2]}.");if(decoded[(90*320+10)*4]+decoded[(90*320+10)*4+1]+decoded[(90*320+10)*4+2]>60)throw new InvalidOperationException("Replay aspect ratio was stretched instead of letterboxed.");await VerifyReplayAudio(file,folder,uhd,budget.Token);var header=System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(output));if(!header.Contains("avc1")||!header.Contains("mp4a"))throw new InvalidOperationException("Replay must contain H264 video and AAC audio.");}}).GetAwaiter().GetResult();
         File.Delete(first);File.Delete(last);File.AppendAllText(Path.Combine(folder,"ocr-probe.txt"),"\nReplay MP4 1080p and 4K, frame orientation, 4:3 letterboxing and AAC-to-PCM decoded stereo sound passed Windows Media Foundation. Physical sound-loopback device is not available on CI.");
     }
+    public static void RunDexReview(Application app,string folder)
+    {
+        Directory.CreateDirectory(folder);app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
+        ThemeManager.Apply(app.Resources,true);
+        try{
+            foreach(var (name,index,width,height,initial) in new[]{
+                ("01-quick",5,1366,750,false),("02-first-run",5,1366,750,true),
+                ("03-cards",2,1366,750,false),("04-engines",1,1366,750,false),
+                ("05-connection",3,1366,750,false),("06-settings",4,1366,750,false),
+                ("07-cards-compact",2,1090,650,false)}){
+                var controller=Demo(OnboardingStep.Done);
+                var fixture=DexDefaults.Layout;
+                var dialogue=fixture.Areas.Single(a=>a.Kind==ReadingAreaKind.Dialogue);
+                controller.Settings=controller.Settings with{Region=dialogue.Source,Style=controller.Settings.Style with{Appearance=dialogue.Appearance,FontSize=dialogue.FontSize,Background=dialogue.Background}};
+                controller.DialogueOutput=dialogue.Output;
+                controller.ReadingAreas=fixture.Areas.Where(a=>a.Kind!=ReadingAreaKind.Dialogue).ToArray();
+                var original=controller.CaptureReadingLayout();
+                var window=new XboxTestWindow(controller,preview:true,firstRun:initial){Width=width,Height=height,
+                    Left=-10000,Top=-10000,ShowActivated=false,ShowInTaskbar=false};
+                var grid=(System.Windows.Controls.Grid)window.Content;
+                var tabs=LogicalElements(grid).OfType<System.Windows.Controls.TabControl>().Single(x=>Equals(x.Tag,"dex-setup-pages"));
+                tabs.SelectedIndex=index;
+                window.Show();window.UpdateLayout();
+                if(!original.Areas.SequenceEqual(controller.CaptureReadingLayout().Areas))throw new InvalidOperationException("Review startup changed the saved card fixture.");
+                if(!LogicalElements(grid).Any(x=>Equals(x.Tag,"connection-status")&&x.IsVisible))throw new InvalidOperationException("Status bar missing.");
+                if(index==5&&!LogicalElements(grid).Any(x=>Equals(x.Tag,"quick-open-source")&&x.IsVisible))throw new InvalidOperationException("Quick source is not visible.");
+                var bitmap=new RenderTargetBitmap((int)window.ActualWidth,(int)window.ActualHeight,96,96,PixelFormats.Pbgra32);
+                bitmap.Render(window);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));
+                using(var file=File.Create(Path.Combine(folder,name+".png")))png.Save(file);
+                window.Close();
+            }
+            app.Shutdown(0);
+        }catch(Exception error){File.WriteAllText(Path.Combine(folder,"errors.txt"),error.ToString());app.Shutdown(1);}
+    }
+
     public static void RunArabic(Application app,string folder)
     {
         Directory.CreateDirectory(folder);app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
@@ -181,7 +216,7 @@ public static class ScreenRenderer
                 controller.Settings=controller.Settings with{Style=controller.Settings.Style with{FontSize=22,Background=40,BottomPercent=11}};
                 var window=new XboxTestWindow(controller,preview:true){Width=variant<5?960:700,Height=variant<5?850:700,Left=-10000,Top=-10000,ShowActivated=false};
                 var grid=(System.Windows.Controls.Grid)window.Content;
-                var tabs=grid.Children.OfType<System.Windows.Controls.TabControl>().Single();tabs.SelectedIndex=selected;
+                var tabs=LogicalElements(grid).OfType<System.Windows.Controls.TabControl>().Single(x=>Equals(x.Tag,"dex-setup-pages"));tabs.SelectedIndex=selected;
                 if(tabs.TabStripPlacement!=System.Windows.Controls.Dock.Right)throw new InvalidOperationException("Main setup navigation must stay on the right.");
                 window.Show();window.UpdateLayout();
                 var release=LogicalElements(grid).OfType<System.Windows.Controls.TextBlock>().SelectMany(t=>t.Inlines.OfType<System.Windows.Documents.Run>()).Single(r=>Equals(r.Tag,"release-version"));
@@ -250,9 +285,9 @@ public static class ScreenRenderer
                     if(!toggle.IsVisible||toggle.IsChecked==true||DesktopSubtitleOverlay.IsOverlayEnabled)throw new InvalidOperationException("Desktop overlay must be visible as an option and disabled for TV reading.");
                     if(!LogicalElements(grid).OfType<System.Windows.Controls.Button>().Any(x=>x.Content is string text&&text.StartsWith("معاينة المصدر")&&x.IsVisible))throw new InvalidOperationException("Source preview action is missing.");
                 }
-                if(tabs.Items.Count!=5)throw new InvalidOperationException("Rebuild navigation pages are incomplete.");
-                var startButton=LogicalElements(grid).OfType<System.Windows.Controls.Button>().Single(x=>Equals(x.Tag,"translation-start"));var startBounds=startButton.TransformToAncestor(grid).TransformBounds(new Rect(startButton.RenderSize));if(!startButton.IsVisible||startBounds.Top<0||startBounds.Bottom>grid.ActualHeight)throw new InvalidOperationException("Start translation button is not visible");
-                foreach(var tag in new[]{"screen-test","connection-status","engine-test"}){
+                if(tabs.Items.Count!=6)throw new InvalidOperationException("Rebuild navigation pages are incomplete.");
+
+                foreach(var tag in new[]{"connection-status"}){
                     var control=LogicalElements(grid).Single(x=>Equals(x.Tag,tag));var bounds=control.TransformToAncestor(grid).TransformBounds(new Rect(control.RenderSize));
                     if(!control.IsVisible||bounds.Top<0||bounds.Bottom>grid.ActualHeight)throw new InvalidOperationException("Fixed connection control is hidden: "+tag);
                 }

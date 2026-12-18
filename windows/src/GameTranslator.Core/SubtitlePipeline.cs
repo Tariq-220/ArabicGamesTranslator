@@ -130,6 +130,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         /// <summary>Satırın okunduğu kare (ölçümler için).</summary>
         public ReadInfo Read { get; init; }
         public long QueuedAt {get;init;}
+        public long? QualityHoldStartedAt {get;init;}
     }
 
     /// <summary>Süren ve sırada bekleyen istekler.</summary>
@@ -337,7 +338,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                     {
                         // Bekleyen temiz bir satırdı, yerine başka satır geldi: önce o çevrilir.
                         held = null;
-                        flushed = Enqueue(waiting.Source, waiting.Box, waiting.Read);
+                        flushed = Enqueue(waiting.Source, waiting.Box, waiting.Read, waiting.Since);
                     }
                 }
                 else if (action.Kind != StabilizerKind.None)
@@ -345,7 +346,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                     // Bölge boşaldı ya da eski satır geri geldi: bekleyen temiz satır her zamanki gibi çevrilir; bozuk
                     // okuma ("Bluffe") çevrilmez.
                     held = null;
-                    if (!LooksMisread(waiting.Source)) flushed = Enqueue(waiting.Source, waiting.Box, waiting.Read);
+                    if (!LooksMisread(waiting.Source)) flushed = Enqueue(waiting.Source, waiting.Box, waiting.Read, waiting.Since);
                     else Write($"bozuk okuma atıldı: {SubtitleLog.Excerpt(waiting.Source)} beklerken kalktı");
                 }
                 else if (reading.Text.Trim().Length >= 3 && PackLookup?.Invoke(reading.Text) is { } packed)
@@ -353,7 +354,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                     // Aynı satır bu kez düzgün okundu: paketteki Türkçesi gösterilir, bozuk okuma çevrilmez.
                     held = null;
                     var request = new Request(++lastRequested, reading.Text.Trim(), box ?? waiting.Box, session)
-                        { Read = waiting.Read ?? currentRead ?? new ReadInfo(now(), null, null),QueuedAt=now() };
+                        { Read = waiting.Read ?? currentRead ?? new ReadInfo(now(), null, null),QueuedAt=now(),QualityHoldStartedAt=waiting.Since };
                     lineOnScreen = request.Number;
                     after = ShowPacked(request, packed);
                 }
@@ -369,7 +370,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                     if (now() - waiting.Since >= waiting.Wait)
                     {
                         held = null;
-                        after = Enqueue(waiting.Source, waiting.Box, waiting.Read);
+                        after = Enqueue(waiting.Source, waiting.Box, waiting.Read, waiting.Since);
                     }
                 }
             }
@@ -551,7 +552,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     }
 
     /// <returns>Kilit bırakıldıktan sonra çağrılacak olaylar (paketten gelen satır).</returns>
-    private Action? Enqueue(string source, TextBox? box, ReadInfo? read = null)
+    private Action? Enqueue(string source, TextBox? box, ReadInfo? read = null, long? qualityHoldStartedAt = null)
     {
         // A label appearing/disappearing does not make an exact body a second
         // utterance. Reuse an active request or the still-visible recent result;
@@ -563,7 +564,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                 lineOnScreen=lastShown;lastSent=(source,ReadingScore(source),now());TraceContinuity(source,"kept_identical_visible_dialogue");return null;
             }
         }
-        var request = new Request(++lastRequested, source, box, session) { Read = read ?? currentRead ?? new ReadInfo(now(), null, null),QueuedAt=now() };
+        var request = new Request(++lastRequested, source, box, session) { Read = read ?? currentRead ?? new ReadInfo(now(), null, null),QueuedAt=now(),QualityHoldStartedAt=qualityHoldStartedAt };
         lineOnScreen = request.Number;
         lastSent = (source, ReadingScore(source), now());
         if(ReviewedLookup?.Invoke(source) is { } reviewed)return ShowPacked(request,new PackMatch(reviewed,[]));
@@ -875,7 +876,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     {
         static int Ms(long value)=>(int)Math.Clamp(value,0,int.MaxValue);
         var read=request.Read;var first=read.FirstObservedAt??read.CapturedAt;
-        return metrics with{FirstObservedTotalMs=Ms(now()-first),BeforeRequestMs=Ms(request.QueuedAt-first),PipelineWaitMs=Ms(started-request.QueuedAt),CaptureMs=read.CaptureMs,CaptureBackend=read.CaptureBackend};
+        return metrics with{FirstObservedTotalMs=Ms(now()-first),BeforeRequestMs=Ms(request.QueuedAt-first),PipelineWaitMs=Ms(started-request.QueuedAt),QualityHoldMs=request.QualityHoldStartedAt is { } heldAt?Ms(request.QueuedAt-heldAt):null,CaptureMs=read.CaptureMs,CaptureBackend=read.CaptureBackend};
     }
 
     /// <summary>Okuma durunca TV'deki son altyazıyı kaldırır.</summary>

@@ -55,6 +55,30 @@ public class SubtitleServerTests
         Assert.Contains(lines, l => l.StartsWith("data:") && l.Contains("\"text\":\"Merhaba dostum\"") && l.Contains("\"replace\":true"));
     }
 
+    [Fact]
+    public async Task ComputerOnlySuppressesTvCaptionsWithoutDisconnectingAndCanRestoreTv()
+    {
+        using var server = new SubtitleServer(0);
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var port = await server.StartAsync();
+        using var response=await Http.GetAsync($"http://127.0.0.1:{port}/events",HttpCompletionOption.ResponseHeadersRead,budget.Token);
+        using var reader=new StreamReader(await response.Content.ReadAsStreamAsync(budget.Token));
+        await WaitUntil(()=>server.ConnectedClients==1);
+        server.TvPresentationEnabled=false;
+        server.SendSubtitle("computer-only");
+        server.SendArea(new AreaCaption("map",42,"computer-only",new CropRegion(.2,.4,.2,.4),20,80,3500));
+        server.ClearAreas();
+        server.TvPresentationEnabled=true;
+        server.SendSubtitle("tv-restored");
+        var payload=new List<string>();
+        while(await reader.ReadLineAsync(budget.Token) is {} line){
+            payload.Add(line);if(line.Contains("tv-restored",StringComparison.Ordinal))break;
+        }
+        Assert.Equal(1,server.ConnectedClients);
+        Assert.Contains(payload,x=>x.Contains("tv-restored",StringComparison.Ordinal));
+        Assert.DoesNotContain(payload,x=>x.Contains("computer-only",StringComparison.Ordinal));
+    }
+
     /// TV yarı açık bağlantıyı adlı "ping" olayının gelmemesinden anlar; yorum satırını EventSource görmez.
     [Fact]
     public async Task PingIsSentAsNamedEvent()

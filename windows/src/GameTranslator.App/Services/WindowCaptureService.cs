@@ -13,12 +13,14 @@ namespace GameTranslator.App.Services;
 /// </summary>
 public static class WindowCaptureService
 {
+    private sealed record FrameDimensions(int Width,int Height);
     private sealed record PlayerPicture(System.Windows.Rect Screen,long MeasuredAt);
     private sealed record PictureProjection(PlayerPicture Input,int Width,int Height,TextBox Bounds);
     private sealed class InternalPlayer
     {
         public long CapturedAt;
         public PlayerPicture? Picture;
+        public FrameDimensions? LatestDimensions;
         public PictureProjection? Projection;
     }
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<IntPtr,InternalPlayer> InternalPlayers=new();
@@ -39,22 +41,16 @@ public static class WindowCaptureService
         if(!InternalPlayers.TryGetValue(handle,out var player))return frame;
         var now=Environment.TickCount64;
         Volatile.Write(ref player.CapturedAt,now);
+        var size=Volatile.Read(ref player.LatestDimensions);
+        if(size is null||size.Width!=frame.Width||size.Height!=frame.Height)
+            Volatile.Write(ref player.LatestDimensions,new FrameDimensions(frame.Width,frame.Height));
         var picture=Volatile.Read(ref player.Picture);
         if(picture is null||now-picture.MeasuredAt>2500)return frame;
         var cached=Volatile.Read(ref player.Projection);
         if(cached is not null&&ReferenceEquals(cached.Input,picture)&&cached.Width==frame.Width&&cached.Height==frame.Height)
             return WithVideoPicture(frame,cached.Bounds);
 
-        RECT bounds;
-        bool Fits(RECT box)=>Math.Abs(box.Width-frame.Width)<=3&&Math.Abs(box.Height-frame.Height)<=3;
-        if(DwmGetWindowAttribute(handle,DWMWA_EXTENDED_FRAME_BOUNDS,out var outer,Marshal.SizeOf<RECT>())==0&&Fits(outer))
-            bounds=outer;
-        else{
-            if(!GetClientRect(handle,out var client)||!Fits(client))return frame;
-            var origin=new POINT();
-            if(!ClientToScreen(handle,ref origin))return frame;
-            bounds=new RECT{Left=origin.X,Top=origin.Y,Right=origin.X+client.Width,Bottom=origin.Y+client.Height};
-        }
+        if(!CaptureBounds(handle,frame.Width,frame.Height,out var bounds))return frame;
 
         var screen=picture.Screen;
         double left=(screen.Left-bounds.Left)/frame.Width,top=(screen.Top-bounds.Top)/frame.Height;
@@ -63,6 +59,24 @@ public static class WindowCaptureService
         var projected=new TextBox(Math.Clamp(left,0,1),Math.Clamp(top,0,1),Math.Clamp(right,0,1),Math.Clamp(bottom,0,1));
         Volatile.Write(ref player.Projection,new PictureProjection(picture,frame.Width,frame.Height,projected));
         return WithVideoPicture(frame,projected);
+    }
+
+    internal static System.Windows.Rect? CurrentPlayerCaptureBounds(IntPtr handle)
+    {
+        if(!IsCapturingPlayer(handle)||!InternalPlayers.TryGetValue(handle,out var player)||Volatile.Read(ref player.LatestDimensions) is not {} size
+            ||!CaptureBounds(handle,size.Width,size.Height,out var bounds))return null;
+        return new System.Windows.Rect(bounds.Left,bounds.Top,bounds.Width,bounds.Height);
+    }
+
+    private static bool CaptureBounds(IntPtr handle,int width,int height,out RECT bounds)
+    {
+        bool Fits(RECT box)=>Math.Abs(box.Width-width)<=3&&Math.Abs(box.Height-height)<=3;
+        if(DwmGetWindowAttribute(handle,DWMWA_EXTENDED_FRAME_BOUNDS,out bounds,Marshal.SizeOf<RECT>())==0&&Fits(bounds))return true;
+        if(!GetClientRect(handle,out var client)||!Fits(client))return false;
+        var origin=new POINT();
+        if(!ClientToScreen(handle,ref origin))return false;
+        bounds=new RECT{Left=origin.X,Top=origin.Y,Right=origin.X+client.Width,Bottom=origin.Y+client.Height};
+        return true;
     }
 
     private static Frame WithVideoPicture(Frame frame,TextBox picture) =>

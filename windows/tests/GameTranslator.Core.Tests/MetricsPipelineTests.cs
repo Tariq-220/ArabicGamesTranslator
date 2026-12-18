@@ -87,6 +87,35 @@ public class MetricsPipelineTests
         Assert.Equal("OCR 25 ms · Ready pack · Delay 25 ms", metrics.Summary(Localizer.ForLanguage("en")));
     }
 
+    [Theory]
+    [InlineData(false, LineOrigin.Engine)]
+    [InlineData(true, LineOrigin.Cache)]
+    public async Task ReportsElapsedQualityHoldSeparatelyFromTranslation(bool saved, LineOrigin origin)
+    {
+        var clock = new TestClock();
+        const string source = "Hold the gate";
+        var readings = Enumerable.Repeat(source, 20).ToArray();
+        var pipeline = new SubtitlePipeline(new TimedReader(clock, 0, readings),
+            new TimedTranslator(clock, 300), new FakeSender(), clock: clock.Read)
+        {
+            HoldWithoutPacks = true,
+            LooksMisread = _ => false,
+            CleanWait = 125,
+            SavedLookup = text => saved && text == source ? "أمسك البوابة" : null,
+        };
+        var reported = new List<LineMetrics>();
+        pipeline.MetricsReady += reported.Add;
+
+        await Run(pipeline, clock, readings.Length);
+
+        var metrics = Assert.Single(reported);
+        Assert.Equal(origin, metrics.Origin);
+        // The 125 ms target is reached on a capture tick, so actual elapsed hold is 150 ms.
+        Assert.Equal(150, metrics.QualityHoldMs);
+        Assert.Equal(saved ? null : (int?)300, metrics.TranslationMs);
+        Assert.True(metrics.BeforeRequestMs >= metrics.QualityHoldMs);
+    }
+
     [Fact]
     public async Task ConfidenceComesFromTheReading()
     {

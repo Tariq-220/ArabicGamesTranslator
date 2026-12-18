@@ -194,11 +194,12 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
 
     /// <param name="paragraphs">true ise metin satır satır, sola yaslı gösterilir (görev paneli gibi başlık ve maddeli yazılar).</param>
     /// <param name="replaces">TV satırı öncekinin üstüne yığmaz, yerine koyar (<c>replace</c> alanı; eski TV uygulamaları yok sayar).</param>
+    public bool TvPresentationEnabled {get;set;} = true;
     public event Action<TextBox>? CoverRequested;
     private string coverSource="";
     public void Cover(string source,TextBox box){
         var a=lastStyle?.Appearance;if(a?.CoverEarly!=true||a.Position!="cover"||coverSource==source)return;
-        coverSource=source;Broadcast(Frame("cover",new SortedDictionary<string,object>{["box"]=BoxJson(box)}));CoverRequested?.Invoke(box);
+        coverSource=source;if(TvPresentationEnabled)Broadcast(Frame("cover",new SortedDictionary<string,object>{["box"]=BoxJson(box)}));CoverRequested?.Invoke(box);
     }
     public TextBox? DialogueAnchor {get;set;}
     public TextBox? DialogueOutput {get;set;}
@@ -218,7 +219,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
         if (paragraphs) json["paragraphs"] = true;
         if (replaces) json["replace"] = true;
         if (box is { } b) json["box"] = BoxJson(b);
-        Broadcast(Frame("subtitle", json), subtitle: true);
+        if(TvPresentationEnabled)Broadcast(Frame("subtitle", json), subtitle: true);
         EventSent?.Invoke(new SubtitleEvent(SubtitleEventKind.Subtitle, text, durationMs, paragraphs, replaces));
     }
 
@@ -260,6 +261,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
 
     public void SendArea(AreaCaption caption)
     {
+        if(!TvPresentationEnabled)return;
         lock(gate){if(caption.Clear)latestAreas.Remove(caption.Id);else latestAreas[caption.Id]=(caption,Environment.TickCount64+caption.DurationMs);}
         Broadcast(AreaFrame(caption),subtitle:true);
     }
@@ -284,6 +286,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     /// </summary>
     public void SendSpeech(byte[] wav, int durationMs)
     {
+        if(!TvPresentationEnabled)return;
         string path;
         lock (gate)
         {

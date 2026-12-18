@@ -13,6 +13,9 @@ public static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if(args is ["--render-dex-review",_]){
+            var review=new App();review.InitializeComponent();review.Run();return;
+        }
         try { VelopackApp.Build().Run(); } catch { }
 
         // Eğer arka planda takılı kalmış eski bir kopya varsa port 8787'yi ve TV bağlantısını kilitlemesin diye sonlandır

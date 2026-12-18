@@ -16,7 +16,9 @@ public sealed class DesktopSubtitleOverlay : Window
     private static DesktopSubtitleOverlay? instance;
     private static bool enabled,positioning;private static Rect? target;private static Point? dragged;
     private readonly DispatcherTimer timer=new();
-    public static Rect CaptionBounds=>target??new Rect(SystemParameters.WorkArea.Left,SystemParameters.WorkArea.Top,SystemParameters.WorkArea.Width,SystemParameters.WorkArea.Height);
+    public static Func<Rect?>? PlayerTarget {get;set;}
+    public static bool HasPresentationTarget=>PlayerTarget is null||PlayerTarget() is not null;
+    public static Rect CaptionBounds=>PlayerTarget?.Invoke()??target??new Rect(SystemParameters.WorkArea.Left,SystemParameters.WorkArea.Top,SystemParameters.WorkArea.Width,SystemParameters.WorkArea.Height);
     public static bool IsOverlayEnabled{get=>enabled;set{enabled=value;if(!value)Clear();}}
     public static void SetTargetMonitor(int left,int top,int width,int height)=>target=new(left,top,width,height);
     public static void Initialize(){if(Application.Current is {} app)app.Dispatcher.Invoke(()=>instance??=new());}
@@ -27,7 +29,7 @@ public sealed class DesktopSubtitleOverlay : Window
     public static void Display(string text,int durationMs=4500,SubtitleStyle? style=null,GameTranslator.Core.TextBox? box=null,double? lineHeight=null)
     {
         if(!enabled||string.IsNullOrWhiteSpace(text)||Application.Current is not {} app)return;
-        app.Dispatcher.BeginInvoke(()=>{instance??=new();if(!positioning)instance.Render(text,durationMs,style??new(),box,lineHeight);});
+        app.Dispatcher.BeginInvoke(()=>{instance??=new();if(!HasPresentationTarget){instance.Hide();return;}if(!positioning)instance.Render(text,durationMs,style??new(),box,lineHeight);});
     }
     private void Render(string text,int duration,SubtitleStyle style,GameTranslator.Core.TextBox? box,double? lineHeight=null)
     {
@@ -40,11 +42,11 @@ public sealed class DesktopSubtitleOverlay : Window
         double x=b.Left*bounds.Width,y=b.Top*bounds.Height,availableW=(b.Right-b.Left)*bounds.Width,availableH=(b.Bottom-b.Top)*bounds.Height;
         x+=a.Align=="left"?0:a.Align=="right"?availableW-width:(availableW-width)/2;
         y=a.Position switch{"above"=>y-height-6,"below"=>b.Bottom*bounds.Height+6,"cover"=>y+(availableH-height)/2,_=>y+(a.Vertical=="top"?0:a.Vertical=="center"?(availableH-height)/2:availableH-height)};
-        Left=dragged?.X??bounds.Left+Math.Clamp(x,0,Math.Max(0,bounds.Width-width));Top=dragged?.Y??bounds.Top+Math.Clamp(y,0,Math.Max(0,bounds.Height-height));
+        Left=(PlayerTarget is null?dragged?.X:null)??bounds.Left+Math.Clamp(x,0,Math.Max(0,bounds.Width-width));Top=(PlayerTarget is null?dragged?.Y:null)??bounds.Top+Math.Clamp(y,0,Math.Max(0,bounds.Height-height));
         Show();if(a.FadeMs>0)visual.BeginAnimation(UIElement.OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(0,1,TimeSpan.FromMilliseconds(a.FadeMs)));timer.Stop();timer.Interval=TimeSpan.FromMilliseconds(Math.Max(250,duration));timer.Start();
     }
     public static void Cover(GameTranslator.Core.TextBox box){
-        if(!enabled||Application.Current is not {} app)return;app.Dispatcher.BeginInvoke(()=>{instance??=new();var bounds=CaptionBounds;instance.Content=new Border{Width=Math.Max(1,(box.Right-box.Left)*bounds.Width),Height=Math.Max(1,(box.Bottom-box.Top)*bounds.Height),Background=Brushes.Black};instance.Left=bounds.Left+box.Left*bounds.Width;instance.Top=bounds.Top+box.Top*bounds.Height;instance.Show();instance.timer.Stop();instance.timer.Interval=TimeSpan.FromSeconds(5);instance.timer.Start();});
+        if(!enabled||Application.Current is not {} app)return;app.Dispatcher.BeginInvoke(()=>{instance??=new();if(!HasPresentationTarget){instance.Hide();return;}var bounds=CaptionBounds;instance.Content=new Border{Width=Math.Max(1,(box.Right-box.Left)*bounds.Width),Height=Math.Max(1,(box.Bottom-box.Top)*bounds.Height),Background=Brushes.Black};instance.Left=bounds.Left+box.Left*bounds.Width;instance.Top=bounds.Top+box.Top*bounds.Height;instance.Show();instance.timer.Stop();instance.timer.Interval=TimeSpan.FromSeconds(5);instance.timer.Start();});
     }
     public static void Clear(){Application.Current?.Dispatcher.BeginInvoke(()=>{instance?.timer.Stop();instance?.Hide();});}
     public static void ResetPosition(){dragged=null;}

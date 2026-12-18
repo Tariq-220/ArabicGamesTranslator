@@ -33,6 +33,7 @@ internal sealed class AreaOverlayWindow : Window
         if(!windows.TryGetValue(value.Id,out var window)){if(value.Clear||windows.Count>=24)return;window=new AreaOverlayWindow();windows.Add(value.Id,window);}
         if(value.Revision<window.revision)return;window.revision=value.Revision;
         window.expiry.Stop();if(value.Clear){window.Hide();window.rendered=null;window.border.Child=null;return;}
+        if(!DesktopSubtitleOverlay.HasPresentationTarget){window.Hide();return;}
         var bounds=DesktopSubtitleOverlay.CaptionBounds;var box=value.Output;
         window.Left=bounds.Left+bounds.Width*box.Left;window.Top=bounds.Top+bounds.Height*box.Top;
         window.Width=Math.Max(60,bounds.Width*(box.Right-box.Left));window.Height=Math.Max(30,bounds.Height*(box.Bottom-box.Top));

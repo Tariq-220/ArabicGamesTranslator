@@ -6,7 +6,8 @@ public enum ReadingAreaKind { Dialogue, Phone, Menu, Instructions, Notification,
 /// <summary>Source coordinates and output placement are independent; all coordinates are normalized.</summary>
 public sealed record ReadingArea(string Id, string Name, ReadingAreaKind Kind, CropRegion Source,
     CropRegion Output, bool Enabled = true, int FontSize = 24, int Background = 0,
-    int DurationMs = 3500, int IntervalMs = 450, CaptionAppearance? Appearance=null, bool Structured=true, bool AutoDetect=true, string Variant="",bool Independent=false,string MapStyle="formatted",string SpatialStyle="adjacent",string OcrReader="windows")
+    int DurationMs = 3500, int IntervalMs = 450, CaptionAppearance? Appearance=null, bool Structured=true, bool AutoDetect=true, string Variant="",bool Independent=false,string MapStyle="formatted",string SpatialStyle="adjacent",string OcrReader="windows",
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool ManualOutput=false)
 {
     public static IReadOnlyList<ReadingArea> Unique(IEnumerable<ReadingArea> source) => source.Select(a=>a.Validate()).DistinctBy(a=>(a.Kind,a.Source,a.Output)).ToArray();
     public ReadingArea Validate() => this with {
@@ -22,13 +23,14 @@ public sealed record ReadingArea(string Id, string Name, ReadingAreaKind Kind, C
     };
     public static CaptionAppearance DefaultAppearance(ReadingAreaKind kind)=>new(Align:kind==ReadingAreaKind.Dialogue?"center":"right",Vertical:kind==ReadingAreaKind.Dialogue?"bottom":"top");
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool UsesMapOverlay => Kind==ReadingAreaKind.MapCard&&MapStyle=="overlay";
+    public bool UsesMapOverlay => !ManualOutput&&Kind==ReadingAreaKind.MapCard&&MapStyle=="overlay";
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool UsesSpatialLabels => (Kind is ReadingAreaKind.Menu or ReadingAreaKind.Controls)&&SpatialStyle!="legacy";
+    public bool UsesSpatialLabels => !ManualOutput&&(Kind is ReadingAreaKind.Menu or ReadingAreaKind.Controls)&&SpatialStyle!="legacy";
 
     public CropRegion PresentationOutput()
     {
+        if(ManualOutput)return Output;
         if(UsesMapOverlay)return Source;
         var position=Appearance?.Position??"custom";if(position=="custom")return Output;if(position=="cover")return Source;
         var width=Output.Right-Output.Left;var height=Output.Bottom-Output.Top;
@@ -46,12 +48,16 @@ public sealed record ReadingArea(string Id, string Name, ReadingAreaKind Kind, C
             CoverEarly=false, Ride=true
         }
     };
+    public ReadingArea WithManualOutput(CropRegion output)=>Kind==ReadingAreaKind.Dialogue
+        ?this with{Output=Bound(output),Appearance=(Appearance??DefaultAppearance(Kind)) with{Position="custom"}}
+        :this with{Output=Bound(output),ManualOutput=true};
+
     public ReadingArea ResizeOutput(double factor)
     {
         if(!double.IsFinite(factor)||factor<=0)return this;
-        var current=PresentationOutput();var width=Math.Clamp((current.Right-current.Left)*factor,.03,1);var height=Math.Clamp((current.Bottom-current.Top)*factor,.03,1);
+        var current=Output;var width=Math.Clamp((current.Right-current.Left)*factor,.03,1);var height=Math.Clamp((current.Bottom-current.Top)*factor,.03,1);
         var left=Math.Clamp((current.Left+current.Right-width)/2,0,1-width);var top=Math.Clamp((current.Top+current.Bottom-height)/2,0,1-height);
-        return this with{Output=new(top,top+height,left,left+width),Appearance=(Appearance??DefaultAppearance(Kind)) with{Position="custom"}};
+        return WithManualOutput(new(top,top+height,left,left+width));
     }
     public ReadingArea WithFontSize(int size)=>this with{FontSize=Math.Clamp(size,14,48),Appearance=(Appearance??DefaultAppearance(Kind)) with{MatchSize=false}};
     public static CropRegion Bound(CropRegion r)
@@ -78,7 +84,7 @@ public sealed record ReadingArea(string Id, string Name, ReadingAreaKind Kind, C
         Appearance:new(Font:"noto",Backdrop:"rectangle",Align:"right",Vertical:"top",Outline:false,FadeMs:0));
     public static ReadingArea Notification()=>new(Guid.NewGuid().ToString("N"),"تنبيه / رسالة واردة",ReadingAreaKind.Notification,new(.65,.99,.68,.99),new(.40,.73,.68,.99),FontSize:28,DurationMs:6500,Appearance:new(Font:"tajawal",Align:"right",Vertical:"top"));
     public static ReadingArea MapCard()=>new(Guid.NewGuid().ToString("N"),"وصف المهمة بالخريطة",ReadingAreaKind.MapCard,new(.12,.36,.10,.49),new(.37,.64,.10,.49),Background:85,DurationMs:8000,AutoDetect:false,Appearance:new(Backdrop:"game",Align:"right",Vertical:"top"));
-    public static ReadingArea Restore(ReadingArea current){var preset=current.Kind switch{ReadingAreaKind.Phone=>current.Variant switch{"car"=>CarPhone(),"bike"=>BikePhone(),_=>Phone()},ReadingAreaKind.Notification=>Notification(),ReadingAreaKind.Tip=>Tip(),ReadingAreaKind.Instructions=>Instructions(),ReadingAreaKind.MapCard=>MapCard(),ReadingAreaKind.Menu=>Menu(),ReadingAreaKind.Controls=>Controls(),_=>new ReadingArea("dialogue","الحوار",ReadingAreaKind.Dialogue,new(.80,.918,.10,.90),new(.585,.785,.10,.90),FontSize:32,Background:72,Appearance:new(Position:"custom"))};return current with{Source=preset.Source,Output=preset.Output,Appearance=(current.Appearance??preset.Appearance??new()) with{Position=preset.Appearance?.Position??"custom"}};}
+    public static ReadingArea Restore(ReadingArea current){var preset=current.Kind switch{ReadingAreaKind.Phone=>current.Variant switch{"car"=>CarPhone(),"bike"=>BikePhone(),_=>Phone()},ReadingAreaKind.Notification=>Notification(),ReadingAreaKind.Tip=>Tip(),ReadingAreaKind.Instructions=>Instructions(),ReadingAreaKind.MapCard=>MapCard(),ReadingAreaKind.Menu=>Menu(),ReadingAreaKind.Controls=>Controls(),_=>new ReadingArea("dialogue","الحوار",ReadingAreaKind.Dialogue,new(.80,.918,.10,.90),new(.585,.785,.10,.90),FontSize:32,Background:72,Appearance:new(Position:"custom"))};return current with{Source=preset.Source,Output=preset.Output,ManualOutput=preset.ManualOutput,Appearance=(current.Appearance??preset.Appearance??new()) with{Position=preset.Appearance?.Position??"custom"}};}
     public static ReadingArea Controls()=>new(Guid.NewGuid().ToString("N"),"تعليمات الأزرار يمين الشاشة",ReadingAreaKind.Controls,new(.40,.98,.70,.99),new(.40,.98,.44,.69),Enabled:false,FontSize:28,DurationMs:2000,Appearance:new(Font:"tajawal",Backdrop:"none",Align:"right",Vertical:"top",MatchSize:true),AutoDetect:false);
     public static ReadingArea Menu() => new(Guid.NewGuid().ToString("N"),"القائمة",ReadingAreaKind.Menu,
         new(.01,.99,.01,.99),new(.01,.99,.01,.99),Background:100,DurationMs:6000,Appearance:new(Backdrop:"source",Align:"right",Vertical:"top",Position:"cover"));

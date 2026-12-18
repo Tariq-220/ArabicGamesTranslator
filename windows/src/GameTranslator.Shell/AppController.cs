@@ -95,6 +95,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         settings = settingsStore.Load();
         var ready = accountId is not null && console is not null && tv is not null && store.Load<string>(StoreKeys.TvKey) is not null;
         step = OnboardingStep.Done;
+        server.TvPresentationEnabled=!DesktopOnly;
         server.ClientsChanged += OnClientsChanged;
         server.CoverRequested+=box=>post(()=>LiveCoverShown?.Invoke(box));
         _ = Task.Run(async () =>
@@ -311,6 +312,16 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     }
 
     public Task<IReadOnlyList<LgTv>> DiscoverTvsAsync() => services.DiscoverTvsAsync();
+
+    // Android TV reconnects to its saved PC address. Only reopen a stored LG/Tizen keeper;
+    // never re-pair or overwrite a saved endpoint simply because the user opens the source.
+    public async Task ListenForSavedScreenAsync()
+    {
+        try { await StartServerAsync(); }
+        catch (SocketException) { return; }
+        if (tv is not null && TvClients == 0 && tv.Brand != TvBrand.AndroidTv) keeper?.Reconnect();
+    }
+
 
     public async Task<string?> PairScreenCodeAsync(string code,CancellationToken token=default){
         await StartServerAsync();var host=await TvCodePairing.ConnectAsync(code,ServerPort,token);if(host is null)return null;
@@ -1149,7 +1160,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private void StopAreaSession()
     {
         ReadingAreaSession? previous;
-        lock(areaPresentationGate){previous=areaSession;areaSession=null;capturePicture=null;tvCaptions.Clear();}
+        lock(areaPresentationGate){previous=areaSession;areaSession=null;capturePicture=null;tvCaptions.Clear();areaPresentationRevisions.Clear();}
         previous?.Dispose();
         ClearAreas();
     }
@@ -1169,6 +1180,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         current.Caption+=caption=>{
             lock(areaPresentationGate){
                 if(!ReferenceEquals(areaSession,current))return;
+                if(areaPresentationRevisions.TryGetValue(caption.Id,out var revision)&&revision>=caption.Revision)return;
+                areaPresentationRevisions[caption.Id]=caption.Revision;
                 var picture=capturePicture;
                 if(caption.Clear){
                     tvCaptions.Remove(caption.Id);server.SendArea(caption);
@@ -1306,6 +1319,17 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     }
     public Task<string> TestSavedDeepLTranslationAsync() =>
         CreateSavedDeepLTranslator().TranslateAsync("Open the door.");
+    public bool DesktopOnly
+    {
+        get=>store.Load<bool>("desktop-only-v1");
+        set{
+            if(value==DesktopOnly)return;
+            store.Save("desktop-only-v1",value);
+            server.TvPresentationEnabled=!value;
+            if(value){server.Clear();server.ClearAreas();server.ClearScreen();}
+            Changed(nameof(DesktopOnly));
+        }
+    }
     public bool DesktopOverlayEnabled {get=>store.Load<bool>("DesktopOverlayEnabled");set=>store.Save("DesktopOverlayEnabled",value);}
     public bool ReadingRecoveryApplied {get=>store.Load<bool>("ReadingRecoveryV1");set=>store.Save("ReadingRecoveryV1",value);}
     public int ArabicEngineChoice { get => store.Load<int>("ArabicEngineChoice"); set => store.Save("ArabicEngineChoice",value); }
@@ -1419,6 +1443,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
 
     private readonly FrameSampleGate frameSampling=new();
     private TextBox? capturePicture;
+    private readonly Dictionary<string,long> areaPresentationRevisions=new(StringComparer.Ordinal);
     private readonly Dictionary<string,(AreaCaption Source,AreaCaption Output,TextBox? Picture)> tvCaptions=new(StringComparer.Ordinal);
     private (int width,int height) pictureSize;
     private long lastPictureCheck;
@@ -1476,7 +1501,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         {
             // 8787 başka bir uygulamada; TV'ye adres her seferinde bildirildiği için herhangi bir boş port olur.
             server.ClientsChanged -= OnClientsChanged;
-            server = new SubtitleServer(0);
+            server = new SubtitleServer(0){TvPresentationEnabled=!DesktopOnly};
             server.ClientsChanged += OnClientsChanged;
             ServerPort = await server.StartAsync();
         }
