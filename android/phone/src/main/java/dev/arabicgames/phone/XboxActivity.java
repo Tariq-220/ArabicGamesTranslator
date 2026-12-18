@@ -26,7 +26,7 @@ public final class XboxActivity extends Activity {
  private boolean pending,resumed,destroyed,toolsOpen;private int requestId;private long audioAt,pendingAt,nextUiRefresh,videoMissingAt;
  private boolean lockEligible;
  private long wakeRecoveryUntil,lastXboxProbe,nextFrameAt,lockTransitionUntil;
- private boolean drainingFrame;
+ private boolean drainingFrame,pollLocked;
  private static final String XBOX_REMOTE_PLAY="https://www.xbox.com/remoteplay";
  private Button retryXbox;
  private final Handler ui=Build.VERSION.SDK_INT>=28?Handler.createAsync(Looper.getMainLooper()):new Handler(Looper.getMainLooper());
@@ -61,14 +61,19 @@ public final class XboxActivity extends Activity {
  }
  private final Runnable poll=new Runnable(){public void run(){
   if(destroyed||browser==null)return;
-  if(!resumed&&!lockedSession()&&!(toolsOpen&&Status.translatorUiVisible)){
+  boolean locked=lockedSession();
+  if(!resumed&&!locked&&!(toolsOpen&&Status.translatorUiVisible)){
    if(lockedWake!=null)pauseForBackground();
    if(toolsOpen)ui.postDelayed(this,300);
    return;
   }
-  if(pending&&SystemClock.elapsedRealtime()-pendingAt>=1200){pending=false;drainingFrame=false;requestId++;PipelineMetrics.captureTimeouts.incrementAndGet();Status.message="تأخرت قراءة فيديو Xbox؛ أُعيد طلب إطار حديث.";}
+  // An awake encode may finish late (or never) after lock. Invalidate it even
+  // if the power broadcast arrives after this poll, and also refresh on wake.
+  if(locked!=pollLocked){
+   pollLocked=locked;requestId++;pending=false;drainingFrame=false;nextFrameAt=0;
+  }
   long now=SystemClock.elapsedRealtime();
-  boolean locked=lockedSession();
+  if(pending&&now-pendingAt>=1200){pending=false;drainingFrame=false;requestId++;PipelineMetrics.captureTimeouts.incrementAndGet();Status.message="تأخرت قراءة فيديو Xbox؛ أُعيد طلب إطار حديث.";}
   if(!locked&&Status.translatorUiVisible&&now>=nextUiRefresh){
    nextUiRefresh=now+125;
    String connection=Status.clients>0?"شاشات متصلة: "+Status.clients:"لا توجد شاشة متصلة";
@@ -80,9 +85,11 @@ public final class XboxActivity extends Activity {
   caption.setVisibility(!ReadingOptions.showCaptions(XboxActivity.this)||arabic.isEmpty()||placed!=null&&!placed.optBoolean("clear")?View.GONE:View.VISIBLE);
    if(now-audioAt>700){applyAudio();audioAt=now;}
   }
-  boolean canRead=reading.active()&&ReadingOptions.translationEnabled(XboxActivity.this)&&CaptureService.acceptsDirect();
+  long readRetryMs=reading.active()&&ReadingOptions.translationEnabled(XboxActivity.this)
+      ?CaptureService.xboxRetryMs(now):-1;
+  boolean canRead=readRetryMs==0;
   boolean editor=!locked&&ReadingCardsActivity.previewActive;
-  boolean statusOnly=!canRead&&!editor&&(resumed||locked)&&!drainingFrame&&now-lastXboxProbe>=1400;
+  boolean statusOnly=readRetryMs<0&&!editor&&(resumed||locked)&&!drainingFrame&&now-lastXboxProbe>=1400;
   if(!pending&&(statusOnly||canRead||editor)&&isXbox(browser.getUrl())){
    boolean drainOnly=drainingFrame&&now<nextFrameAt&&!editor;
    float[] captureBounds=drainOnly?null:CaptureService.dialogueBoundsForFrame();
@@ -101,7 +108,7 @@ public final class XboxActivity extends Activity {
     try{
      Object raw=new JSONTokener(value).nextValue();if(!(raw instanceof String))return;JSONObject frame=new JSONObject((String)raw);
      String frameStatus=frame.getString("status");
-     drainingFrame="WAIT_CAPTURE".equals(frameStatus)||frame.optBoolean("encoding");
+     drainingFrame=!locked&&("WAIT_CAPTURE".equals(frameStatus)||frame.optBoolean("encoding"));
      if(!statusOnly&&(drainingFrame||drainOnly)){
       ui.removeCallbacks(poll);
       ui.postDelayed(poll,drainingFrame?24:Math.max(16,nextFrameAt-SystemClock.elapsedRealtime()));
@@ -116,7 +123,19 @@ public final class XboxActivity extends Activity {
        videoMissingAt=0;wakeRecoveryUntil=0;
        double aspect=frame.optDouble("aspect",0);
        if(aspect>=.5&&aspect<=3&&aspect!=streamAspect){streamAspect=aspect;fitStream();}
-       String encoded=frame.getString("image");int comma=encoded.indexOf(',');if(comma>0&&encoded.length()<800000){byte[] bytes=Base64.decode(encoded.substring(comma+1),Base64.DEFAULT);if(reading.active()&&CaptureService.acceptsDirect())CaptureService.directJpeg(bytes,frame.optBoolean("full",false),0,frameRegion(frame),!locked,frame.optLong("ageMs"));else if(frame.optBoolean("full",false))PhoneVideoPreview.jpeg(bytes);}break;
+       boolean full=frame.optBoolean("full",false);
+       boolean admit=reading.active()&&CaptureService.acceptsDirect();
+       // No preview consumer while locked. If native backpressure changed while
+       // the WebView was encoding, drop the JPEG before doing any Base64 work.
+       if(admit||!locked&&full){
+        String encoded=frame.getString("image");int comma=encoded.indexOf(',');
+        if(comma>0&&encoded.length()<800000){
+         byte[] bytes=Base64.decode(encoded.substring(comma+1),Base64.DEFAULT);
+         if(admit)CaptureService.directJpeg(bytes,full,0,frameRegion(frame),!locked,frame.optLong("ageMs"));
+         else PhoneVideoPreview.jpeg(bytes);
+        }
+       }
+       break;
       case "WAIT_FRAME":case "WAIT_CAPTURE":videoMissingAt=0;break;
       case "CAPTURE_BLOCKED":Status.message="المشغّل يمنع قراءة الفيديو. جرّب مشاركة الشاشة إذا سمح بها النظام.";reading.stop();CaptureService.pauseDirect();updateButtons();break;
       case "WAIT_VIDEO":
@@ -133,7 +152,9 @@ public final class XboxActivity extends Activity {
     }catch(Exception e){Status.message="لم تصل صورة فيديو صالحة. افتح تفاصيل الترجمة من القائمة.";}
    });
   }
-  ui.postDelayed(this,reading.active()?Math.max(captureDelay(),nextFrameAt-now):ReadingCardsActivity.previewActive&&!locked?125:200);
+  long nextPoll=reading.active()?XboxFramePacing.nextPoll(captureDelay(),nextFrameAt-now,
+      pending||editor?-1:readRetryMs):editor?125:200;
+  ui.postDelayed(this,nextPoll);
  }};
  private static float[] frameRegion(JSONObject frame){org.json.JSONArray bounds=frame.optJSONArray("dialogueBounds");if(bounds==null||bounds.length()!=4)return null;float[] out=new float[4];for(int i=0;i<4;i++){out[i]=(float)bounds.optDouble(i,Float.NaN);if(!Float.isFinite(out[i])||out[i]<0||out[i]>1)return null;}return out[2]>.01&&out[3]>.01&&out[0]+out[2]<=1.001&&out[1]+out[3]<=1.001?out:null;}
  private int captureDelay(){

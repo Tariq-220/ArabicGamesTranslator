@@ -66,7 +66,8 @@ public final class CaptureService extends Service {
  private long lastCropAt;
  private final DialogueWorkQueue localQueue=new DialogueWorkQueue();private volatile long lastLocalOcr;
  private boolean isLocal(){return engine!=null&&(AiPreferences.NATIVE.equals(engine.provider)||AiPreferences.LOCAL.equals(engine.provider));}
- private boolean localOcrAllowed(){return SystemClock.elapsedRealtime()-lastLocalOcr>=(isLocal()?LocalTiming.interval(this):ReadingOptions.captureMs(this));}
+ private int localOcrInterval(){return isLocal()?LocalTiming.interval(this):ReadingOptions.captureMs(this);}
+ private boolean localOcrAllowed(){return SystemClock.elapsedRealtime()-lastLocalOcr>=localOcrInterval();}
  private final SubtitleGate gate=new SubtitleGate();
  private volatile AiPreferences.Config engine;
  private volatile float[] primaryRegion;private ByteBuffer ps5DialoguePixels;private PhoneAreas areas;private final java.util.concurrent.ExecutorService areaWorker=java.util.concurrent.Executors.newFixedThreadPool(2);
@@ -240,6 +241,12 @@ public final class CaptureService extends Service {
  static boolean xboxSessionAvailable(){
   CaptureService service=current;
   return service!=null&&!service.closed&&service.directActive&&"xbox".equals(service.directSource);
+ }
+ // This is a scheduling hint only. The frame receiver still checks the real admission gate.
+ static long xboxRetryMs(long now){
+  CaptureService s=current;
+  if(apiTestActive||s==null||s.closed||!s.directActive||!"xbox".equals(s.directSource)||!s.ready)return -1;
+  return XboxFramePacing.admissionWait(now,s.lastLocalOcr,s.localOcrInterval(),s.busy.get());
  }
  static boolean acceptsDirect(){CaptureService s=current;return !apiTestActive&&s!=null&&!s.closed&&s.directActive&&!"ps5".equals(s.directSource)&&s.ready&&s.localOcrAllowed()&&!s.busy.get();}
  static void ps5Failed(){CaptureService s=current;if(s!=null&&"ps5".equals(s.directSource))s.ui.post(s::stopSelf);}
