@@ -29,9 +29,7 @@ public sealed class ReadingAreaEditor : UserControl
     public void SetAppearancePage(bool visible)=>changeAppearance?.Invoke(visible);
     private Action<bool>? changePreview;
     public void SetExpandedPreview(bool expanded)=>changePreview?.Invoke(expanded);
-    private readonly TextBlock previewSourceKey=new(){FontSize=12,Margin=new Thickness(6,2,6,2)};
-    private readonly TextBlock previewOutputKey=new(){FontSize=12,Margin=new Thickness(6,2,6,2)};
-    private readonly TextBlock previewSceneNote=new(){Text="مشهد توضيحي · بانتظار البث",FontSize=12,Foreground=Brushes.LightSteelBlue,Margin=new Thickness(6,2,6,2)};
+    private Border? sampleBadgeHolder;
     private readonly Canvas canvas=new(){Width=1280,Height=720,Background=new SolidColorBrush(Color.FromRgb(34,40,51)),ClipToBounds=true,FlowDirection=FlowDirection.LeftToRight};
     private readonly Image image=new(){Width=1280,Height=720,Stretch=Stretch.Fill,IsHitTestVisible=false};
     private readonly ComboBox list=new(){Tag="reading-area-choice",MinHeight=46,FontSize=16,Margin=new Thickness(3)};
@@ -148,8 +146,11 @@ public sealed class ReadingAreaEditor : UserControl
         body.SizeChanged+=(_,_)=>ResizeEditor();
 
         var exampleBrush=new ImageBrush(new BitmapImage(new Uri("pack://application:,,,/GameTranslator;component/Assets/dex-preview-scene.jpg"))){Stretch=Stretch.Fill};
-        canvas.Background=exampleBrush;
-        canvas.ToolTip="اسحب المربع أو مقابضه لتعديل مكانه.";
+        var sampleBadge=new Border{Background=new SolidColorBrush(Color.FromRgb(18,38,55)),BorderBrush=new SolidColorBrush(Color.FromRgb(65,104,133)),
+            BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(5),Padding=new Thickness(10,3,10,3),IsHitTestVisible=false,
+            Child=new TextBlock{Text="مشهد توضيحي · بانتظار البث",Foreground=new SolidColorBrush(Color.FromRgb(196,226,249)),FontSize=23}};
+        Canvas.SetTop(sampleBadge,22);Canvas.SetLeft(sampleBadge,26);
+        canvas.Background=exampleBrush;sampleBadgeHolder=sampleBadge;
         var placements=new StackPanel{Margin=new Thickness(0,6,0,0),Visibility=Visibility.Collapsed};
         placements.Children.Add(new TextBlock{Text="موضع الترجمة بالنسبة للنص الأصلي",Foreground=Brushes.White,FontWeight=FontWeights.SemiBold,Margin=new Thickness(4)});
         var positions=new UniformGrid{Rows=1};
@@ -180,6 +181,7 @@ public sealed class ReadingAreaEditor : UserControl
             placements.Visibility=appearanceActive&&!expanded?Visibility.Visible:Visibility.Collapsed;
 
             editorHeader.Visibility=expanded?Visibility.Collapsed:Visibility.Visible;
+            note.Visibility=expanded?Visibility.Collapsed:Visibility.Visible;
             demo.Visibility=expanded?Visibility.Collapsed:Visibility.Visible;
             sample.Visibility=!expanded&&demo.IsChecked==true?Visibility.Visible:Visibility.Collapsed;
             enlarge.Content=expanded?"إظهار إعدادات البطاقة":"تكبير المعاينة";
@@ -196,24 +198,13 @@ public sealed class ReadingAreaEditor : UserControl
         DockPanel.SetDock(appearanceSampleTitle,Dock.Top);picture.Children.Add(appearanceSampleTitle);
         DockPanel.SetDock(commands,Dock.Top);
         picture.Children.Add(commands);
-        var previewLegend=new WrapPanel{Tag="reading-preview-legend",Margin=new Thickness(0,0,0,2)};
-        previewLegend.Children.Add(previewSourceKey);
-        previewLegend.Children.Add(previewOutputKey);
-        previewLegend.Children.Add(previewSceneNote);
-        DockPanel.SetDock(previewLegend,Dock.Top);
-        picture.Children.Add(previewLegend);
-        var noteStyle=new Style(typeof(TextBlock));
-        var noNote=new Trigger{Property=TextBlock.TextProperty,Value=""};
-        noNote.Setters.Add(new Setter(VisibilityProperty,Visibility.Collapsed));
-        noteStyle.Triggers.Add(noNote);note.Style=noteStyle;
-        var previewNotice=new Border{Child=note};
-        previewNotice.SetBinding(VisibilityProperty,new System.Windows.Data.Binding(nameof(Visibility)){Source=commands});
-        DockPanel.SetDock(previewNotice,Dock.Top);
-        picture.Children.Add(previewNotice);
+        note.Text="اسحب المربع أو مقابضه. الأزرق يحدد القراءة، والبنفسجي يحدد مكان الترجمة.";
+        DockPanel.SetDock(note,Dock.Bottom);
+        picture.Children.Add(note);
         sample.Text="جيسون: افتح الباب، لوسيا. سنعود إلى المنزل.";
         sample.ToolTip="عدّل نص المعاينة";
         sample.Visibility=Visibility.Collapsed;
-        DockPanel.SetDock(sample,Dock.Top);
+        DockPanel.SetDock(sample,Dock.Bottom);
         picture.Children.Add(sample);
         DockPanel.SetDock(placements,Dock.Bottom);picture.Children.Add(placements);
         picture.Children.Add(new Viewbox{Tag="reading-preview-image",Stretch=Stretch.Uniform,Child=canvas});
@@ -586,26 +577,11 @@ public sealed class ReadingAreaEditor : UserControl
         y=a.Position switch{"above"=>y-h-4,"below"=>box.Bottom*720+4,"cover"=>y+((box.Bottom-box.Top)*720-h)/2,_=>y+(a.Vertical=="top"?0:a.Vertical=="center"?((box.Bottom-box.Top)*720-h)/2:(box.Bottom-box.Top)*720-h)};
         Canvas.SetLeft(visual,Math.Clamp(x,0,Math.Max(0,1280-w)));Canvas.SetTop(visual,Math.Clamp(y,0,Math.Max(0,720-h)));canvas.Children.Add(visual);
     }
-    private static Brush RegionColor(ReadingArea area,bool output)=>new SolidColorBrush(!area.Enabled
-        ?Color.FromRgb(129,146,163):output?Color.FromRgb(200,187,255):Color.FromRgb(168,202,255));
-    private void Render(){
-        canvas.Children.Clear();canvas.Children.Add(image);
-        previewSceneNote.Visibility=last is null?Visibility.Visible:Visibility.Collapsed;
-        var area=IsExpandedPreview?null:Selected;
-        previewSourceKey.Visibility=previewOutputKey.Visibility=area is null?Visibility.Collapsed:Visibility.Visible;
-        if(IsExpandedPreview||demo.IsChecked!=true)RenderLive();
-        if(area is null)return;
-        previewSourceKey.Text="━ مربع القراءة"+(dragOutput?"":" · قيد التعديل");
-        previewOutputKey.Text="┄ مربع ظهور الترجمة"+(dragOutput?" · قيد التعديل":"");
-        previewSourceKey.Foreground=RegionColor(area,false);
-        previewOutputKey.Foreground=RegionColor(area,true);
-        Draw(area,area.Source,false);Draw(area,area.Output,true);
-        if(demo.IsChecked==true)DrawPreview(area,sample.Text);
-    }
+    private void Render(){canvas.Children.Clear();canvas.Children.Add(image);if(last is null)canvas.Children.Add(sampleBadgeHolder!);if(IsExpandedPreview||demo.IsChecked!=true)RenderLive();if(IsExpandedPreview)return;foreach(var a in areas.Where(a=>a.Id==Selected?.Id)){Draw(a,a.Source,false);Draw(a,a.Output,true);}if(demo.IsChecked==true&&Selected is {} selectedArea)DrawPreview(selectedArea,sample.Text);}
     private void Draw(ReadingArea area,CropRegion bounds,bool output)
     {
         bool active=output==dragOutput;
-        Brush color=RegionColor(area,output);
+        Brush color=new SolidColorBrush(!area.Enabled?Color.FromRgb(129,146,163):output?Color.FromRgb(200,187,255):Color.FromRgb(168,202,255));
         double x=bounds.Left*1280,y=bounds.Top*720,w=(bounds.Right-bounds.Left)*1280,h=(bounds.Bottom-bounds.Top)*720;
         void Outline(Brush stroke,double thickness,Brush fill)
         {
@@ -615,6 +591,11 @@ public sealed class ReadingAreaEditor : UserControl
         }
         Outline(Brushes.Black,active?12:7,Brushes.Transparent);
         Outline(color,active?6:3,new SolidColorBrush(Color.FromArgb(active?(byte)24:(byte)0,30,130,165)));
+        var label=new Border{Background=Brushes.Black,BorderBrush=color,BorderThickness=new Thickness(2),
+            CornerRadius=new CornerRadius(6),Padding=new Thickness(8,3,8,3),IsHitTestVisible=false,
+            Child=new TextBlock{Text=area.Name+" · "+(output?"الظهور اليدوي المحفوظ":"القراءة")+(active?" · قيد التعديل":""),Foreground=Brushes.White,
+                FontSize=23,FontWeight=active?FontWeights.Bold:FontWeights.Normal,FlowDirection=FlowDirection.RightToLeft}};
+        Canvas.SetLeft(label,x+4);Canvas.SetTop(label,y>=40?y-38:y+5);canvas.Children.Add(label);
         if(!active)return;
         foreach(var p in Handles(bounds)){
             var square=new Rectangle{Width=19,Height=19,Fill=color,Stroke=Brushes.Black,StrokeThickness=3,IsHitTestVisible=false};
