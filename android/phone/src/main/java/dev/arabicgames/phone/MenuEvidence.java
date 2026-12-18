@@ -51,6 +51,38 @@ final class MenuEvidence {
     }
 
     private static String key(String source){return CaptionPolicy.key(source);}
+    private static final Set<String> GARAGE_OPTIONS=Set.of("repair","respray","register","sell");
+    private static final Set<String> GARAGE_TABS=Set.of("services","stolen vehicles");
+    private static final Map<String,String> GARAGE=Map.ofEntries(
+        Map.entry("services","الخدمات"),Map.entry("stolen vehicles","المركبات المسروقة"),
+        Map.entry("repair","إصلاح"),Map.entry("respray","إعادة الطلاء"),Map.entry("register","تسجيل"),
+        Map.entry("sell","بيع"),Map.entry("repaired","تم الإصلاح"),
+        Map.entry("repairs engine and collision damage","يصلح أضرار المحرك والتصادم"),
+        Map.entry("repair engine and collision damage","إصلاح أضرار المحرك والتصادم"));
+    static boolean garageOption(String source){return GARAGE_OPTIONS.contains(key(source));}
+    static String readyGarage(String source){return GARAGE.get(key(source));}
+    private static final Pattern GARAGE_TAB_WORDS=Pattern.compile("(?i)\\b(?:services|stolen vehicles)\\b");
+    private static final Pattern GARAGE_GLYPHS=Pattern.compile("(?i)(?:L1|R1|LB|RB|[✓✔🔒])");
+    static boolean menuGlyph(String token){return GARAGE_GLYPHS.matcher(token).matches();}
+    private static List<PhoneAreas.Row> garageRows(List<PhoneAreas.Row> rows,Function<PhoneAreas.Row,RectF> position){
+        boolean title=false,tab=false;
+        List<PhoneAreas.Row> options=new ArrayList<>(),matched=new ArrayList<>();
+        for(var row:rows){
+            RectF box=position.apply(row);
+            String name=key(row.source);
+            float y=box.centerY();
+            if(box.left>.24f||box.centerX()>=.31f)continue;
+            if(y<.19f&&"leonida auto world".equals(name))title=true;
+            if(y<.24f&&GARAGE_TABS.contains(name)){tab=true;matched.add(row);}
+            if(y>=.15f&&y<.64f&&GARAGE_OPTIONS.contains(name))options.add(row);
+            if(y>=.66f&&GARAGE.containsKey(name)&&!GARAGE_OPTIONS.contains(name)&&!GARAGE_TABS.contains(name))matched.add(row);
+        }
+        long distinct=options.stream().map(row->key(row.source)).distinct().count();
+        if(distinct<(title&&tab?1:title||tab?2:4)||!aligned(options,position))return List.of();
+        matched.addAll(options);
+        return matched;
+    }
+
 
     static List<PhoneAreas.Row> splitTabs(List<PhoneAreas.Row> rows,Function<PhoneAreas.Row,RectF> position){
         List<PhoneAreas.Row> separated=new ArrayList<>();
@@ -61,6 +93,20 @@ final class MenuEvidence {
                 if(!label.equals(row.source)&&CHEAT_TABS.contains(key(label))){
                     row.box.right=row.box.left+row.box.width()*label.length()/row.source.length();
                     row.source=label;
+                }
+            }
+            var garageTabs=GARAGE_TAB_WORDS.matcher(row.source);
+            if(position.apply(row).centerY()<.24f&&position.apply(row).centerX()<.31f&&garageTabs.find()){
+                String rest=GARAGE_GLYPHS.matcher(garageTabs.replaceAll("")).replaceAll("").trim();
+                if(rest.isEmpty()){
+                    garageTabs.reset();
+                    while(garageTabs.find()){
+                        RectF box=new RectF(row.box);
+                        box.left=row.box.left+row.box.width()*garageTabs.start()/row.source.length();
+                        box.right=row.box.left+row.box.width()*garageTabs.end()/row.source.length();
+                        separated.add(new PhoneAreas.Row(garageTabs.group(),box,row.background,row.foreground,false));
+                    }
+                    continue;
                 }
             }
             var matches=TAB_WORDS.matcher(row.source);
@@ -148,6 +194,8 @@ final class MenuEvidence {
     }
 
     static List<PhoneAreas.Row> select(List<PhoneAreas.Row> input, Function<PhoneAreas.Row, RectF> screenBox) {
+        List<PhoneAreas.Row> garage=garageRows(input,screenBox);
+        if(!garage.isEmpty())return garage;
         List<PhoneAreas.Row> sidebar = new ArrayList<>();
         List<PhoneAreas.Row> tabs = new ArrayList<>();
         List<PhoneAreas.Row> story = new ArrayList<>();

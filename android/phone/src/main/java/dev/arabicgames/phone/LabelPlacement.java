@@ -87,8 +87,13 @@ final class LabelPlacement {
     }
 
     static void picker(Context context, LinearLayout parent, JSONObject card, Runnable save) {
-        choice(context, parent, card, save, "موضع الترجمة", "labelPlacement",
-                new String[]{"beside", "overlay"}, new String[]{"بجانب النص · دون خلفية", "فوق النص · بلون الخلفية"});
+        if("menu".equals(card.optString("kind")))
+            choice(context, parent, card, save, "موضع الترجمة", "labelPlacement",
+                    new String[]{"beside", "overlay", "above"},
+                    new String[]{"بجانب النص · دون خلفية", "تغطية النص · بلون الخلفية", "أعلى النص · دون تغطيته"});
+        else
+            choice(context, parent, card, save, "موضع الترجمة", "labelPlacement",
+                    new String[]{"beside", "overlay"}, new String[]{"بجانب النص · دون خلفية", "فوق النص · بلون الخلفية"});
         choice(context, parent, card, save, "جهة الترجمة بجانب النص", "labelSide",
                 new String[]{"auto", "right", "left"}, new String[]{"تلقائي حسب المساحة", "فضّل يمين النص", "فضّل يسار النص"});
         choice(context, parent, card, save, "حجم الترجمة", "matchSize",

@@ -174,6 +174,7 @@ final class PhoneAreas implements AutoCloseable {
         token.charAt(0)=='['&&token.endsWith("]")))glyph=token.substring(1,token.length()-1);
     boolean button=controls&&BUTTON.matcher(glyph).matches()&&(!"ALR".contains(glyph)
         ||word==elements.get(0)||word==elements.get(elements.size()-1)||readyLabel(phrase.toString())!=null);
+    button=button||!controls&&MenuEvidence.menuGlyph(glyph);
     if(button||!bounds.isEmpty()&&rect.left-bounds.right>Math.max(rect.height(),bounds.height())*1.6f){
      addLabel(rows,image,phrase.toString(),bounds,false,controls);phrase.setLength(0);bounds.setEmpty();
     }
@@ -780,6 +781,8 @@ final class PhoneAreas implements AutoCloseable {
   };
  }
  private static String readyLabel(String source){
+  String garage=MenuEvidence.readyGarage(source);
+  if(garage!=null)return garage;
   switch(key(source)){
    case "select": return "اختيار";
    case "exit", "quit": return "خروج";
@@ -821,7 +824,7 @@ final class PhoneAreas implements AutoCloseable {
   float[] roi=readBounds(s);
   int width=s.frameWidth,height=s.frameHeight;
   boolean overlay=!s.detailMenu&&LabelPlacement.overlay(s.card);
-  String side=s.card.optString("labelSide","auto");
+  String side="above".equals(s.card.optString("labelPlacement"))?"above":s.card.optString("labelSide","auto");
   List<RectF> obstacles=new ArrayList<>();
   List<RectF> sources=new ArrayList<>();
   for(State other:states){
@@ -864,8 +867,16 @@ final class PhoneAreas implements AutoCloseable {
     if(textWidth>slot&&slot>0){size=Math.max(8,size*slot/textWidth);textWidth=slot;}
    }
    float labelWidth=overlay?Math.max(textWidth,source.width()):textWidth;
+   boolean garageSlot="menu".equals(s.card.optString("kind"))&&MenuEvidence.garageOption(row.source)
+       &&source.right<width*.20f&&source.centerY()<height*.64f;
+   if(garageSlot)obstacles.add(new RectF(width*.202f,source.top-size*.4f,width*.28f,source.bottom+size*.4f));
    boolean belowTab=upperTabs&&source.centerY()<height*.145f;
    RectF box=LabelPlacement.fit(source,labelWidth,size*1.6f,width,height,overlay&&!belowTab,belowTab?"below":s.detailMenu?"right":side,obstacles);
+   // On a narrow garage row the translated label can sit just beyond the lock/status slot.
+   if(box==null&&garageSlot&&!overlay&&!"above".equals(side)){
+    RectF beyondLock=new RectF(source.left,source.top,width*.28f,source.bottom);
+    box=LabelPlacement.fit(beyondLock,labelWidth,size*1.6f,width,height,false,"right",obstacles);
+   }
    if(box==null&&"controls".equals(s.card.optString("kind"))){
     size*=.83f;
     box=LabelPlacement.fit(source,Math.min(labelWidth*.83f,width*.18f),size*1.6f,width,height,false,"above",obstacles);
