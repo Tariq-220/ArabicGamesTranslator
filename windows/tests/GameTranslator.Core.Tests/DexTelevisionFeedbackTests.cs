@@ -51,6 +51,68 @@ public sealed class DexTelevisionFeedbackTests
     }
 
     [Fact]
+    public async Task ProvenMapSelectionClearsTheVisibleTaskBeforeWaitingForTheNewProviderResult()
+    {
+        static Reading Read(string title,string body)=>new([
+            new(title,new(.08,.10,.80,.15)),
+            new(body,new(.08,.22,.85,.35)),
+            new("GOAL",new(.08,.51,.33,.58)),
+            new("$14,600",new(.72,.51,.94,.58))
+        ]);
+        var before=Read("MEET WITH ABE","Follow the old trail near the harbor.");
+        var after=Read("TAKE OUT KITTY LITTER","Find the cooking equipment inside the lab.");
+        var reader=new MutableMapReader{Current=before};
+        var engine=new DelayedMapEngine();
+        var frame=Frame.Blank(480,320);
+        var area=ReadingArea.MapCard() with {MapStyle="overlay",Source=new(0,1,0,1),IntervalMs=16};
+        long at=100;
+        using var session=new ReadingAreaSession([area],()=>reader,engine,()=>at,game:"GTA6"){ReuseIdenticalFrames=false};
+        session.SetTiming(new(SettleMs:0));
+        var first=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cleared=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var latest=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        session.Caption+=caption=>{
+            if(caption.Clear)cleared.TrySetResult();
+            else if(caption.Text.Contains("قديم"))first.TrySetResult();
+            else if(caption.Text.Contains("الجديدة"))latest.TrySetResult();
+        };
+        await session.ProcessAsync(frame);
+        await first.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        session.SetTiming(new(SettleMs:200));
+        reader.Current=after;at=300;
+        await session.ProcessAsync(frame);
+        await cleared.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        // If the canceled previous task is just finishing, the next frame may
+        // trigger the new task. In either case old text must already be cleared.
+        Assert.False(latest.Task.IsCompleted);
+        engine.ReleaseNew.TrySetResult();
+        for(int n=0;n<12&&!latest.Task.IsCompleted;n++){
+            at+=30;await session.ProcessAsync(frame);await Task.Delay(15);
+        }
+        await latest.Task.WaitAsync(TimeSpan.FromSeconds(3));
+    }
+
+    private sealed class MutableMapReader:ITextReader
+    {
+        public required Reading Current {get;set;}
+        public string Read(Frame frame)=>Current.Text;
+        public Reading ReadSpatial(Frame frame)=>Current;
+    }
+
+    private sealed class DelayedMapEngine:ITextTranslator
+    {
+        public TaskCompletionSource ReleaseNew {get;}=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public async Task<string> TranslateAsync(string text,CancellationToken ct=default)
+        {
+            if(text.Contains("equipment")){
+                await ReleaseNew.Task.WaitAsync(ct);
+                return "وجدنا المعدات الجديدة في المختبر.";
+            }
+            return "نتبع المسار القديم قرب الميناء.";
+        }
+    }
+
+    [Fact]
     public void NotificationUsesRoundedAlphaPlateAndHonorsBelowWithoutChangingItsText()
     {
         var roi=new TextBox(.65,.52,.98,.75);
