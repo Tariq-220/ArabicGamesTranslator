@@ -174,7 +174,7 @@ public static class ScreenRenderer
                 ("01-quick",5,1366,750,false),("02-first-run",5,1366,750,true),
                 ("03-cards",2,1366,750,false),("04-engines",1,1366,750,false),
                 ("05-connection",3,1366,750,false),("06-settings",4,1366,750,false),
-                ("07-cards-compact",2,1090,650,false)}){
+                ("07-cards-compact",2,1090,650,false),("08-quick-compact",5,1090,650,false)}){
                 XboxTestWindow? window=null;
                 try{
                 var controller=Demo(OnboardingStep.Done);
@@ -192,7 +192,27 @@ public static class ScreenRenderer
                 window.Show();window.UpdateLayout();
                 if(!original.Areas.SequenceEqual(controller.CaptureReadingLayout().Areas))throw new InvalidOperationException($"Review case {name}: startup changed the saved card fixture.");
                 if(!LogicalElements(grid).Any(x=>Equals(x.Tag,"connection-status")&&x.IsVisible))throw new InvalidOperationException("Status bar missing.");
-                if(index==5&&!LogicalElements(grid).Any(x=>Equals(x.Tag,"quick-open-source")&&x.IsVisible))throw new InvalidOperationException("Quick source is not visible.");
+                FrameworkElement Tagged(string tag)=>LogicalElements(grid).Single(x=>Equals(x.Tag,tag));
+                Rect Bounds(FrameworkElement x)=>x.TransformToAncestor(grid).TransformBounds(new Rect(x.RenderSize));
+                void AssertSeparate(string first,string other){
+                    var a=Tagged(first);var b=Tagged(other);
+                    if(!a.IsVisible||!b.IsVisible||Bounds(a).Width<20||Bounds(b).Width<20)throw new InvalidOperationException($"Review case {name}: {first} or {other} was not laid out.");
+                    var intersect=Rect.Intersect(Bounds(a),Bounds(b));
+                    if(!intersect.IsEmpty&&intersect.Width>2&&intersect.Height>2)throw new InvalidOperationException($"Review case {name}: {first} overlaps {other} ({intersect.Width:0}px × {intersect.Height:0}px).");
+                }
+                if(index==5){
+                    AssertSeparate("quick-action-column","quick-session-column");
+                    foreach(var tag in new[]{"quick-open-source","translation-start"}){
+                        var button=Tagged(tag);var pos=Bounds(button);
+                        if(!button.IsVisible||pos.Width<40||pos.Height<20||pos.Left<0||pos.Right>grid.ActualWidth||pos.Top<0||pos.Bottom>grid.ActualHeight)
+                            throw new InvalidOperationException($"Review case {name}: essential button {tag} is clipped or hidden.");
+                    }
+                }
+                if(index==2){
+                    AssertSeparate("reading-video-panel","reading-inspector");
+                    var bounds=Bounds(Tagged("reading-video-panel"));
+                    if(bounds.Height<185||bounds.Width<270)throw new InvalidOperationException($"Review case {name}: the reading preview is too small.");
+                }
                 var bitmap=new RenderTargetBitmap((int)window.ActualWidth,(int)window.ActualHeight,96,96,PixelFormats.Pbgra32);
                 bitmap.Render(window);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));
                 using(var file=File.Create(Path.Combine(folder,name+".png")))png.Save(file);

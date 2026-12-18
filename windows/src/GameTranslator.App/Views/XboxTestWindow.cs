@@ -266,17 +266,17 @@ public sealed class XboxTestWindow : Window
         var surface=Ink(18,28,40);var edge=Ink(40,57,73);var muted=Ink(163,180,197);var mint=Ink(154,241,211);
         Border Surface(UIElement child,double padding=10)=>new(){Child=child,Padding=new Thickness(padding),Background=surface,BorderBrush=edge,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(12)};
         var title=new StackPanel();
-        title.Children.Add(Label("ديكس لترجمة الألعاب",21));
+        title.Children.Add(new TextBlock{Text="ديكس لترجمة الألعاب",FontSize=19,FontWeight=FontWeights.SemiBold,Margin=new Thickness(4,2,4,1)});
         var buildLine=Label("DEX  /  WINDOWS   ·   ",12);
         buildLine.Inlines.Add(new System.Windows.Documents.Run(ArabicRelease.Version){FontFamily=new FontFamily("Segoe UI"),FlowDirection=FlowDirection.LeftToRight,Language=System.Windows.Markup.XmlLanguage.GetLanguage("en-US"),Tag="release-version"});
-        buildLine.Foreground=mint;title.Children.Add(buildLine);
+        buildLine.Foreground=mint;buildLine.Margin=new Thickness(4,0,4,3);title.Children.Add(buildLine);
         var brand=new DockPanel{LastChildFill=true};
-        var logo=new Image{Source=Icon,Width=40,Height=40,Margin=new Thickness(9,0,4,0)};
+        var logo=new Image{Source=Icon,Width=34,Height=34,Margin=new Thickness(9,0,4,0)};
         DockPanel.SetDock(logo,Dock.Left);brand.Children.Add(logo);brand.Children.Add(title);
         shell.Children.Add(Surface(brand,5));
         updateLabel.Tag="update-status";connectionBar.Tag="connection-status";
         start.Background=mint;start.Foreground=Ink(18,55,37);start.MinHeight=40;start.MinWidth=115;start.Padding=new Thickness(10,4,10,4);
-        var toolbar=new DockPanel{LastChildFill=true,Margin=new Thickness(0,8,0,8)};
+        var toolbar=new DockPanel{LastChildFill=true,Margin=new Thickness(0,6,0,5)};
         var commands=new WrapPanel();DockPanel.SetDock(commands,Dock.Right);toolbar.Children.Add(commands);
 
         var titleArea=new StackPanel();var pageName=Label("منطقة القراءة",22);titleArea.Children.Add(pageName);
@@ -440,17 +440,21 @@ public sealed class XboxTestWindow : Window
             appearance.Children.Add(rollback);
         }
         tabs.Items.Add(new TabItem{Header="⑤ السجل والتحديث",Padding=new Thickness(12),MinHeight=52,Content=new ScrollViewer{Tag="setup-scroll",Content=appearance,VerticalScrollBarVisibility=ScrollBarVisibility.Visible}});
-        var quickBody=new StackPanel{Margin=new Thickness(2)};
-        var quickGrid=new Grid();
+        var quickBody=new Grid{Margin=new Thickness(2)};
+        var quickGrid=new Grid{Tag="quick-layout",FlowDirection=FlowDirection.RightToLeft};
         quickGrid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
         quickGrid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(238)});
-        var quickMain=new StackPanel{Margin=new Thickness(0,0,10,0)};
-        quickGrid.Children.Add(quickMain);
+        var quickMain=new StackPanel();
+        var quickMainHost=new DockPanel{Tag="quick-action-column",Margin=new Thickness(0,0,10,0)};
+        Grid.SetColumn(quickMainHost,0);
+        quickGrid.Children.Add(quickMainHost);
         var quickSide=new StackPanel();
-        Grid.SetColumn(quickSide,1);quickGrid.Children.Add(Surface(quickSide,10));
+        var quickSideCard=Surface(quickSide,10);
+        quickSideCard.Tag="quick-session-column";
+        Grid.SetColumn(quickSideCard,1);quickGrid.Children.Add(quickSideCard);
         quickBody.Children.Add(quickGrid);
         var quickInfo=Label("",14);var quickEngineState=Label("",13);var quickTvState=Label("",13);
-        var sourceKinds=new ComboBox{MinHeight=37,Margin=new Thickness(4),MaxWidth=380,
+        var sourceKinds=new ComboBox{MinHeight=32,Margin=new Thickness(3),MaxWidth=280,
             ItemsSource=new[]{"Xbox Remote Play","PS5 Remote Play","نافذة بث خارجية"}};
         var saveSource=controller.Settings.DesktopWindowName??"";
         sourceKinds.SelectedIndex=controller.PreferPlayStation?1:saveSource.Length>0&&!saveSource.Contains("Xbox",StringComparison.OrdinalIgnoreCase)?2:0;
@@ -482,13 +486,15 @@ public sealed class XboxTestWindow : Window
             finally{openingSource=false;}
         });
         sourceOpen.Tag="quick-open-source";
-        void CompactButton(Button b){b.MinHeight=38;b.FontSize=14;b.Padding=new Thickness(10,5,10,5);}
+        void CompactButton(Button b){b.MinHeight=33;b.FontSize=13;b.Padding=new Thickness(8,3,8,3);b.Margin=new Thickness(3);}
         CompactButton(sourceOpen);sourceOpen.Background=mint;sourceOpen.Foreground=Ink(18,55,37);
         Border QuickRow(string name,TextBlock value,params UIElement[] children){
             var content=new StackPanel();
-            content.Children.Add(Label(name,18));content.Children.Add(value);
+            var heading=new TextBlock{Text=name,FontSize=16,FontWeight=FontWeights.SemiBold,Margin=new Thickness(4,1,4,1)};
+            value.Margin=new Thickness(4,0,4,2);value.Foreground=muted;
+            content.Children.Add(heading);content.Children.Add(value);
             var row=new WrapPanel();foreach(var child in children)row.Children.Add(child);content.Children.Add(row);
-            var frame=Surface(content,8);frame.Margin=new Thickness(0,0,0,8);return frame;
+            var frame=Surface(content,6);frame.Margin=new Thickness(0,0,0,6);return frame;
         }
         quickMain.Children.Add(QuickRow("١ · مصدر اللعبة",quickInfo,sourceKinds,sourceOpen,externalBox));
         ChangeSourceUi();
@@ -528,15 +534,18 @@ public sealed class XboxTestWindow : Window
         quickMain.Children.Add(tvCard);
         var quickStart=Row();quickStart.Children.Add(start);
         quickStart.Children.Add(Label("يفتح المحرك المحفوظ مباشرة؛ الاختبار اختياري.",13));
-        quickMain.Children.Add(Surface(quickStart,5));
-        quickSide.Children.Add(Label(firstRun?"إعداد أول مرة":"جلسة اللعب",19));
+        var launchPanel=Surface(quickStart,4);
+        launchPanel.Margin=new Thickness(0,5,0,0);launchPanel.Background=Ink(22,47,43);launchPanel.BorderBrush=Ink(48,87,75);
+        DockPanel.SetDock(launchPanel,Dock.Bottom);quickMainHost.Children.Add(launchPanel);
+        quickMainHost.Children.Add(new ScrollViewer{Tag="quick-rows",Content=quickMain,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
+        quickSide.Children.Add(new TextBlock{Text=firstRun?"إعداد أول مرة":"جلسة اللعب",FontSize=17,FontWeight=FontWeights.SemiBold,Margin=new Thickness(4,2,4,1)});
         quickSide.Children.Add(Label(firstRun?"افتح المصدر، اضبط المحرك، ثم اربط الشاشة. تظل الخطوات هنا.":"اختَر المصدر ثم شغّل الترجمة بإعداداتك الحالية.",13));
         var sceneAsset=new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/GameTranslator;component/Assets/dex-preview-scene.jpg"));
         quickSide.Children.Add(new Image{Source=sceneAsset,Stretch=Stretch.Uniform,MaxHeight=150,Margin=new Thickness(4,6,4,6)});
         quickSide.Children.Add(Label("الصورة توضيحية. لمعاينة التقاط اللعبة افتح مناطق القراءة.",12));
         var quickReadingButton=Button("فتح مناطق القراءة",()=>tabs.SelectedItem=readingTab);CompactButton(quickReadingButton);quickSide.Children.Add(quickReadingButton);
         quickSide.Children.Add(largePreview);
-        var quickPage=new TabItem{Header="التشغيل السريع",Content=new ScrollViewer{Content=quickBody,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}};
+        var quickPage=new TabItem{Header="التشغيل السريع",Content=quickBody};
         tabs.Items.Add(quickPage);
         void RefreshQuick(){
             quickInfo.Text=sourceState.Text;
@@ -595,10 +604,13 @@ public sealed class XboxTestWindow : Window
         watch.Tick+=(_,_)=>{UpdateConnectionBar();RefreshQuick();};
         if(!preview)Loaded+=(_,_)=>watch.Start();
         Closed+=(_,_)=>watch.Stop();
-        live.Children.Add(new ScrollViewer{Content=status,MaxHeight=36,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,PanningMode=PanningMode.VerticalOnly});
+        var diagnostics=new DockPanel();
         var livePreview=new StackPanel();livePreview.Children.Add(timing);livePreview.Children.Add(Card(source));livePreview.Children.Add(Card(translated));
-        // Source and translated were inside cards in the former flat list.
-        live.Children.Add(new Expander{Header="النص المقروء والترجمة — تفاصيل الجلسة",Content=new ScrollViewer{Content=livePreview,MaxHeight=170,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,PanningMode=PanningMode.VerticalOnly},IsExpanded=false,Foreground=Brushes.White});
+        var details=new Expander{Header="تفاصيل الجلسة",MaxWidth=480,MinWidth=118,Content=new ScrollViewer{Content=livePreview,MaxHeight=160,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,PanningMode=PanningMode.VerticalOnly},IsExpanded=false,Foreground=Brushes.White};
+        DockPanel.SetDock(details,Dock.Left);diagnostics.Children.Add(details);
+        status.FontSize=12;status.Margin=new Thickness(4,2,4,2);
+        diagnostics.Children.Add(new ScrollViewer{Content=status,MaxHeight=30,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+        live.Children.Add(diagnostics);
         live.Children.Add(Surface(states,3));
         Grid.SetRow(live,3);shell.Children.Add(live);
         Content=shell;UpdateConnectionBar();RefreshQuick();
