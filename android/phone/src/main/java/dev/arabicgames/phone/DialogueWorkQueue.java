@@ -3,6 +3,7 @@ package dev.arabicgames.phone;
 import java.util.ArrayDeque;
 /** One inference and up to four distinct replies in order. A newer reply does not invalidate the running one. */
 final class DialogueWorkQueue {
+ private static final long MAX_QUEUE_AGE_MS=2500;
  static final class Job {final String source,ready,origin;final int generation;final long captured,readDone;boolean cancelled;Job(String s,int g,long c,long r,String ready,String origin){source=s;generation=g;captured=c;readDone=r;this.ready=ready;this.origin=origin;}}
  private Job running;private final ArrayDeque<Job> pending=new ArrayDeque<>();
  private static boolean same(String a,String b){return dev.arabicgames.SubtitleGate.fingerprint(a).equals(dev.arabicgames.SubtitleGate.fingerprint(b));}
@@ -14,11 +15,16 @@ final class DialogueWorkQueue {
   while(!pending.isEmpty()){
    Job oldest=pending.peekFirst();
    long age=now-oldest.readDone;
-   if(age<2500)return take();
+   if(age<MAX_QUEUE_AGE_MS)return take();
    pending.removeFirst();
    PipelineMetrics.superseded.incrementAndGet();
   }
   return null;
+ }
+
+ /** Recheck age after crossing into the executor: native area work shares that worker. */
+ synchronized boolean canStartLive(Job job,long now,long maxCaptionAgeMs){
+  return current(job)&&now-job.readDone<MAX_QUEUE_AGE_MS&&now-job.captured<=maxCaptionAgeMs;
  }
 
  synchronized boolean working(){return running!=null||!pending.isEmpty();}

@@ -135,6 +135,27 @@ public class DialogueFlow090Test {
    assertTrue(Status.arabic.contains("اتبع هذا الطريق"));
   }finally{controller.destroy();}
  }
+ @Test public void staleReservedDialogueDoesNotReachTheProviderBeforeAFreshLine()throws Exception{withProvider(200,(service,calls,relay)->{
+  ExecutorService worker=ReflectionHelpers.getField(service,"aiWorker");
+  CountDownLatch started=new CountDownLatch(1),release=new CountDownLatch(1);
+  worker.execute(()->{started.countDown();try{release.await();}catch(InterruptedException interrupted){Thread.currentThread().interrupt();}});
+  try{
+   assertTrue(started.await(2,TimeUnit.SECONDS));
+   float[] roi=ReadingCards.primary(context);
+   var old=new DialogueRegion.Selection("Lucia: Turn left behind the purple garage.","selected",1,1,null,true);
+   service.processRecognized(old.text,old,800,110,roi,SystemClock.elapsedRealtime(),0);
+   DialogueWorkQueue queue=ReflectionHelpers.getField(service,"localQueue");
+   assertTrue(queue.working());
+   org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(2550));
+   var fresh=new DialogueRegion.Selection("Lucia: The purple bicycle is behind the station.","selected",1,1,null,true);
+   service.processRecognized(fresh.text,fresh,800,110,roi,SystemClock.elapsedRealtime(),0);
+   release.countDown();
+   await(()->!Status.arabic.isEmpty());
+   assertEquals(1,calls.get());
+   assertEquals(fresh.text,Status.source);
+   assertTrue(PipelineLog.snapshot(context).toString().contains("expired_before_inference"));
+  }finally{release.countDown();}
+ });}
  @Test public void providerFailureAndRetryWaitAreVisibleWithoutLeakingKeysOrRepeatingRequests()throws Exception{withProvider(429,(service,calls,relay)->{
   float[] roi=ReadingCards.primary(context);var selected=new DialogueRegion.Selection("Lucia: The purple bicycle is behind the station.","selected",1,1,null,true);service.processRecognized(selected.text,selected,800,110,roi,SystemClock.elapsedRealtime(),0);await(()->PipelineLog.snapshot(context).toString().contains("request_failed"));await(()->ReflectionHelpers.<Long>getField(service,"cloudRetryAfter")>0);String log=PipelineLog.snapshot(context).toString();assertTrue(log.contains("429"));assertFalse(log.contains("dummy-provider-key"));service.processRecognized(selected.text,selected,800,110,roi,SystemClock.elapsedRealtime(),0);assertEquals(1,calls.get());assertTrue(PipelineLog.snapshot(context).toString().contains("retry_wait"));assertTrue(Status.arabic.isEmpty());
  });}

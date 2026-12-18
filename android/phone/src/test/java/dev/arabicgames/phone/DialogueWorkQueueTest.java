@@ -16,4 +16,29 @@ public class DialogueWorkQueueTest {
   q.finish(older);
   assertEquals("Latest reply.",q.takeForLive(1900).source);
  }
+ @Test public void reservedLineCanExpireBehindAreaWorkWithoutBlockingTheNextFreshReply(){
+  DialogueWorkQueue q=new DialogueWorkQueue();
+  q.offer("Previously read reply.",1,0,50);
+  DialogueWorkQueue.Job old=q.takeForLive(100);
+  assertTrue(q.canStartLive(old,100,4500));
+
+  // It was fresh at reservation; the shared executor did not reach it for 2.5 s.
+  q.offer("Fresh changed dialogue.",1,2520,2530);
+  assertFalse(q.canStartLive(old,2550,4500));
+  q.finish(old);
+  DialogueWorkQueue.Job fresh=q.takeForLive(2550);
+  assertEquals("Fresh changed dialogue.",fresh.source);
+  assertTrue(q.canStartLive(fresh,2550,4500));
+ }
+
+ @Test public void maximumCaptionAgeUsesCaptureTimeEvenForAnOtherwiseFreshQueueEntry(){
+  DialogueWorkQueue q=new DialogueWorkQueue();
+  q.offer("A new reply.",1,100,700);
+  DialogueWorkQueue.Job job=q.takeForLive(950);
+  assertTrue(q.canStartLive(job,1100,1000));
+  assertFalse(q.canStartLive(job,1101,1000));
+  q.reset();
+  assertFalse(q.canStartLive(job,1100,1000));
+ }
+
 }
