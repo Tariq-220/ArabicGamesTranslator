@@ -75,7 +75,7 @@ public sealed class ReadingAreaEditor : UserControl
 
         list.ToolTip="اختر بطاقة لتعديلها";
         System.Windows.Automation.AutomationProperties.SetName(list,"البطاقة المختارة");
-        list.MinHeight=32;list.Width=155;list.FontSize=13;
+        list.MinHeight=32;list.Width=155;list.FontSize=13;list.Tag="reading-card-picker";
         shortcuts.Children.Add(list);
         editorHeader.Children.Add(shortcuts);
         root.Children.Add(editorHeader);
@@ -115,7 +115,8 @@ public sealed class ReadingAreaEditor : UserControl
                 SetAppearancePage(idx==1);
                 SelectSection(idx);
             });
-            item.FontSize=11;item.Padding=new Thickness(2);item.MinHeight=32;item.Margin=new Thickness(2);
+            item.FontSize=12;item.Padding=new Thickness(2);item.MinHeight=30;item.Margin=new Thickness(2);
+            item.Content=new TextBlock{Text=item.Content.ToString(),TextWrapping=TextWrapping.NoWrap};
             sectionTabs.Children.Add(item);sectionButtons.Add(item);
         }
         TextBlock headingForCards()=>new(){Text="تعديل البطاقة",Foreground=new SolidColorBrush(Color.FromRgb(175,202,220)),FontSize=16,Margin=new Thickness(3,2,3,7)};
@@ -135,7 +136,8 @@ public sealed class ReadingAreaEditor : UserControl
         editorSurface.Tag="reading-inspector";body.Children.Add(editorSurface);
         void ResizeEditor(){
             editorColumn.Width=new GridLength(IsExpandedPreview?0:Math.Clamp(body.ActualWidth*.29,205,324));
-            sectionTabs.Rows=editorColumn.Width.Value<243?2:1;
+            sectionTabs.Rows=editorColumn.Width.Value<275?2:1;
+            UpdateShortcutDensity(body.ActualWidth);
         }
         body.SizeChanged+=(_,_)=>ResizeEditor();
 
@@ -166,7 +168,7 @@ public sealed class ReadingAreaEditor : UserControl
         var commands=new WrapPanel();
         commands.Children.Add(previewRate);
         commands.Children.Add(new TextBlock{Text="معاينة المصدر",FontSize=16,FontWeight=FontWeights.SemiBold,Foreground=Brushes.White,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(6,0,6,0)});
-        var enlarge=new Button{Tag="expand-reading-preview",Content="تكبير المعاينة",MinHeight=40,Padding=new Thickness(8,4,8,4),Margin=new Thickness(3)};
+        var enlarge=new Button{Tag="expand-reading-preview",Content="تكبير المعاينة",MinHeight=32,Padding=new Thickness(8,4,8,4),Margin=new Thickness(3)};
         changePreview=expanded=>{
             IsExpandedPreview=expanded;
             editorSurface.Visibility=expanded?Visibility.Collapsed:Visibility.Visible;
@@ -201,7 +203,7 @@ public sealed class ReadingAreaEditor : UserControl
         DockPanel.SetDock(sample,Dock.Bottom);
         picture.Children.Add(sample);
         DockPanel.SetDock(placements,Dock.Bottom);picture.Children.Add(placements);
-        picture.Children.Add(new Viewbox{Stretch=Stretch.Uniform,Child=canvas});
+        picture.Children.Add(new Viewbox{Tag="reading-preview-image",Stretch=Stretch.Uniform,Child=canvas});
         var pictureSurface=PanelSurface(picture);pictureSurface.Tag="reading-video-panel"; Grid.SetColumn(pictureSurface,1);body.Children.Add(pictureSurface);
 
         var selection=new StackPanel();
@@ -458,6 +460,18 @@ public sealed class ReadingAreaEditor : UserControl
             if(current){card.Background=new SolidColorBrush(Color.FromRgb(25,60,48));card.BorderBrush=new SolidColorBrush(Color.FromRgb(123,211,159));}
             shortcuts.Children.Add(card);
         }
+        UpdateShortcutDensity(shortcutWidth);
+    }
+    private double shortcutWidth;
+    private void UpdateShortcutDensity(double width)
+    {
+        shortcutWidth=width;
+        // On a laptop the duplicate shortcut row can consume the height the video needs.
+        // The card picker remains available and includes every saved reading area.
+        var narrow=width>0&&width<1010;
+        list.Width=narrow?220:155;
+        foreach(var card in shortcuts.Children.OfType<Button>())
+            card.Visibility=narrow?Visibility.Collapsed:Visibility.Visible;
     }
     private void LoadSelection()
     {

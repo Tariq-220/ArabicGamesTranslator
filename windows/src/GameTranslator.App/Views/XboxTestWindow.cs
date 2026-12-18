@@ -474,7 +474,8 @@ public sealed class XboxTestWindow : Window
         var quickBody=new Grid{Margin=new Thickness(2)};
         var quickGrid=new Grid{Tag="quick-layout",FlowDirection=FlowDirection.RightToLeft};
         quickGrid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
-        quickGrid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(238)});
+        var quickSideWidth=new ColumnDefinition{Width=new GridLength(280)};quickGrid.ColumnDefinitions.Add(quickSideWidth);
+        var quickRows=new List<(Border frame,TextBlock heading,TextBlock value)>();
         var quickMain=new StackPanel();
         var quickMainHost=new DockPanel{Tag="quick-action-column",Margin=new Thickness(0,0,10,0)};
         Grid.SetColumn(quickMainHost,0);
@@ -525,7 +526,7 @@ public sealed class XboxTestWindow : Window
             value.Margin=new Thickness(4,0,4,2);value.Foreground=muted;
             content.Children.Add(heading);content.Children.Add(value);
             var row=new WrapPanel();foreach(var child in children)row.Children.Add(child);content.Children.Add(row);
-            var frame=Surface(content,6);frame.Margin=new Thickness(0,0,0,6);return frame;
+            var frame=Surface(content,6);frame.Margin=new Thickness(0,0,0,6);quickRows.Add((frame,heading,value));return frame;
         }
         quickMain.Children.Add(QuickRow("١ · مصدر اللعبة",quickInfo,sourceKinds,sourceOpen,externalBox));
         ChangeSourceUi();
@@ -551,8 +552,8 @@ public sealed class XboxTestWindow : Window
         });
         CompactButton(confirmPair);codeControls.Children.Add(confirmPair);pairPanel.Children.Add(codeStatus);
         var openInlinePair=Button("ربط الشاشة بالرمز",()=>{pairPanel.Visibility=pairPanel.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;if(pairPanel.IsVisible)code.Focus();});
-        CompactButton(openInlinePair);
-        var testInline=Button("اختبر وصول الترجمة للشاشة",()=>quickTest.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)));CompactButton(testInline);
+        CompactButton(openInlinePair);openInlinePair.Tag="quick-pair-screen";
+        var testInline=Button("اختبر وصول الترجمة للشاشة",()=>quickTest.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)));CompactButton(testInline);testInline.Tag="quick-test-screen";
         var goTv=Button("خيارات العرض والربط الأخرى",()=>tabs.SelectedIndex=3);CompactButton(goTv);
         var pcToggle=new CheckBox{Content="طبقة الكمبيوتر",IsChecked=show.IsChecked,Margin=new Thickness(5),VerticalAlignment=VerticalAlignment.Center};
         pcToggle.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,new System.Windows.Data.Binding("IsChecked"){Source=show,Mode=System.Windows.Data.BindingMode.TwoWay});
@@ -578,10 +579,26 @@ public sealed class XboxTestWindow : Window
         quickSide.Children.Add(new TextBlock{Text=firstRun?"إعداد أول مرة":"جلسة اللعب",FontSize=17,FontWeight=FontWeights.SemiBold,Margin=new Thickness(4,2,4,1)});
         quickSide.Children.Add(Label(firstRun?"افتح المصدر، اضبط المحرك، ثم اربط الشاشة. تظل الخطوات هنا.":"اختَر المصدر ثم شغّل الترجمة بإعداداتك الحالية.",13));
         var sceneAsset=new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/GameTranslator;component/Assets/dex-preview-scene.jpg"));
-        quickSide.Children.Add(new Image{Source=sceneAsset,Stretch=Stretch.Uniform,MaxHeight=150,Margin=new Thickness(4,6,4,6)});
-        quickSide.Children.Add(Label("الصورة توضيحية. لمعاينة التقاط اللعبة افتح مناطق القراءة.",12));
+        var quickImage=new Image{Source=sceneAsset,Stretch=Stretch.Uniform,MaxHeight=183,Margin=new Thickness(4,6,4,6)};quickSide.Children.Add(quickImage);
+        var imageHint=Label("مشهد توضيحي · المعاينة المباشرة في منطقة القراءة.",12);quickSide.Children.Add(imageHint);
         var quickReadingButton=Button("فتح مناطق القراءة",()=>tabs.SelectedItem=readingTab);CompactButton(quickReadingButton);quickSide.Children.Add(quickReadingButton);
         quickSide.Children.Add(largePreview);
+        bool? denseQuick=null;
+        quickBody.SizeChanged+=(_,e)=>{
+            bool dense=e.NewSize.Height<410||e.NewSize.Width<940;
+            if(denseQuick==dense)return;
+            denseQuick=dense;
+            quickSideWidth.Width=new GridLength(dense?177:280);
+            quickImage.Visibility=imageHint.Visibility=dense?Visibility.Collapsed:Visibility.Visible;
+            launchHint.Visibility=dense?Visibility.Collapsed:Visibility.Visible;
+            quickStart.Margin=dense?new Thickness(0):new Thickness(0,5,0,5);
+            foreach(var (frame,heading,value) in quickRows){
+                frame.Padding=new Thickness(dense?3:6);
+                frame.Margin=new Thickness(0,0,0,dense?4:6);
+                heading.Margin=dense?new Thickness(4,0,4,0):new Thickness(4,1,4,1);
+                value.Margin=new Thickness(4,0,4,dense?0:2);
+            }
+        };
         var quickPage=new TabItem{Header="التشغيل السريع",Content=quickBody};
         tabs.Items.Add(quickPage);
         void RefreshQuick(){
@@ -593,7 +610,7 @@ public sealed class XboxTestWindow : Window
         var railWidth=new ColumnDefinition{Width=new GridLength(172)};
         workspace.ColumnDefinitions.Add(railWidth);workspace.ColumnDefinitions.Add(new ColumnDefinition());
         var rail=new StackPanel{Tag="dex-navigation"};var caption=Label("مساحة العمل",12);caption.Foreground=muted;rail.Children.Add(caption);
-        var railCard=Surface(rail,7);railCard.Margin=new Thickness(0,0,10,0);workspace.Children.Add(railCard);
+        var railCard=Surface(new ScrollViewer{Content=rail,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled},7);railCard.Margin=new Thickness(0,0,10,0);workspace.Children.Add(railCard);
         Grid.SetColumn(tabs,1);workspace.Children.Add(tabs);
         var pages=new (string title,int index,bool appearance)[]{
             (firstRun?"إعداد أول مرة":"تشغيل سريع",5,false),("منطقة القراءة",2,false),("مظهر الترجمة",2,true),("النماذج",1,false),("الاتصال",3,false)};

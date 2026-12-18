@@ -207,11 +207,25 @@ public static class ScreenRenderer
                         if(!button.IsVisible||pos.Width<40||pos.Height<20||pos.Left<0||pos.Right>grid.ActualWidth||pos.Top<0||pos.Bottom>grid.ActualHeight)
                             throw new InvalidOperationException($"Review case {name}: essential button {tag} is clipped or hidden.");
                     }
+                    var viewport=Bounds(Tagged("quick-rows"));
+                    foreach(var tag in new[]{"quick-pair-screen","quick-test-screen"}){
+                        var button=Tagged(tag);var pos=Bounds(button);
+                        if(!button.IsVisible||pos.Top<viewport.Top-1||pos.Bottom>viewport.Bottom+1||
+                            pos.Left<viewport.Left-1||pos.Right>viewport.Right+1)
+                            throw new InvalidOperationException($"Review case {name}: screen action {tag} is clipped by the scroll viewport.");
+                    }
                 }
                 if(index==2&&name!="10-live"){
                     AssertSeparate("reading-video-panel","reading-inspector");
                     var bounds=Bounds(Tagged("reading-video-panel"));
                     if(bounds.Height<185||bounds.Width<270)throw new InvalidOperationException($"Review case {name}: the reading preview is too small.");
+                    if(name=="07-cards-compact"){
+                        var preview=(System.Windows.Controls.Viewbox)Tagged("reading-preview-image");
+                        var image=Bounds((FrameworkElement)preview.Child);
+                        if(image.Width<390||image.Height<220)throw new InvalidOperationException($"Review case {name}: compact preview is too small ({image.Width:0} × {image.Height:0}).");
+                        var sections=(System.Windows.Controls.Primitives.UniformGrid)Tagged("reading-sections");
+                        if(sections.Rows!=2)throw new InvalidOperationException($"Review case {name}: inspector must use two rows to avoid splitting Arabic headings.");
+                    }
                 }
                 if(name is "09-caption-style" or "10-live"){
                     var editor=(GameTranslator.App.Controls.ReadingAreaEditor)((System.Windows.Controls.TabItem)tabs.Items[2]).Content;
