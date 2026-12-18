@@ -15,6 +15,10 @@ public final class HistoryActivity extends Activity {
   LinearLayout tabs=new LinearLayout(this);Ui.button(this,tabs,"الترجمات المحفوظة",false,()->{diagnostics=false;render();}).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));Ui.button(this,tabs,"تشخيص كل البطاقات",false,()->{diagnostics=true;render();}).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));root.addView(tabs);
   CheckBox community=new CheckBox(this);community.setText("تنزيل التصحيحات العامة بعد مراجعتها تلقائيًا — لا يرفع سجلك");community.setTextColor(Ui.TEXT);community.setChecked(getSharedPreferences("reading",0).getBoolean("communityUpdates",true));community.setOnCheckedChangeListener((b,on)->{getSharedPreferences("reading",0).edit().putBoolean("communityUpdates",on).apply();if(on)CommunityCorrections.refresh(this);});root.addView(community);
   Ui.button(this,root,"تحديث التصحيحات المراجعة الآن",false,()->{status.setText("جارٍ تحديث التصحيحات؛ لا يُرفع السجل.");CommunityCorrections.refresh(this,true,()->{if(!isFinishing()&&!isDestroyed())status.setText(CommunityCorrections.syncStatus);});});
+  CheckBox shared=new CheckBox(this);shared.setText("تنزيل ترجمات ذاكرة Dex المشتركة");shared.setTextColor(Ui.TEXT);
+  shared.setChecked(SharedDialogueMemory.receives(this));
+  shared.setOnCheckedChangeListener((button,receive)->SharedDialogueMemory.setReceive(this,receive));root.addView(shared);
+  Ui.button(this,root,"المساهمة في ذاكرة Dex المشتركة",false,this::sharedContribution);
   CheckBox enabled=new CheckBox(this);enabled.setText("حفظ سجل النصوص محليًا");enabled.setTextColor(Ui.TEXT);enabled.setChecked(getSharedPreferences("reading",0).getBoolean("history",true));enabled.setOnCheckedChangeListener((b,on)->getSharedPreferences("reading",0).edit().putBoolean("history",on).apply());root.addView(enabled);
   Ui.button(this,root,"مقارنة QuickMT وDeepL على الحوار نفسه",false,()->new AlertDialog.Builder(this).setTitle("مقارنة عادلة للمحركين").setMessage(EngineComparison.summary(DialogueStore.get(this).snapshot())).setPositiveButton("حسنًا",null).show());
   Ui.button(this,root,"تصدير سجل المقارنة مع الأوقات",false,this::exportLog);
@@ -29,6 +33,21 @@ public final class HistoryActivity extends Activity {
   Ui.button(this,root,"مسح السجل المحلي",false,()->new AlertDialog.Builder(this).setMessage("مسح جميع أسطر السجل من هذا الجوال؟").setPositiveButton("مسح",(d,w)->{try{DialogueStore.get(this).clear();PipelineLog.clear(this);render();}catch(Exception e){status.setText("تعذر مسح السجل؛ أعد المحاولة.");}}).setNegativeButton("إلغاء",null).show());
   status=Ui.text(this,"",13);root.addView(status);rows=Ui.column(this);root.addView(rows);Ui.button(this,root,"رجوع",false,this::finish);
   ScrollView scroll=new ScrollView(this);scroll.addView(root);Ui.page(this,scroll);render();
+ }
+ private void sharedContribution(){
+  EditText token=new EditText(this);
+  token.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+  token.setHint("رمز المساهمة");
+  new AlertDialog.Builder(this).setTitle("المساهمة في ذاكرة Dex المشتركة")
+   .setMessage("بعد حفظ الرمز، يمكن إرسال نص حوار اللعبة ونتيجة DeepL إلى الذاكرة المشتركة. إيقاف المساهمة يحفظ ترجماتك على الجهاز.")
+   .setView(token)
+   .setNeutralButton("فتح صفحة الرمز",(dialog,which)->startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(SharedDialogueMemory.HOME))))
+   .setNegativeButton("إيقاف المساهمة",(dialog,which)->saveContribution(""))
+   .setPositiveButton("تفعيل المساهمة",(dialog,which)->saveContribution(token.getText().toString())).show();
+ }
+ private void saveContribution(String token){
+  try{SharedDialogueMemory.saveToken(this,token);status.setText(token.isBlank()?"المساهمة متوقفة.":"حُفظ رمز المساهمة.");}
+  catch(Exception error){status.setText("تعذر حفظ رمز المساهمة. تحقق من الرمز وحاول مرة أخرى.");}
  }
  private void render(){rows.removeAllViews();diagnosticText=null;if(diagnostics){diagnosticText=Ui.text(this,"",14);diagnosticText.setTextIsSelectable(true);rows.addView(diagnosticText);renderDiagnostics();return;}JSONArray lines=DialogueStore.get(this).snapshot();status.setText("عدد الأسطر: "+lines.length());
   for(int i=lines.length()-1;i>=0;i--){JSONObject entry=lines.optJSONObject(i);if(entry==null)continue;

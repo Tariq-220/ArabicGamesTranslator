@@ -64,6 +64,13 @@ final class AiPreferences {
   cipher.init(Cipher.DECRYPT_MODE,storageKey(),new GCMParameterSpec(128,Base64.decode(parts[0],Base64.NO_WRAP)));
   return new String(cipher.doFinal(Base64.decode(parts[1],Base64.NO_WRAP)),java.nio.charset.StandardCharsets.UTF_8);
  }
+ static synchronized void saveIsolatedKey(Context c,String label,String value)throws Exception{
+  if(value.isEmpty()){prefs(c).edit().remove(label+".key").commit();return;}
+  Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,storageKey());
+  String encoded=Base64.encodeToString(cipher.getIV(),Base64.NO_WRAP)+":"+Base64.encodeToString(
+   cipher.doFinal(value.getBytes(java.nio.charset.StandardCharsets.UTF_8)),Base64.NO_WRAP);
+  if(!prefs(c).edit().putString(label+".key",encoded).commit())throw new java.io.IOException("Storage");
+ }
  static String normalizedKey(String value){return value.replaceAll("[\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069\\uFEFF]","").trim();}
  static String validateInput(String provider,String model,String newKey,boolean consent){
   String value=normalizedKey(newKey);
