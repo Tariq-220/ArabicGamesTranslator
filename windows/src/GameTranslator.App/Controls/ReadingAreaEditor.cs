@@ -20,8 +20,11 @@ public sealed class ReadingAreaEditor : UserControl
 {
     private readonly AppController controller;private readonly List<ReadingArea> areas;
     private readonly TextBlock selectedTitle=new(){FontSize=16,FontWeight=FontWeights.SemiBold,Foreground=Brushes.White,TextTrimming=TextTrimming.CharacterEllipsis,Margin=new Thickness(6)};
-    private readonly WrapPanel shortcuts=new(){Margin=new Thickness(6,0,6,6)};
+    private readonly StackPanel shortcuts=new(){Margin=new Thickness(0,0,0,6)};
     public bool IsExpandedPreview {get;private set;}
+    public event Action<bool>? ExpandedPreviewChanged;
+    private Action<bool>? changeAppearance;
+    public void SetAppearancePage(bool visible)=>changeAppearance?.Invoke(visible);
     private Action<bool>? changePreview;
     public void SetExpandedPreview(bool expanded)=>changePreview?.Invoke(expanded);
     private readonly Canvas canvas=new(){Width=1280,Height=720,Background=new SolidColorBrush(Color.FromRgb(34,40,51)),ClipToBounds=true,FlowDirection=FlowDirection.LeftToRight};
@@ -73,16 +76,24 @@ public sealed class ReadingAreaEditor : UserControl
         System.Windows.Automation.AutomationProperties.SetName(list,"البطاقة المختارة");
         toolbar.Children.Add(list);
         editorHeader.Children.Add(toolbar);
-        editorHeader.Children.Add(shortcuts);
-        root.Children.Add(editorHeader);
+
+
 
         var body=new Grid{FlowDirection=FlowDirection.LeftToRight};
         var editorColumn=new ColumnDefinition{Width=new GridLength(285)};
-        body.ColumnDefinitions.Add(new ColumnDefinition());
         body.ColumnDefinitions.Add(editorColumn);
+        body.ColumnDefinitions.Add(new ColumnDefinition());
         Grid.SetRow(body,1);
         root.Children.Add(body);
-        var settings=new StackPanel{FlowDirection=FlowDirection.RightToLeft,Margin=new Thickness(6)};
+        var settings=new StackPanel{FlowDirection=FlowDirection.RightToLeft,Margin=new Thickness(8)};
+        var readingSettings=new StackPanel();
+        bool appearanceActive=false;
+        var appearanceSampleTitle=new TextBlock{Text="معاينة الترجمة · مشهد توضيحي عند عدم وصول البث",FontSize=17,FontWeight=FontWeights.SemiBold,Foreground=Brushes.White,Margin=new Thickness(7,5,7,9),Visibility=Visibility.Collapsed};
+        var appearanceSettings=new StackPanel{Visibility=Visibility.Collapsed};
+        settings.Children.Add(headingForCards());
+        settings.Children.Add(new ScrollViewer{Content=shortcuts,MaxHeight=172,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+        settings.Children.Add(editorHeader);
+        TextBlock headingForCards()=>new(){Text="بطاقات القراءة",Foreground=new SolidColorBrush(Color.FromRgb(175,202,220)),FontSize=16,Margin=new Thickness(3,2,3,7)};
         var scroll=new ScrollViewer{Content=settings,Tag="setup-scroll",FlowDirection=FlowDirection.LeftToRight,VerticalScrollBarVisibility=ScrollBarVisibility.Visible,
             HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,PanningMode=PanningMode.VerticalOnly};
         long lastScroll=0;
@@ -94,17 +105,42 @@ public sealed class ReadingAreaEditor : UserControl
         scroll.ScrollChanged+=(_,e)=>{if(e.VerticalChange!=0)lastScroll=Environment.TickCount64;};
         pausePreview=()=>Environment.TickCount64-lastScroll<150;
         list.PreviewMouseWheel+=(_,e)=>{if(!list.IsDropDownOpen)e.Handled=true;};
-        Grid.SetColumn(scroll,1);
-        body.Children.Add(scroll);
+        Border PanelSurface(UIElement child)=>new(){Child=child,Background=new SolidColorBrush(Color.FromRgb(19,34,47)),BorderBrush=new SolidColorBrush(Color.FromRgb(47,72,87)),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(12)};
+        var editorSurface=PanelSurface(scroll);editorSurface.Margin=new Thickness(0,0,10,0);
+        body.Children.Add(editorSurface);
         void ResizeEditor()=>editorColumn.Width=new GridLength(IsExpandedPreview?0:Math.Clamp(body.ActualWidth*.245,185,305));
         body.SizeChanged+=(_,_)=>ResizeEditor();
 
+        var exampleBrush=new ImageBrush(new BitmapImage(new Uri("pack://application:,,,/GameTranslator;component/Assets/dex-preview-scene.jpg"))){Stretch=Stretch.Fill};
+        var blankBrush=canvas.Background;
+        var placements=new StackPanel{Margin=new Thickness(0,6,0,0),Visibility=Visibility.Collapsed};
+        placements.Children.Add(new TextBlock{Text="موضع الترجمة بالنسبة للنص الأصلي",Foreground=Brushes.White,FontWeight=FontWeights.SemiBold,Margin=new Thickness(4)});
+        var positions=new UniformGrid{Rows=1};
+        foreach(var option in new[]{("فوق النص",1),("على النص",2),("تحت النص",3),("موضع مخصص",0)}){
+            var segment=new ToggleButton{Content=option.Item1,Tag=option.Item2,MinHeight=34,Margin=new Thickness(3),Foreground=Brushes.White,Background=new SolidColorBrush(Color.FromRgb(28,52,69)),Padding=new Thickness(5,2,5,2)};
+            segment.Click+=(_,_)=>{placement.SelectedIndex=option.Item2;UpdatePositionButtons();};
+            positions.Children.Add(segment);
+        }
+        void UpdatePositionButtons(){
+            positions.IsEnabled=Selected is {} selected&&!selected.UsesMapOverlay&&!selected.UsesSpatialLabels&&selected.Kind!=ReadingAreaKind.Phone;
+            foreach(var segment in positions.Children.OfType<ToggleButton>()){
+                segment.IsChecked=Equals(segment.Tag,placement.SelectedIndex);
+                segment.Foreground=segment.IsChecked==true?new SolidColorBrush(Color.FromRgb(159,234,180)):Brushes.White;
+            }
+        }
+        placement.SelectionChanged+=(_,_)=>UpdatePositionButtons();
+        placements.Children.Add(positions);
         var picture=new DockPanel{Tag="reading-preview",Margin=new Thickness(6),FlowDirection=FlowDirection.RightToLeft};
         var commands=new WrapPanel();
+        commands.Children.Add(new TextBlock{Text="معاينة المصدر",FontSize=16,FontWeight=FontWeights.SemiBold,Foreground=Brushes.White,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(6,0,6,0)});
         var enlarge=new Button{Tag="expand-reading-preview",Content="تكبير المعاينة",MinHeight=40,Padding=new Thickness(8,4,8,4),Margin=new Thickness(3)};
         changePreview=expanded=>{
             IsExpandedPreview=expanded;
-            scroll.Visibility=expanded?Visibility.Collapsed:Visibility.Visible;
+            editorSurface.Visibility=expanded?Visibility.Collapsed:Visibility.Visible;
+            commands.Visibility=expanded?Visibility.Collapsed:Visibility.Visible;
+            appearanceSampleTitle.Visibility=appearanceActive&&!expanded?Visibility.Visible:Visibility.Collapsed;
+            placements.Visibility=appearanceActive&&!expanded?Visibility.Visible:Visibility.Collapsed;
+            canvas.Background=appearanceActive&&!expanded?exampleBrush:blankBrush;
             editorHeader.Visibility=expanded?Visibility.Collapsed:Visibility.Visible;
             note.Visibility=expanded?Visibility.Collapsed:Visibility.Visible;
             demo.Visibility=expanded?Visibility.Collapsed:Visibility.Visible;
@@ -113,11 +149,13 @@ public sealed class ReadingAreaEditor : UserControl
             if(expanded){draw=false;dragging=false;canvas.ReleaseMouseCapture();}
             ResizeEditor();
             Render();
+            ExpandedPreviewChanged?.Invoke(expanded);
         };
         enlarge.Click+=(_,_)=>SetExpandedPreview(!IsExpandedPreview);
         commands.Children.Add(enlarge);
         demo.IsChecked=false;
         commands.Children.Add(demo);
+        DockPanel.SetDock(appearanceSampleTitle,Dock.Top);picture.Children.Add(appearanceSampleTitle);
         DockPanel.SetDock(commands,Dock.Top);
         picture.Children.Add(commands);
         note.Text="اسحب المربع أو مقابضه. الخط المتصل للقراءة، والمتقطع للترجمة.";
@@ -128,8 +166,9 @@ public sealed class ReadingAreaEditor : UserControl
         sample.Visibility=Visibility.Collapsed;
         DockPanel.SetDock(sample,Dock.Bottom);
         picture.Children.Add(sample);
+        DockPanel.SetDock(placements,Dock.Bottom);picture.Children.Add(placements);
         picture.Children.Add(new Viewbox{Stretch=Stretch.Uniform,Child=canvas});
-        body.Children.Add(picture);
+        var pictureSurface=PanelSurface(picture); Grid.SetColumn(pictureSurface,1);body.Children.Add(pictureSurface);
 
         var selection=new StackPanel();
         AddField(cardIdentity,"اسم البطاقة",name);
@@ -142,7 +181,23 @@ public sealed class ReadingAreaEditor : UserControl
         selection.Children.Add(areaState);
         selectionCard.Child=selection;
         settings.Children.Add(selectionCard);
-        AddField(settings,"قارئ النص لهذه البطاقة",ocrReader);
+        settings.Children.Add(readingSettings);
+        settings.Children.Add(appearanceSettings);
+        bool demoBeforeAppearance=false;
+        changeAppearance=visible=>{
+            if(visible==appearanceActive)return;
+            if(visible)demoBeforeAppearance=demo.IsChecked==true;
+            appearanceActive=visible;
+            appearanceSampleTitle.Visibility=visible&&!IsExpandedPreview?Visibility.Visible:Visibility.Collapsed;
+            placements.Visibility=visible&&!IsExpandedPreview?Visibility.Visible:Visibility.Collapsed;
+            canvas.Background=visible&&!IsExpandedPreview?exampleBrush:blankBrush;
+            UpdatePositionButtons();
+            demo.IsChecked=visible||demoBeforeAppearance;
+            readingSettings.Visibility=visible?Visibility.Collapsed:Visibility.Visible;
+            appearanceSettings.Visibility=visible?Visibility.Visible:Visibility.Collapsed;
+            scroll.ScrollToTop();
+        };
+        AddField(readingSettings,"قارئ النص لهذه البطاقة",ocrReader);
         ocrReader.IsEnabled=controller.HasPaddleOcr;
         ocrReader.SelectionChanged+=(_,_)=>Edit(area=>area with{OcrReader=ocrReader.SelectedIndex==1?"paddle":"windows"});
         quickDialogue.IsChecked=controller.QuickDialogue;
@@ -155,8 +210,8 @@ public sealed class ReadingAreaEditor : UserControl
         actionsRow.Children.Add(Action("تعديل مربع القراءة",()=>{draw=false;dragOutput=false;note.Text="اسحب مربع القراءة أو مقابضه.";Render();}));
         editOutput=Action("تعديل مربع الترجمة",()=>{draw=false;dragOutput=true;note.Text="اسحب مربع الترجمة أو مقابضه.";Render();});
         actionsRow.Children.Add(editOutput);
-        settings.Children.Add(actionsRow);
-        settings.Children.Add(sourcePositionNote);
+        readingSettings.Children.Add(actionsRow);
+        readingSettings.Children.Add(sourcePositionNote);
 
         var presets=new UniformGrid{Columns=2};
         presets.Children.Add(Action("+ قوائم اللعبة",()=>Add(ReadingArea.Menu())));
@@ -223,7 +278,7 @@ public sealed class ReadingAreaEditor : UserControl
         mapStyle.Tag="map-style";
         mapStyle.ToolTip="اضبط مربع القراءة حول وصف الخريطة ليغطي النص مع بقاء الأرقام والرموز الأصلية.";
         AddField(mapOptions,"عرض ترجمة الخريطة",mapStyle);
-        settings.Children.Add(mapOptions);
+        appearanceSettings.Children.Add(mapOptions);
         mapStyle.SelectionChanged+=(_,_)=>{
             if(updating)return;
             Edit(a=>a with{MapStyle=mapStyle.SelectedIndex switch{1=>"classic",2=>"overlay",_=>"formatted"}});
@@ -232,7 +287,7 @@ public sealed class ReadingAreaEditor : UserControl
             LoadSelection();
         };
         AddField(spatialOptions,"عرض الترجمة",spatialStyle);
-        settings.Children.Add(spatialOptions);
+        appearanceSettings.Children.Add(spatialOptions);
         spatialStyle.SelectionChanged+=(_,_)=>{
             if(updating)return;
             Edit(a=>a with{SpatialStyle=spatialStyle.SelectedIndex switch{1=>"cover",2=>"legacy",_=>"adjacent"}});
@@ -241,8 +296,8 @@ public sealed class ReadingAreaEditor : UserControl
             Save();
         };
         AddField(phoneOptions,"أسلوب جوال اللعبة",phoneStyle);
-        settings.Children.Add(phoneOptions);
-        settings.Children.Add(EditorSection("تنسيق النص",format,expanded:true));
+        appearanceSettings.Children.Add(phoneOptions);
+        appearanceSettings.Children.Add(EditorSection("تنسيق النص",format,expanded:true));
 
         var position=new StackPanel();
         Coordinates(position,"source","مربع القراءة · %");
@@ -255,7 +310,7 @@ public sealed class ReadingAreaEditor : UserControl
         outputOptions.Children.Add(outputSize);
         position.Children.Add(outputOptions);
         position.Children.Add(Action("رسم جديد للمربع المختار",()=>{draw=true;note.Text=dragOutput?"اسحب على المعاينة لرسم مربع الترجمة.":"اسحب على المعاينة لرسم مربع القراءة.";Render();}));
-        settings.Children.Add(EditorSection("مربعات القراءة والترجمة",position));
+        readingSettings.Children.Add(EditorSection("مربعات القراءة والترجمة",position));
 
         var advanced=new StackPanel();
         advanced.Children.Add(quickDialogue);
@@ -266,7 +321,7 @@ public sealed class ReadingAreaEditor : UserControl
         AddSlider(timingOptions,"مدة المنطقة · ms",duration,"0");
         AddSlider(timingOptions,"فاصل قراءة المنطقة · ms",interval,"0");
         advanced.Children.Add(timingOptions);
-        settings.Children.Add(EditorSection("خيارات القراءة المتقدمة",advanced));
+        readingSettings.Children.Add(EditorSection("خيارات القراءة المتقدمة",advanced));
 
         var manage=new StackPanel();
         var extra=Action("+ منطقة قراءة إضافية بنفس التنسيق",AddAdditional);
@@ -276,8 +331,8 @@ public sealed class ReadingAreaEditor : UserControl
         manage.Children.Add(Action("اعتماد الإعدادات الحالية كأساسية",()=>{Save();controller.SaveReadingBaseline(new ReadingLayout(1,areas.ToArray()));note.Text="حُفظ تخطيط البطاقات للاستعادة.";}));
         manage.Children.Add(Action("مواضع البرنامج الافتراضية لهذه البطاقة",()=>{if(Selected is {} a){areas[list.SelectedIndex]=ReadingArea.Restore(a);LoadSelection();Save();}}));
         manage.Children.Add(Action("حذف البطاقة",Remove));
-        settings.Children.Add(addCards);
-        settings.Children.Add(EditorSection("إدارة البطاقة واستعادة الإعدادات",manage));
+        readingSettings.Children.Add(addCards);
+        readingSettings.Children.Add(EditorSection("إدارة البطاقة واستعادة الإعدادات",manage));
         Content=root;
         list.SelectionChanged+=(_,_)=>{
             dragging=false;
@@ -286,6 +341,7 @@ public sealed class ReadingAreaEditor : UserControl
             canvas.ReleaseMouseCapture();
             scroll.ScrollToTop();
             LoadSelection();
+            UpdatePositionButtons();
         };name.TextChanged+=(_,_)=>{
             Edit(a=>a with{Name=name.Text});
             if(!updating&&Selected is {} a&&list.SelectedItem is ComboBoxItem item){item.Content=a.Name;UpdateSelectionVisual(a);}
@@ -347,12 +403,12 @@ public sealed class ReadingAreaEditor : UserControl
     {
         selectedTitle.Text="تعدّل الآن: "+area.Name;
         shortcuts.Children.Clear();
-        shortcuts.ToolTip="اختصارات البطاقات الأولى؛ تظهر جميع البطاقات في القائمة";
-        for(int i=0;i<Math.Min(5,areas.Count);i++){
+        shortcuts.ToolTip="اختر من بطاقاتك المحفوظة؛ كل بطاقة تحتفظ بإعداداتها";
+        for(int i=0;i<areas.Count;i++){
             var index=i;var item=areas[i];bool current=index==list.SelectedIndex;
             var card=Action(item.Name+(current?" · قيد التعديل":""),()=>list.SelectedIndex=index);
-            card.MaxWidth=195;card.Padding=new Thickness(9,3,9,3);card.ToolTip=item.Name;
-            if(current){card.Background=new SolidColorBrush(Color.FromRgb(35,70,55));card.BorderBrush=new SolidColorBrush(Color.FromRgb(123,211,159));}
+            card.MinHeight=32;card.Padding=new Thickness(9,3,9,3);card.ToolTip=item.Name;
+            if(current){card.Background=new SolidColorBrush(Color.FromRgb(25,60,48));card.BorderBrush=new SolidColorBrush(Color.FromRgb(123,211,159));}
             shortcuts.Children.Add(card);
         }
     }

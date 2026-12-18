@@ -26,6 +26,7 @@
 
   <ItemGroup>
     <Resource Include="Assets\logo.png" />
+    <Resource Include="Assets\dex-preview-scene.jpg" />
     <EmbeddedResource Include="..\..\..\installer\Reading-Fix.ps1" LogicalName="Dex.Reading-Fix.ps1" />
     <EmbeddedResource Include="..\..\..\release\Restore-PreviousWindows.ps1" LogicalName="Dex.Restore-PreviousWindows.ps1" />
     <Resource Include="Assets\Fonts\*.ttf" />
