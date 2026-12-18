@@ -116,7 +116,11 @@ public sealed class ReadingAreaEditor : UserControl
                 SelectSection(idx);
             });
             item.FontSize=12;item.Padding=new Thickness(2);item.MinHeight=30;item.Margin=new Thickness(2);
-            item.Content=new TextBlock{Text=item.Content.ToString(),TextWrapping=TextWrapping.NoWrap};
+            // The standard text-only template would stringify a TextBlock.
+            var label=(string)item.Content;
+            item.ContentTemplate=null;
+            item.Content=new TextBlock{Text=label,TextWrapping=TextWrapping.NoWrap};
+            System.Windows.Automation.AutomationProperties.SetName(item,label);
             sectionTabs.Children.Add(item);sectionButtons.Add(item);
         }
         TextBlock headingForCards()=>new(){Text="تعديل البطاقة",Foreground=new SolidColorBrush(Color.FromRgb(175,202,220)),FontSize=16,Margin=new Thickness(3,2,3,7)};

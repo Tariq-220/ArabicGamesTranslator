@@ -200,6 +200,13 @@ public static class ScreenRenderer
                     var intersect=Rect.Intersect(Bounds(a),Bounds(b));
                     if(!intersect.IsEmpty&&intersect.Width>2&&intersect.Height>2)throw new InvalidOperationException($"Review case {name}: {first} overlaps {other} ({intersect.Width:0}px × {intersect.Height:0}px).");
                 }
+                if(width==1090){
+                    var nav=Bounds(Tagged("dex-navigation-frame"));
+                    var settings=Tagged("dex-settings-shortcut");
+                    var button=Bounds(settings);
+                    if(!settings.IsVisible||button.Height<30||button.Top<nav.Top||button.Bottom>nav.Bottom-1)
+                        throw new InvalidOperationException($"Review case {name}: settings was clipped in the navigation rail.");
+                }
                 if(index==5){
                     AssertSeparate("quick-action-column","quick-session-column");
                     foreach(var tag in new[]{"quick-open-source","translation-start"}){
@@ -225,6 +232,14 @@ public static class ScreenRenderer
                         if(image.Width<390||image.Height<220)throw new InvalidOperationException($"Review case {name}: compact preview is too small ({image.Width:0} × {image.Height:0}).");
                         var sections=(System.Windows.Controls.Primitives.UniformGrid)Tagged("reading-sections");
                         if(sections.Rows!=2)throw new InvalidOperationException($"Review case {name}: inspector must use two rows to avoid splitting Arabic headings.");
+                        static IEnumerable<System.Windows.Controls.TextBlock> Labels(DependencyObject root){
+                            if(root is System.Windows.Controls.TextBlock block&&block.IsVisible)yield return block;
+                            for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
+                                foreach(var label in Labels(VisualTreeHelper.GetChild(root,i)))yield return label;
+                        }
+                        var labels=Labels(sections).Select(x=>x.Text).ToArray();
+                        if(!labels.SequenceEqual(new[]{"المكان","المظهر","التوقيت","إدارة"}))
+                            throw new InvalidOperationException($"Review case {name}: inspector displayed the wrong tab names.");
                     }
                 }
                 if(name is "09-caption-style" or "10-live"){

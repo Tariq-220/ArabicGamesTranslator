@@ -610,7 +610,8 @@ public sealed class XboxTestWindow : Window
         var railWidth=new ColumnDefinition{Width=new GridLength(172)};
         workspace.ColumnDefinitions.Add(railWidth);workspace.ColumnDefinitions.Add(new ColumnDefinition());
         var rail=new StackPanel{Tag="dex-navigation"};var caption=Label("مساحة العمل",12);caption.Foreground=muted;rail.Children.Add(caption);
-        var railCard=Surface(new ScrollViewer{Content=rail,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled},7);railCard.Margin=new Thickness(0,0,10,0);workspace.Children.Add(railCard);
+        var railBody=new DockPanel();
+        var railCard=Surface(railBody,7);railCard.Tag="dex-navigation-frame";railCard.Margin=new Thickness(0,0,10,0);workspace.Children.Add(railCard);
         Grid.SetColumn(tabs,1);workspace.Children.Add(tabs);
         var pages=new (string title,int index,bool appearance)[]{
             (firstRun?"إعداد أول مرة":"تشغيل سريع",5,false),("منطقة القراءة",2,false),("مظهر الترجمة",2,true),("النماذج",1,false),("الاتصال",3,false)};
@@ -666,9 +667,16 @@ public sealed class XboxTestWindow : Window
                 _=>"M8,5 L5,5 2,8 2,12 5,15 8,15 M14,5 L17,5 20,8 20,12 17,15 14,15 M7,10 L15,10"});
             item.FontSize=13;item.MinHeight=37;item.Margin=new Thickness(1,3,1,3);rail.Children.Add(item);nav.Add(item);
         }
-        var guideAction=Button("الدليل",ShowActivationSteps);guideAction.MinHeight=38;rail.Children.Add(guideAction);
-        rail.Children.Add(new Separator{Margin=new Thickness(2,12,2,9),Background=edge});
-        var preferences=Button("إعدادات التطبيق",()=>tabs.SelectedIndex=4);preferences.MinHeight=38;rail.Children.Add(preferences);
+        var guideAction=Button("الدليل",ShowActivationSteps);rail.Children.Add(guideAction);
+        var footer=new StackPanel();
+        footer.Children.Add(new Separator{Margin=new Thickness(1,3,1,3),Background=edge});
+        var preferences=Button("الإعدادات",()=>tabs.SelectedIndex=4);
+        preferences.Tag="dex-settings-shortcut";
+        System.Windows.Automation.AutomationProperties.SetName(preferences,"إعدادات التطبيق");
+        footer.Children.Add(preferences);
+        foreach(var action in new[]{guideAction,preferences}){action.MinHeight=34;action.FontSize=13;action.Padding=new Thickness(6,2,6,2);action.Margin=new Thickness(1,2,1,2);}
+        DockPanel.SetDock(footer,Dock.Bottom);railBody.Children.Add(footer);
+        railBody.Children.Add(new ScrollViewer{Content=rail,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
         readingEditor.ExpandedPreviewChanged+=SetCompact;
         tabs.SelectionChanged+=(_,e)=>{if(ReferenceEquals(e.Source,tabs))PaintNavigation();};
         tabs.SelectedItem=quickPage;
