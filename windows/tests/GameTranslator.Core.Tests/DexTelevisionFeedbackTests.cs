@@ -20,7 +20,7 @@ public sealed class DexTelevisionFeedbackTests
         Assert.Equal(("cairo","none","above",0),(bare.Appearance?.Font,bare.Appearance?.Backdrop,bare.Appearance?.Position,bare.Background));
         Assert.True(bare.Appearance?.Outline);
         Assert.False(bare.Appearance?.MatchSize);
-        Assert.Equal(27,bare.FontSize);
+        Assert.Equal(32,bare.FontSize);
         var rounded=cover.WithDialoguePresentation(original,DialoguePresentationPreset.RoundedAbove);
         Assert.Equal(original.FontSize,rounded.FontSize);
         Assert.Equal(original.Background,rounded.Background);

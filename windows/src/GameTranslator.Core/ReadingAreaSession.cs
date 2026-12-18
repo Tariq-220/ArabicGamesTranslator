@@ -18,8 +18,6 @@ public sealed class ReadingAreaSession : IDisposable
         public long MapFallbackAt=long.MinValue/2;
         public bool PrioritizeMapRead;
         public Frame? ProvenMapCrop;
-        public string LastMapCompetitionText="";
-        public long LastMapCompetitionAt=long.MinValue/2;
         public (CropRegion Search,CropRegion Card,Frame Frame,Reading Reading)? RecoveredMap;
         public long PhoneFallbackAt=long.MinValue/2,FullPhoneUntil=long.MinValue/2,NotificationFallbackAt=long.MinValue/2;
         public CancellationTokenSource? ActiveTranslation;
@@ -40,6 +38,8 @@ public sealed class ReadingAreaSession : IDisposable
     private readonly Func<Frame,Reading,PanelLayout,PanelLayout> notificationLayout;
     private const double SceneHeaderHeight=.55;
     private ITextReader? sceneReader;private Frame? sceneHeader;private TextBox? navigation;private bool onMap,navigationFromControls,controlsChecked;private ulong? sceneProof,controlFrameProof;private long sceneAt=long.MinValue/2;
+    private ulong? phoneControlProof;
+    private long phoneMapProbeAt=long.MinValue/2;
     private static readonly TextBox MapControlBounds=new(.70,.48,1,1);
     private readonly CancellationTokenSource lifetime=new();
     private int cursor, processing;private static long captionRevision=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()*1000;private State? phoneOwner;private bool mapSceneVerified;
@@ -287,10 +287,16 @@ public sealed class ReadingAreaSession : IDisposable
                 bool strongSource=MapOwnsReading(reading,actualSource,strongOnly:true);
                 bool mapScene=localMap;
                 if(s.Area.Kind==ReadingAreaKind.Phone){
-                    string currentText=Key(reading.Text);long probeAt=now();
-                    if(onMap||currentText!=s.LastMapCompetitionText||probeAt-s.LastMapCompetitionAt>=450){
-                        s.LastMapCompetitionText=currentText;s.LastMapCompetitionAt=probeAt;
-                        mapScene=mapScene||(onMap||HeaderHasInk(frame))&&MapVisible(frame,true);
+                    var controlsProof=NavigationProof(frame,MapControlBounds);
+                    bool changedControls=phoneControlProof is {} previousControls&&previousControls!=controlsProof&&
+                        now()-phoneMapProbeAt>=600&&HeaderHasInk(frame);
+                    phoneControlProof=controlsProof;
+                    bool mapPending;
+                    lock(gate)mapPending=states.Any(x=>x.Area.Kind==ReadingAreaKind.MapCard&&(x.Visible||x.Candidate.Length>0));
+                    if(onMap||mapPending||!verifiedPhone||!knownPhonePage&&!HasRecentPhoneProof()||changedControls){
+                        if(changedControls)phoneMapProbeAt=now();
+                        mapScene=mapScene||MapVisible(frame,!knownPhonePage||mapPending||changedControls,
+                            allowControls:!verifiedPhone||mapPending||changedControls);
                     }
                 }
                 if(strongSource||mapScene){
@@ -441,6 +447,7 @@ public sealed class ReadingAreaSession : IDisposable
         foreach(var state in overlaps)
             if(MapOwnsReading(state.SourceReading,state.SourceBounds,state.Area.Kind==ReadingAreaKind.Notification))ClearConflicting(state);
     }
+    private bool HasRecentPhoneProof(){lock(gate)return states.Any(s=>s.Area.Kind==ReadingAreaKind.Phone&&s.StrongPhone&&s.Misses==0&&s.OwnedMessages is not null&&now()-s.PhoneVerifiedAt<900);}
     private bool OutsideVerifiedPhone(State candidate)
     {
         lock(gate){var roi=candidate.Area.Source;return states.Any(other=>other!=candidate&&other.Area.Kind==ReadingAreaKind.Phone&&!other.Area.Independent&&other.Area.AutoDetect&&other.Misses==0&&now()-other.PhoneVerifiedAt<900&&other.OwnedMessages is {Cells.Count:>0} panel&&other.PhoneBounds is {} bounds&&
