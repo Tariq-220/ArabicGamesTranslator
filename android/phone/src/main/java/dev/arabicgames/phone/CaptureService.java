@@ -74,7 +74,7 @@ public final class CaptureService extends Service {
  private final java.util.concurrent.ExecutorService tipWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
  private volatile LocalModels.Session localSession;private int localLoadEpoch=-1,modelGeneration;
  private final java.util.ArrayDeque<String> history=new java.util.ArrayDeque<>();
- private final java.util.concurrent.ExecutorService aiWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+ private final DialogueInferenceLane aiWorker=new DialogueInferenceLane();
  private volatile long cloudRetryAfter;private int cloudFailures;
  private volatile long lastPresentedAt,lastPresentedRead;
  private volatile int lastPresentedGeneration=-1;
@@ -408,8 +408,22 @@ public final class CaptureService extends Service {
     return;
    }
    PipelineLog.event("dialogue","request","أُرسل الحوار إلى المحرك",job.source);String arabic=job.ready!=null?job.ready:nativeModel?local.translate(job.source):selected.cloud()?dialogueTransport.translate(selected,job.source,context):com.google.android.gms.tasks.Tasks.await(translator.translate(job.source),8,java.util.concurrent.TimeUnit.SECONDS);long finished=SystemClock.elapsedRealtime();ui.post(()->{
-    if(!closed&&job.generation==epoch){gate.remember(job.source,arabic);if(AiPreferences.DEEPL.equals(selected.provider))SharedDialogueMemory.offer(this,GameNames.key(selected.game),job.source,arabic);if(getSharedPreferences("reading",0).getBoolean("history",true))DialogueStore.get(this).rememberArea(selected.game,job.source,arabic);cloudFailures=0;Status.cloudMetrics=selected.label()+": "+selected.model+" | استدلال: "+(finished-sent)+" ms | انتظار: "+(sent-job.readDone)+" ms";
-     if(localQueue.current(job)&&presentationInOrder(job.generation,job.readDone)){if(finished-job.captured<=(selected.cloud()?6500:LocalTiming.maxAge(this)))publish(job.source,arabic,job.captured,job.readDone,finished,job.generation,job.origin==null?selected.label():job.origin,false,finished-sent,sent-job.readDone);else{PipelineMetrics.expired.incrementAndGet();PipelineLog.event("dialogue","expired","عادت الترجمة بعد انتهاء عمر السطر",job.source,arabic,null);CardDiagnostics.state("dialogue","عادت ترجمة متأخرة؛ حُفظت في الذاكرة");gate.remember(job.source,arabic);Status.message=selected.cloud()?"تأخرت خدمة الترجمة لهذا السطر؛ حُفظت النتيجة دون عرض حوار قديم.":"النموذج المحلي بطيء لهذا السطر؛ حُفظ دون عرض نص قديم. اضبط أقصى عمر للسطر من سرعة القراءة المحلية.";}}else{PipelineMetrics.superseded.incrementAndGet();PipelineLog.event("dialogue","cancelled","تغيّرت جلسة القراءة قبل اكتمال الطلب",job.source);}}
+    if(!closed&&job.generation==epoch){
+     gate.remember(job.source,arabic);cloudFailures=0;
+     Status.cloudMetrics=selected.label()+": "+selected.model+" | استدلال: "+(finished-sent)+" ms | انتظار: "+(sent-job.readDone)+" ms";
+     try{
+      if(localQueue.current(job)&&presentationInOrder(job.generation,job.readDone)){
+       long maxAge=selected.cloud()?6500:LocalTiming.maxAge(this);
+       if(SystemClock.elapsedRealtime()-job.captured<=maxAge)
+        publish(job.source,arabic,job.captured,job.readDone,finished,job.generation,job.origin==null?selected.label():job.origin,false,finished-sent,sent-job.readDone);
+       else{PipelineMetrics.expired.incrementAndGet();PipelineLog.event("dialogue","expired","عادت الترجمة بعد انتهاء عمر السطر",job.source,arabic,null);CardDiagnostics.state("dialogue","عادت ترجمة متأخرة؛ حُفظت في الذاكرة");Status.message=selected.cloud()?"تأخرت خدمة الترجمة لهذا السطر؛ حُفظت النتيجة دون عرض حوار قديم.":"النموذج المحلي بطيء لهذا السطر؛ حُفظ دون عرض نص قديم. اضبط أقصى عمر للسطر من سرعة القراءة المحلية.";}
+      }else{PipelineMetrics.superseded.incrementAndGet();PipelineLog.event("dialogue","cancelled","تغيّرت جلسة القراءة قبل اكتمال الطلب",job.source);}
+     }finally{
+      // Never put optional contribution or memoization work ahead of sending the live line.
+      if(AiPreferences.DEEPL.equals(selected.provider))SharedDialogueMemory.offer(this,GameNames.key(selected.game),job.source,arabic);
+      if(getSharedPreferences("reading",0).getBoolean("history",true))DialogueStore.get(this).rememberArea(selected.game,job.source,arabic);
+     }
+    }
    });
   }catch(Exception e){PipelineMetrics.failures.incrementAndGet();PipelineLog.event("dialogue","request_failed","فشل طلب المحرك",job.source,"",PipelineLog.failure(e));ui.post(()->{if(!closed&&job.generation==epoch&&localQueue.current(job)){gate.retry();long delay=1000;if(e instanceof AiClient.Failure){AiClient.Failure failure=(AiClient.Failure)e;delay=failure.status==0?0:AiClient.retryDelay(failure,cloudFailures++);Status.message=failure.getMessage();}else Status.message="تعذرت ترجمة السطر محليًا؛ ستُعاد المحاولة دون تراكم طلبات.";cloudRetryAfter=SystemClock.elapsedRealtime()+delay;CardDiagnostics.state("dialogue",Status.message);}});}finally{ui.post(()->{localQueue.finish(job);drainLocalQueue();});}});
  }
@@ -454,8 +468,9 @@ public final class CaptureService extends Service {
   if(!selected.cloud()&&!AiPreferences.NATIVE.equals(selected.provider)){
    translator.translate(text).addOnSuccessListener(result::complete).addOnFailureListener(result::completeExceptionally);return result;
   }
-  java.util.concurrent.ExecutorService queue=selected.cloud()?cloudWorker:aiWorker;
-  queue.execute(()->{if(result.isCancelled())return;if(closed){result.completeExceptionally(new IllegalStateException("Closed"));return;}try{LocalModels.Session local=localSession;String arabic=AiPreferences.NATIVE.equals(selected.provider)?(local==null?"":local.translate(text)):translateIndependentArea(selected,text);if(arabic.trim().isEmpty())throw new java.io.IOException("Empty translation");result.complete(CaptionPolicy.repetition(text,CaptionPolicy.localize(text,FormalArabic.normalize(arabic))));}catch(Exception error){result.completeExceptionally(error);}});return result;
+  Runnable infer=()->{if(result.isCancelled())return;if(closed){result.completeExceptionally(new IllegalStateException("Closed"));return;}try{LocalModels.Session local=localSession;String arabic=AiPreferences.NATIVE.equals(selected.provider)?(local==null?"":local.translate(text)):translateIndependentArea(selected,text);if(arabic.trim().isEmpty())throw new java.io.IOException("Empty translation");result.complete(CaptionPolicy.repetition(text,CaptionPolicy.localize(text,FormalArabic.normalize(arabic)))); }catch(Exception error){result.completeExceptionally(error);}};
+  if(selected.cloud())cloudWorker.execute(infer);else aiWorker.executeArea(infer);
+  return result;
  }
  private String translateIndependentArea(AiPreferences.Config config,String text)throws AiClient.Failure{
   if(!AiPreferences.DEEPL.equals(config.provider)||text.length()<160)return AiClient.translateIndependent(config,text);
@@ -472,11 +487,18 @@ public final class CaptureService extends Service {
    arabic=DialogueContinuity.uniqueLines(arabic);
    String display=arabic;
    lastPresentedAt=SystemClock.elapsedRealtime();lastPresentedGeneration=generation;lastPresentedRead=readDone;
-   CardDiagnostics.state("dialogue","تُعرض الترجمة");PipelineMetrics.published.incrementAndGet();try{PipelineLog.event("dialogue","displayed","أُرسلت الترجمة للمعاينة والشاشة",text,arabic,new org.json.JSONObject().put("read_ms",readDone-captured).put("queue_ms",queueMs).put("inference_ms",inferenceMs).put("total_ms",translated-captured));}catch(org.json.JSONException ignored){}gate.remember(text,arabic);gate.shown(text);lease.store(text,display,translated);Status.arabic=display;
+   CardDiagnostics.state("dialogue","تُعرض الترجمة");PipelineMetrics.published.incrementAndGet();
+   gate.remember(text,arabic);gate.shown(text);lease.store(text,display,translated);Status.arabic=display;
+   long relayStarted=SystemClock.elapsedRealtime();
    if(server!=null){server.subtitle(display,5000);Status.clients=server.clients();}
-   if(getSharedPreferences("reading",0).getBoolean("history",true))DialogueStore.get(this).add(engine==null?"":engine.game,getSharedPreferences("reading",0).getString("region","subtitles"),text,arabic,origin,readDone-captured,translated-readDone,translated-captured,inferenceMs,queueMs);
+   long handedOff=SystemClock.elapsedRealtime(),totalMs=Math.max(0,handedOff-captured);
+   try{PipelineLog.event("dialogue","displayed","أُرسلت الترجمة للمعاينة والشاشة",text,arabic,new org.json.JSONObject()
+      .put("read_ms",readDone-captured).put("queue_ms",queueMs).put("inference_ms",inferenceMs)
+      .put("publish_wait_ms",Math.max(0,relayStarted-translated)).put("relay_ms",handedOff-relayStarted)
+      .put("total_ms",totalMs));}catch(org.json.JSONException ignored){}
+   if(getSharedPreferences("reading",0).getBoolean("history",true))DialogueStore.get(this).add(engine==null?"":engine.game,getSharedPreferences("reading",0).getString("region","subtitles"),text,arabic,origin,readDone-captured,translated-readDone,totalMs,inferenceMs,queueMs);
    String context=text+" → "+arabic;synchronized(history){if(history.isEmpty()||!history.peekLast().equals(context)){history.addLast(context);while(history.size()>3)history.removeFirst();}}
-   Status.metrics="المصدر: "+origin+" | قراءة: "+(readDone-captured)+" ms | ترجمة: "+(translated-readDone)+" ms | تجهيز السطر: "+(translated-captured)+" ms (لا يشمل بث Xbox / PS5 أو عرض TV)";
+   Status.metrics="المصدر: "+origin+" | قراءة: "+(readDone-captured)+" ms | ترجمة: "+(translated-readDone)+" ms | تجهيز السطر: "+totalMs+" ms (حتى الإرسال من الجوال، دون زمن البث أو العرض على الشاشة)";
    Status.message="ترجمة نشطة — "+origin;
 
   }finally{if(releaseFrame)busy.set(false);}
