@@ -168,12 +168,15 @@ public static class ScreenRenderer
     {
         Directory.CreateDirectory(folder);app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
         ThemeManager.Apply(app.Resources,true);
+        var failures=new List<string>();
         try{
             foreach(var (name,index,width,height,initial) in new[]{
                 ("01-quick",5,1366,750,false),("02-first-run",5,1366,750,true),
                 ("03-cards",2,1366,750,false),("04-engines",1,1366,750,false),
                 ("05-connection",3,1366,750,false),("06-settings",4,1366,750,false),
                 ("07-cards-compact",2,1090,650,false)}){
+                XboxTestWindow? window=null;
+                try{
                 var controller=Demo(OnboardingStep.Done);
                 var fixture=DexDefaults.Layout;
                 var dialogue=fixture.Areas.Single(a=>a.Kind==ReadingAreaKind.Dialogue);
@@ -181,21 +184,23 @@ public static class ScreenRenderer
                 controller.DialogueOutput=dialogue.Output;
                 controller.ReadingAreas=fixture.Areas.Where(a=>a.Kind!=ReadingAreaKind.Dialogue).ToArray();
                 var original=controller.CaptureReadingLayout();
-                var window=new XboxTestWindow(controller,preview:true,firstRun:initial){Width=width,Height=height,
+                window=new XboxTestWindow(controller,preview:true,firstRun:initial){Width=width,Height=height,
                     Left=-10000,Top=-10000,ShowActivated=false,ShowInTaskbar=false};
                 var grid=(System.Windows.Controls.Grid)window.Content;
                 var tabs=LogicalElements(grid).OfType<System.Windows.Controls.TabControl>().Single(x=>Equals(x.Tag,"dex-setup-pages"));
                 tabs.SelectedIndex=index;
                 window.Show();window.UpdateLayout();
-                if(!original.Areas.SequenceEqual(controller.CaptureReadingLayout().Areas))throw new InvalidOperationException("Review startup changed the saved card fixture.");
+                if(!original.Areas.SequenceEqual(controller.CaptureReadingLayout().Areas))throw new InvalidOperationException($"Review case {name}: startup changed the saved card fixture.");
                 if(!LogicalElements(grid).Any(x=>Equals(x.Tag,"connection-status")&&x.IsVisible))throw new InvalidOperationException("Status bar missing.");
                 if(index==5&&!LogicalElements(grid).Any(x=>Equals(x.Tag,"quick-open-source")&&x.IsVisible))throw new InvalidOperationException("Quick source is not visible.");
                 var bitmap=new RenderTargetBitmap((int)window.ActualWidth,(int)window.ActualHeight,96,96,PixelFormats.Pbgra32);
                 bitmap.Render(window);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));
                 using(var file=File.Create(Path.Combine(folder,name+".png")))png.Save(file);
-                window.Close();
+                }catch(Exception error){failures.Add($"{name}: {error}");}
+                finally{window?.Close();}
             }
-            app.Shutdown(0);
+            if(failures.Count>0)File.WriteAllLines(Path.Combine(folder,"errors.txt"),failures);
+            app.Shutdown(failures.Count==0?0:1);
         }catch(Exception error){File.WriteAllText(Path.Combine(folder,"errors.txt"),error.ToString());app.Shutdown(1);}
     }
 

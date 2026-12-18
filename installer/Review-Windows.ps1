@@ -39,8 +39,12 @@ try {
     [void](New-Item -ItemType Directory -Path $output)
     Write-Host 'Rendering Windows UI review. Your current Dex installation will not be changed.'
     $proc=Start-Process -FilePath (Join-Path $work 'GameTranslator.exe') -WorkingDirectory $work -ArgumentList @('--render-dex-review',('"{0}"' -f $output)) -Wait -PassThru
-    if($proc.ExitCode -ne 0 -or -not(Test-Path -LiteralPath (Join-Path $output '01-quick.png'))){throw "Windows review could not complete. Check the review folder: $output"}
-    Start-Process explorer.exe -ArgumentList @('"{0}"' -f $output)
+    Start-Process explorer.exe -ArgumentList @(('"{0}"' -f $output))
+    if($proc.ExitCode -ne 0 -or -not(Test-Path -LiteralPath (Join-Path $output '01-quick.png'))){
+        $details=Join-Path $output 'errors.txt'
+        if(Test-Path -LiteralPath $details){Get-Content -LiteralPath $details -TotalCount 3 | Write-Host}
+        throw "One or more review screens could not be generated. Successful images remain in: $output"
+    }
 } catch {
     if($TestMode){throw}
     Write-Error $_
