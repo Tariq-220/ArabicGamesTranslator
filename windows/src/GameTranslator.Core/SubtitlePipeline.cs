@@ -243,12 +243,18 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         string diagnostic=(ocrFailure??"")+"|"+raw.Text;
         if(diagnostic!=lastOcrState||now()-lastOcrAt>=5000){lastOcrState=diagnostic;lastOcrAt=now();OcrObserved?.Invoke(new(raw.Text,frame.Width,frame.Height,ocrFailure));}
         var area = new TextBox(region.Left, region.Top, region.Right, region.Bottom);
-        var filtered=ReadingFilter?.Invoke(raw,area)??raw;
+        // Classify ownership on all OCR rows before a game profile picks the winning
+        // dialogue block. Otherwise a named phone row can win and hide genuine dialogue.
+        var filtered=DialogueBlockOnly ? DialoguePlateEvidence.WithoutPlates(raw,frame,area) : raw;
         if(OwnedTextFilter is {} ownerFilter){
             var before=filtered;filtered=ownerFilter(filtered,area);
             var excluded=before.Lines.Where(l=>!filtered.Lines.Contains(l)).Select(l=>TextMatch.Normalize(l.Text)).Where(s=>s.Length>=6).ToHashSet(StringComparer.Ordinal);
             if(excluded.Count>0)lock(gate){
-                bool Owned(string source)=>excluded.Contains(TextMatch.Normalize(source));
+                bool Owned(string source)=>source.Split('\n').Any(row=>excluded.Contains(TextMatch.Normalize(row)));
+                if(held is {} candidate&&Owned(candidate.Source)){
+                    held=null;
+                    LineDiscarded?.Invoke(candidate.Source,"owned_by_message_area");
+                }
                 foreach(var request in Requests.Where(r=>Owned(r.Source)).ToArray()){
                     request.Superseded=true;LineDiscarded?.Invoke(request.Source,"owned_by_message_area");
                     if(request==inFlight)inFlightCancel?.Cancel();
@@ -257,6 +263,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                 if(LastPair is {} shown&&Owned(shown.Source)&&DisplayText.Length>0)ClearCaption();
             }
         }
+        filtered=ReadingFilter?.Invoke(filtered,area)??filtered;
         if(DialogueBlockOnly)filtered=SpeakerMerge.AttachStandaloneLabels(filtered);
         var reading = DialogueBlockOnly?filtered.WithoutButtonPrompts().WithoutOcrNoise().SubtitleBlock(area):filtered.WithoutOcrNoise();
 
@@ -622,6 +629,13 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         }
         if(renewed)CaptionRenewed?.Invoke();
     }
+    private string KeepVisibleTurns(string source,string translated)
+    {
+        if(!DialogueBlockOnly||DisplayText.Length==0||LastPair is not {} previous||
+            now()-Math.Max(lastPresentedAt,lastRenewedAt)>1500)return translated;
+        return DialogueTurnOverlap.PreserveVisibleArabic(source,translated,previous.Source,previous.Translation);
+    }
+
     private void Present(string source,string translated,TextBox? box,int duration)
     {
         translated=ArabicGameNames.Dialogue(source,translated);
@@ -641,7 +655,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         waiting.Clear();
         if(origin==LineOrigin.Pack)PackHits++;
         var source = request.Source;
-        var translated = packed.Text;
+        var translated = KeepVisibleTurns(source,packed.Text);
         var shouldSend = stabilizer.ShouldSend(source, translated);
         Remember(request.Number, source, shouldSend ? translated : null);
         var pack = PackName?.Invoke() is { } name ? "paket:" + name : "paket";
@@ -830,14 +844,18 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         lock (gate)
         {
             if (request.Session != session) return;
+            // A cancelled provider may still finish. Never repopulate the replay cache
+            // with text that belongs to another card or was superseded.
+            if(request.Superseded){LineDiscarded?.Invoke(source,"superseded_reading");return;}
+            translated=KeepVisibleTurns(source,translated);
             var shouldSend = stabilizer.ShouldSend(source, translated);
             Remember(request.Number, source, shouldSend ? translated : null);
-            if (request.Number <= lastShown || !shouldSend || request.Superseded)
+            if (request.Number <= lastShown || !shouldSend)
             {
                 var reason = !shouldSend ? "zaten hedef dilde"
-                    : request.Superseded ? "uzamış okuması geldi" : $"daha yeni satır gösterildi (#{lastShown})";
+                    : $"daha yeni satır gösterildi (#{lastShown})";
                 Write(request, $"{result}, atıldı: {reason}");
-                LineDiscarded?.Invoke(source,request.Superseded?"superseded_reading":"newer_line_already_shown");
+                LineDiscarded?.Invoke(source,"newer_line_already_shown");
                 return;
             }
             var onScreen = request.Number == lineOnScreen;

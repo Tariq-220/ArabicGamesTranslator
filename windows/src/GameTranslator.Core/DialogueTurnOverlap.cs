@@ -16,6 +16,32 @@ internal static class DialogueTurnOverlap
         }
         Flush();return result;
     }
+    // Reuse only exact source turns with unambiguous one-row Arabic labels.
+    // Provider paraphrases should not repaint a turn merely because another
+    // speaker's reply entered or left the captured multi-turn block.
+    internal static string PreserveVisibleArabic(string source,string output,string oldSource,string oldOutput)
+    {
+        var next=Turns(source);var old=Turns(oldSource);
+        if((next.Count<=1&&old.Count<=1)||next.Count==0||old.Count==0)return output;
+        var nextRows=output.Replace("\r\n","\n").Split('\n');var oldRows=oldOutput.Replace("\r\n","\n").Split('\n');
+        if(next.Count!=nextRows.Length||old.Count!=oldRows.Length)return output;
+        bool LabelFits(string name,string row)
+        {
+            var speaker=ArabicGameNames.Speaker(name);var (label,body)=CaptionAppearance.SplitSpeaker(row);
+            return speaker is not null&&DialogueIdentity.Body(label)==DialogueIdentity.Body(speaker)
+                &&body.Any(c=>c is >= '\u0600' and <= '\u06ff');
+        }
+        bool kept=false;
+        for(int i=0;i<next.Count;i++){
+            var turn=next[i];
+            if(turn.Body.Length<8||!LabelFits(turn.Name,nextRows[i]))continue;
+            var j=old.FindIndex(t=>t==turn);
+            if(j<0||old.FindLastIndex(t=>t==turn)!=j||next.Count(t=>t==turn)!=1||!LabelFits(turn.Name,oldRows[j]))continue;
+            nextRows[i]=oldRows[j];kept=true;
+        }
+        return kept?string.Join('\n',nextRows):output;
+    }
+
     public static bool SharesTurn(string newer,string previous)
     {
         var next=Turns(newer);var old=Turns(previous);
