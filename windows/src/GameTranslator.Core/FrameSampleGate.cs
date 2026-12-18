@@ -9,15 +9,32 @@ public sealed class FrameSampleGate
     private double nextAt;
     private long lastAt;
     private int rate;
-    public bool Due(long at,int fps)
+    private bool busy;
+
+    /// <summary>Admit the current frame only if OCR is idle and due. Busy arrivals
+    /// are discarded without consuming the deadline or queuing an older frame.</summary>
+    public bool TryBegin(long at,int fps)
     {
         lock(gate){
-            fps=Math.Clamp(fps,1,60);double period=1000d/fps;
-            if(rate!=fps||at<lastAt){rate=fps;nextAt=at;}
-            lastAt=at;
-            if(at<nextAt)return false;
-            nextAt=at-nextAt>period*2?at+period:nextAt+period;
+            if(busy)return false;
+            if(!DueLocked(at,fps))return false;
+            busy=true;
             return true;
         }
+    }
+    public void Complete(){lock(gate)busy=false;}
+    public bool Due(long at,int fps)
+    {
+        lock(gate)return DueLocked(at,fps);
+    }
+
+    private bool DueLocked(long at,int fps)
+    {
+        fps=Math.Clamp(fps,1,60);double period=1000d/fps;
+        if(rate!=fps||at<lastAt){rate=fps;nextAt=at;}
+        lastAt=at;
+        if(at<nextAt)return false;
+        nextAt=at-nextAt>period*2?at+period:nextAt+period;
+        return true;
     }
 }

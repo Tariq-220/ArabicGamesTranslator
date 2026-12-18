@@ -67,7 +67,6 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private bool subtitlesPaused;
     /// <summary>Oyundaki altyazının son görüldüğü yer; deneme altyazısı TV'de oraya yerleşir.</summary>
     private TextBox? lastSubtitleBox;
-    private int processing;
     private Dubber? dubber;
     private string? updateVersion;
     private bool updating;
@@ -1446,7 +1445,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public void FeedFrame(Frame frame) => HandleFrame(frame);
     public void ClearLastFrame() => post(() => LastFrame = null);
 
-    private readonly FrameSampleGate frameSampling=new();
+    private readonly FrameSampleGate dialogueSampling=new(),areaSampling=new();
     private TextBox? capturePicture;
     private readonly Dictionary<string,long> areaPresentationRevisions=new(StringComparer.Ordinal);
     private readonly Dictionary<string,(AreaCaption Source,AreaCaption Output,TextBox? Picture)> tvCaptions=new(StringComparer.Ordinal);
@@ -1455,43 +1454,43 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private Frame? pictureFrame;
     private async void HandleFrame(Frame frame)
     {
+        var arrived=Environment.TickCount64;
         PublishPreview(frame);
-        if(!frameSampling.Due(Environment.TickCount64,DialogueCaptureFps))return;
+        var fps=DialogueCaptureFps;
         var areas=areaSession;
-        if(areas is not null&&settings.VideoSource==VideoSourceType.DesktopScreen&&!ReferenceEquals(frame,pictureFrame))
-        {
-            pictureFrame=frame;
-            var at=Environment.TickCount64;
-            bool resized=pictureSize!=(frame.Width,frame.Height);
-            if(frame.VideoPicture is {} video){
-                lock(areaPresentationGate)capturePicture=video;
-                pictureSize=(frame.Width,frame.Height);lastPictureCheck=at;
-            }
-            else if(resized||at-lastPictureCheck>=500){
-                pictureSize=(frame.Width,frame.Height);lastPictureCheck=at;
-                var measured=CapturePicture.Find(frame);
-                lock(areaPresentationGate)capturePicture=measured;
-            }
-        }
-        else if(settings.VideoSource!=VideoSourceType.DesktopScreen&&capturePicture is not null)lock(areaPresentationGate)capturePicture=null;
-
-        // Duraklatıldıysa kare yalnız ek bölgeler ve serbest alan için saklanır; altyazı okunmaz.
-        if (subtitlesPaused){if(areas is not null)_=areas.ProcessAsync(frame);return;}
-        // Önceki kare hâlâ işleniyorsa bu kare atlanır; okuma kareleri biriktirmez.
-        var current = pipeline;
-        if (current is null || Interlocked.Exchange(ref processing, 1) == 1){if(areas is not null)_=areas.ProcessAsync(frame);return;}
+        var areaDue=areas is not null&&areaSampling.Due(arrived,fps);
+        var current=subtitlesPaused?null:pipeline;
+        var dialogueDue=current is not null&&dialogueSampling.TryBegin(arrived,fps);
+        if(!areaDue&&!dialogueDue)return;
         try
         {
-            await current.ProcessAsync(frame, settings.Region);
+            if(areaDue&&settings.VideoSource==VideoSourceType.DesktopScreen&&!ReferenceEquals(frame,pictureFrame))
+            {
+                pictureFrame=frame;
+                bool resized=pictureSize!=(frame.Width,frame.Height);
+                if(frame.VideoPicture is {} video){
+                    lock(areaPresentationGate)capturePicture=video;
+                    pictureSize=(frame.Width,frame.Height);lastPictureCheck=arrived;
+                }
+                else if(resized||arrived-lastPictureCheck>=500){
+                    pictureSize=(frame.Width,frame.Height);lastPictureCheck=arrived;
+                    var measured=CapturePicture.Find(frame);
+                    lock(areaPresentationGate)capturePicture=measured;
+                }
+            }
+            else if(areaDue&&settings.VideoSource!=VideoSourceType.DesktopScreen&&capturePicture is not null)
+                lock(areaPresentationGate)capturePicture=null;
+
+            if(dialogueDue)await current!.ProcessAsync(frame,settings.Region,arrived);
         }
         catch
         {
-            // Tek bir karenin okunamaması akışı durdurmaz.
+            // A bad capture must not interrupt the stream or hold the OCR slot.
         }
         finally
         {
-            Volatile.Write(ref processing, 0);
-            if(areas is not null&&ReferenceEquals(areas,areaSession))_=areas.ProcessAsync(frame);
+            if(dialogueDue)dialogueSampling.Complete();
+            if(areaDue&&areas is not null&&ReferenceEquals(areas,areaSession))_=areas.ProcessAsync(frame);
         }
     }
 
