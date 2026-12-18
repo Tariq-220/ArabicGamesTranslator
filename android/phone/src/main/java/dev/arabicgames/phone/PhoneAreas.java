@@ -327,8 +327,16 @@ final class PhoneAreas implements AutoCloseable {
    if(coherent){Row headerRow=thread!=null?thread:PhoneMessageEvidence.contact(rows);if(headerRow!=null){float center=headerRow.box.centerX();float radius=(float)Math.max(.16,Math.min(.43,headerRow.box.height()*s.captureHeight/Math.max(1.,s.captureWidth)*11));rows.removeIf(r->r!=headerRow&&Math.abs(r.box.centerX()-center)>radius);}}rows=groupRows(rows,thread!=null);
   }
   if("notification".equals(kind)&&!verified){PipelineLog.event(s.card.optString("id"),"card_rejected","لم تتأكد هوية التنبيه من النص والخلفية",all);missing(s,now);return;}
-  if("notification".equals(kind)&&!s.rows.isEmpty()&&rows.stream().filter(row->CaptionPolicy.body(row.source))
-      .noneMatch(row->s.rows.stream().anyMatch(old->sameMapLine(row,old))))clear(s);
+  if("notification".equals(kind)&&!s.rows.isEmpty()){
+   // A single validated game notice is its own identity; it has no separate body.
+   // Do not emit a clear and redraw on every OCR scan of the same notice.
+   boolean singleton=rows.size()==1&&s.rows.size()==1;
+   if(rows.stream().filter(row->singleton||CaptionPolicy.body(row.source))
+       .noneMatch(row->s.rows.stream().anyMatch(old->sameMapLine(row,old))))clear(s);
+   else for(Row row:rows)for(Row old:s.rows)if(sameRow(row,old)){
+    row.box=new RectF(old.box);row.background=old.background;row.foreground=old.foreground;break;
+   }
+  }
   if("notification".equals(kind)){Row contact=PhoneMessageEvidence.contact(rows);for(Row row:rows)row.heading=rows.size()>1&&(row==contact||row.box.top<.18)&&CaptionPolicy.heading(row.source);rows=groupRows(rows);}
   if(mapCard){
    rows.removeIf(r->!MapCardPolicy.dark(r));
@@ -719,19 +727,20 @@ final class PhoneAreas implements AutoCloseable {
   RectF original=absolute(state,rows.get(0).box);
   for(Row row:rows)original.union(absolute(state,row.box));
   List<Row> translated=rows.stream().filter(row->!row.text.isEmpty()).collect(java.util.stream.Collectors.toList());
-  boolean match=state.card.optBoolean("matchSize",true);
-  double width=Math.min(.32,original.width()+.016),right=Math.min(.996,original.right+.006);
+  boolean match=state.card.optBoolean("matchSize",true),legible=ScreenCaptionStyle.enabled(state.card);
+  double width=legible?Math.min(.43,Math.max(.25,original.width()+.035)):Math.min(.32,original.width()+.016);
+  double right=legible?Math.min(.996,Math.max(width+.004,original.right+.006)):Math.min(.996,original.right+.006);
   double left=Math.max(.004,right-width);width=right-left;
   double padding=.003,height=padding;
   List<Double> heights=new ArrayList<>();
   for(Row row:translated){
-   double glyph=noticeGlyph(row,state,match,font);
+   double glyph=noticeGlyph(row,state,match,font,legible);
    double lineCount=Math.max(1,Math.ceil(row.text.length()*glyph*.54*state.frameHeight/(Math.max(.01,width-.016)*state.frameWidth)));
    double lineHeight=glyph*(lineCount*1.30+.38);
    heights.add(lineHeight);height+=lineHeight;
   }
   height+=padding;
-  double fittedHeight=Math.min(.11,Math.min(height,original.height()+.013));
+  double fittedHeight=legible?Math.min(.205,height):Math.min(.11,Math.min(height,original.height()+.013));
   double verticalScale=fittedHeight/height;
   double top=GameTip.top(original.top,original.bottom,fittedHeight,.008,true);
   if(top<0)return;
@@ -740,8 +749,9 @@ final class PhoneAreas implements AutoCloseable {
   for(int i=0;i<translated.size();i++){
    Row row=translated.get(i);double end=y+heights.get(i);
    cells.put(new JSONObject().put("text",row.text).put("box",ReadingCards.box(.018,(i==0?0:y)/height,.982,(i+1==translated.size()?height:end)/height))
-       .put("lineHeight",noticeGlyph(row,state,match,font)*verticalScale/fittedHeight).put("background",background)
-       .put("foreground",foreground).put("heading",row.heading));y=end;
+       .put("lineHeight",noticeGlyph(row,state,match,font,legible)*verticalScale/fittedHeight).put("background",background)
+       .put("foreground",foreground).put("heading",row.heading)
+       .put("bubble",legible&&translated.size()==1));y=end;
   }
   appearance.put("font","noto").put("backdrop","source").put("align","right").put("vertical","center")
       .put("outline",false).put("accent",false);
@@ -750,9 +760,9 @@ final class PhoneAreas implements AutoCloseable {
   String text=String.join("\n",translated.stream().map(row->row.text).collect(java.util.stream.Collectors.toList()));
   publishAdjacent(state,appearance,ReadingCards.box(left,top,right,top+fittedHeight),panel,text,font);
  }
- private static double noticeGlyph(Row row,State state,boolean match,int font){
+ private static double noticeGlyph(Row row,State state,boolean match,int font,boolean legible){
   double source=Math.max(.008,Math.min(.020,row.sourceGlyphHeight*state.captureHeight/state.frameHeight));
-  return match?source:Math.min(source*1.25,font/1080d);
+  return legible?Math.max(.022,Math.min(.033,source*1.25)):match?source:Math.min(source*1.25,font/1080d);
  }
  private static int shortLease(State state){
   return Math.max(1800,Math.min(3200,state.card.optInt("notificationHoldMs",2200)));

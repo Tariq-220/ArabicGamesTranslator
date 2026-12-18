@@ -127,6 +127,27 @@ public class MapIsolation0522Test {
         }
     }
 
+    @Test public void readableNoticeUsesOriginalColorAndKeepsItsLeaseWithoutBlinking()throws Exception{
+        ReadingCards.save(context,new JSONArray().put(card("notice","notification").put(ScreenCaptionStyle.KEY,true)));
+        List<JSONObject> events=new ArrayList<>();
+        try(PhoneAreas areas=new PhoneAreas(context,text->CompletableFuture.completedFuture("تم تحديث الخريطة"),events::add,null)){
+            PhoneStability089Test.accept(areas,0,List.of(row("MAP UPDATED",.79f,.70f,.91f,.019f,"#CCCCCC")));
+            JSONObject notice=events.get(events.size()-1);
+            JSONObject position=notice.getJSONObject("output");
+            JSONObject cell=notice.getJSONObject("panel").getJSONArray("cells").getJSONObject(0);
+            assertTrue(position.getDouble("right")-position.getDouble("left")>=.249);
+            assertTrue(position.getDouble("bottom")<.70);
+            assertEquals("#CCCCCC",cell.getString("background"));
+            assertTrue(cell.getBoolean("bubble"));
+            tick(300);
+            PhoneStability089Test.accept(areas,0,List.of(row("MAP UPDATED",.79f,.70f,.91f,.019f,"#CCCCCC")));
+            assertTrue(events.stream().noneMatch(e->e.optBoolean("clear")));
+            PhoneStability089Test.accept(areas,0,List.of());
+            tick(2300);
+            assertFalse(PhoneStability089Test.visible(events).contains("notice"));
+        }
+    }
+
     @Test public void dialogueDeduplicatesOcrLinesAndKeepsDifferentSpeakers(){
         assertEquals("Jason: Hold on!\nLucia: Hold on.",DialogueContinuity.uniqueLines("Jason: Hold on!\nJason: hold on.\nLucia: Hold on."));
         assertEquals("جيسون: انتظر!\nلوسيا: انتظر.",DialogueContinuity.uniqueLines("جيسون: انتظر!\nجيسون: انتظر.\nلوسيا: انتظر."));
