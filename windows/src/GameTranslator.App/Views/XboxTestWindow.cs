@@ -36,7 +36,14 @@ public sealed class XboxTestWindow : Window
     private bool comparisonLatest;
     private readonly TextBlock logState=Label("السجل مفعّل محليًا؛ لا يُرسل تلقائيًا. المقارنة قد تشمل نتائج الذاكرة المؤقتة.");
     private readonly ComboBox windows = new() { MinWidth = 300, Width=480,MaxWidth=480,Tag="capture-window", Foreground = Brushes.White, Background = new SolidColorBrush(Color.FromRgb(34,50,71)), FlowDirection = FlowDirection.LeftToRight };
-    private readonly TextBlock connectionBar = Label("المحرك: لم يُختبر | الشاشة: غير متصلة | الترجمة: متوقفة",14);
+    private readonly TextBlock connectionBar = Label("", 13);
+    private readonly TextBlock sourceState = Label("المصدر: بانتظار الصورة", 13);
+    private readonly TextBlock targetState = Label("الشاشة: غير متصلة", 13);
+    private readonly TextBlock overlayState = Label("الكمبيوتر: غير مفعّل", 13);
+    private readonly TextBlock readState = Label("آخر بطاقة قرأت: لا توجد", 13);
+    private long frameObservedAt;
+    private bool hasObservedFrame;
+    private string? readCard;
     private readonly TextBlock status = Label("جاهز — افتح جلسة Xbox Remote Play أولًا.");
     private readonly TextBlock source = Label("النص الإنجليزي سيظهر هنا.");
     private readonly TextBlock translated = Label("الترجمة العربية ستظهر هنا.", 24);
@@ -75,7 +82,7 @@ public sealed class XboxTestWindow : Window
     private readonly Action<string, int, GameTranslator.Core.TextBox?> overlay;
     private readonly Action<string,int,GameTranslator.Core.TextBox?> renewOverlay;
 
-    public XboxTestWindow(AppController controller, bool preview=false)
+    public XboxTestWindow(AppController controller, bool preview=false, bool firstRun=false)
     {
         this.controller = controller;
         if(!preview)controller.PrepareDialogueReading();
@@ -88,7 +95,7 @@ public sealed class XboxTestWindow : Window
         Width = 1120; Height = Math.Min(820,SystemParameters.WorkArea.Height); MinWidth = 700; MinHeight = 600;
         FlowDirection = FlowDirection.RightToLeft;
         FontFamily = new FontFamily("pack://application:,,,/GameTranslator;component/Assets/Fonts/#Noto Sans Arabic"); FontSize = 15;
-        Background = new SolidColorBrush(Color.FromRgb(18, 24, 35)); Foreground = Brushes.White;
+        Background = new SolidColorBrush(Color.FromRgb(11, 20, 30)); Foreground = Brushes.White;
         Resources.Add(typeof(Slider),new Style(typeof(Slider)){Setters={new Setter(Slider.MinHeightProperty,44.0),new Setter(Slider.IsMoveToPointEnabledProperty,true)}});
         Resources.Add(typeof(ComboBoxItem),new Style(typeof(ComboBoxItem), (Style)FindResource(typeof(ComboBoxItem))){Setters={new Setter(ComboBoxItem.MinHeightProperty,44.0)}});
         var root = new StackPanel { Margin = new Thickness(24) };
@@ -135,7 +142,9 @@ public sealed class XboxTestWindow : Window
         var rightRow=Row();rightRow.Children.Add(Label("نهاية القراءة من اليمين (%) — قلّلها لاستبعاد الأزرار"));rightRow.Children.Add(readRight);root.Children.Add(rightRow);
         var regionLabel=Label("");root.Children.Add(regionLabel);
         void ApplyCrop(){controller.Settings=controller.Settings with {Region=new CropRegion(top.Value/100,controller.Settings.Region.Bottom,readLeft.Value/100,readRight.Value/100)};regionLabel.Text=$"منطقة الحوار: أعلى {(int)top.Value}% · يسار {(int)readLeft.Value}% · يمين {(int)readRight.Value}%";}
-        top.ValueChanged+=(_,_)=>ApplyCrop();readLeft.ValueChanged+=(_,_)=>ApplyCrop();readRight.ValueChanged+=(_,_)=>ApplyCrop();ApplyCrop();
+        top.ValueChanged+=(_,_)=>ApplyCrop();readLeft.ValueChanged+=(_,_)=>ApplyCrop();readRight.ValueChanged+=(_,_)=>ApplyCrop();
+        // Opening a presentation must not write the slider's clamped display value over a saved region.
+        regionLabel.Text=$"منطقة الحوار: أعلى {controller.Settings.Region.Top:P0} · يسار {controller.Settings.Region.Left:P0} · يمين {controller.Settings.Region.Right:P0}";
         var dialogueOnly=Button("الحوار فقط — استبعاد أزرار اليمين",()=>{controller.Stop();controller.ReadingContentMode="dialogue";top.Value=70;readLeft.Value=12;readRight.Value=78;ApplyCrop();status.Text="ضُيقت القراءة للحوار. اضغط بدء الترجمة؛ إذا انقص آخر الحوار ارفع نهاية اليمين تدريجيًا.";});root.Children.Add(dialogueOnly);
         root.Children.Add(Button("استعادة منطقة القراءة الواسعة",()=>{top.Value=62;readLeft.Value=10;readRight.Value=90;ApplyCrop();}));
         var latest = new CheckBox { IsChecked=controller.PreferLatestDialogue,Content="تقليل الازدحام — تجاوز السطر القديم",MaxWidth=350,Tag="latest-only",MinHeight=44, Margin=new Thickness(4), Foreground=Brushes.White };
@@ -255,14 +264,19 @@ public sealed class XboxTestWindow : Window
         updateLabel.Language=System.Windows.Markup.XmlLanguage.GetLanguage("en-US");
         NumberSubstitution.SetSubstitution(updateLabel,NumberSubstitutionMethod.European);
         updateLabel.Tag="update-status";
-        connectionBar.Tag="connection-status"; heading.Children.Add(connectionBar);
+        connectionBar.Tag="connection-status";
+        heading.Children.Add(Label("١ اختر مصدر اللعبة   ←   ٢ حدّد بطاقة القراءة   ←   ٣ ابدأ الترجمة", 13));
+        start.Background=new SolidColorBrush(Color.FromRgb(159,234,180));
+        start.Foreground=new SolidColorBrush(Color.FromRgb(18,55,37));
 
-        var ambient=new Border{CornerRadius=new CornerRadius(18),Padding=new Thickness(6),Margin=new Thickness(0,0,0,12),Background=new LinearGradientBrush(Color.FromRgb(34,54,77),Color.FromRgb(39,32,65),0),Child=heading};
+        var ambient=new Border{CornerRadius=new CornerRadius(18),Padding=new Thickness(6),Margin=new Thickness(0,0,0,12),Background=new LinearGradientBrush(Color.FromRgb(19,38,49),Color.FromRgb(20,48,43),0),Child=heading};
         shell.Children.Add(ambient);
         var actions=new WrapPanel{Margin=new Thickness(0,0,0,10)};
         actions.Children.Add(start);actions.Children.Add(testEngine);
         var quickTest=Button("اختبار العربية على الشاشة",()=>{controller.SendTestSubtitle();status.Text="أُرسلت جملة اختبار للربط فقط. لترجمة اللعبة اضغط بدء الترجمة.";});quickTest.Tag="screen-test";actions.Children.Add(quickTest);
         actions.Children.Add(Button("خطوات التفعيل",ShowActivationSteps));actions.Children.Add(updateButton);
+        actions.Children.Add(Button("سجل الترجمات والتصحيح",()=>new TranslationHistoryWindow(comparison.FilePath){Owner=this}.ShowDialog()));
+        actions.Children.Add(Button("تصدير السجل",()=>ComparisonExportDialog.Save(this,comparison.FilePath,text=>logState.Text=text)));
         Grid.SetRow(actions,1);shell.Children.Add(actions);
         // The old controls row owned start; it is detached before reparenting below.
         var tabs=new TabControl{FlowDirection=FlowDirection.LeftToRight,TabStripPlacement=Dock.Right,Background=Brushes.Transparent,BorderThickness=new Thickness(0),Padding=new Thickness(10)};
@@ -294,7 +308,11 @@ public sealed class XboxTestWindow : Window
         }
         AddTab("① مصدر اللعبة",sourceAt,engineAt);
         AddTab("② محرك الترجمة",engineAt,screenAt);
-        tabs.Items.Add(new TabItem{Header="③ مناطق القراءة",Padding=new Thickness(12),MinHeight=52,Content=new GameTranslator.App.Controls.ReadingAreaEditor(controller){FlowDirection=FlowDirection.RightToLeft}});
+        var readingEditor=new GameTranslator.App.Controls.ReadingAreaEditor(controller){FlowDirection=FlowDirection.RightToLeft};
+        var readingTab=new TabItem{Header="③ مناطق القراءة",Padding=new Thickness(12),MinHeight=52,Content=readingEditor};
+        tabs.Items.Add(readingTab);
+        var largePreview=Button("عرض مباشر موسّع",()=>{tabs.SelectedItem=readingTab;readingEditor.SetExpandedPreview(!readingEditor.IsExpandedPreview);});
+        actions.Children.Add(largePreview);
         AddTab("④ الشاشة والربط",screenAt,styleAt);
         var appearance=new StackPanel{FlowDirection=FlowDirection.RightToLeft,Margin=new Thickness(12)};
         appearance.Children.Add(Label("الخط والخلفية والموقع تُعدّل لكل مربع من «مناطق القراءة». الحوار مستقل عن القوائم والرسائل.",18));
@@ -366,6 +384,8 @@ public sealed class XboxTestWindow : Window
         appearance.Children.Add(Button("سجل النصوص المباشر — بحث ونسخ",()=>new LiveTranslationLogWindow(comparison.FilePath){Owner=this}.Show()));
         appearance.Children.Add(Button("التصحيحات والسجل",()=>new TranslationHistoryWindow(comparison.FilePath){Owner=this}.ShowDialog()));
         appearance.Children.Add(updateLabel);appearance.Children.Add(automaticUpdates);
+        appearance.Children.Add(previewUpdates);
+        appearance.Children.Add(rollbackInstalled);
         if(Version.Parse(ArabicRelease.Version)>Windows0532.Version){
             var rollback=new Button{Content="الرجوع إلى Windows 0.5.32",MinHeight=46,Margin=new Thickness(4),Tag="rollback-0532"};
             rollback.Click+=async(_,_)=>await RollbackAsync(rollback);
@@ -374,6 +394,18 @@ public sealed class XboxTestWindow : Window
         tabs.Items.Add(new TabItem{Header="⑤ السجل والتحديث",Padding=new Thickness(12),MinHeight=52,Content=new ScrollViewer{Tag="setup-scroll",Content=appearance,VerticalScrollBarVisibility=ScrollBarVisibility.Visible}});
         Grid.SetRow(tabs,2);shell.Children.Add(tabs);
         var live=new StackPanel{Margin=new Thickness(8)};
+        var states=new WrapPanel{FlowDirection=FlowDirection.RightToLeft,Background=new SolidColorBrush(Color.FromRgb(19,35,48))};
+        foreach(var state in new[]{sourceState,targetState,overlayState,connectionBar,readState})states.Children.Add(state);
+        live.Children.Add(states);
+        var watch=new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background){Interval=TimeSpan.FromMilliseconds(750)};
+        watch.Tick+=(_,_)=>UpdateConnectionBar();
+        if(!preview)Loaded+=(_,_)=>watch.Start();
+        Closed+=(_,_)=>watch.Stop();
+        if(firstRun&&!preview)ContentRendered+=OnFirstRun;
+        void OnFirstRun(object? sender,EventArgs args){
+            ContentRendered-=OnFirstRun;
+            ShowFirstRunGuide(tabs,readingTab,OpenXboxPlayer,OpenPlayStationPlayer);
+        }
         live.Children.Add(new ScrollViewer{Content=status,MaxHeight=54,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,PanningMode=PanningMode.VerticalOnly});
         var livePreview=new StackPanel();livePreview.Children.Add(timing);livePreview.Children.Add(Card(source));livePreview.Children.Add(Card(translated));
         // Source and translated were inside cards in the former flat list.
@@ -384,7 +416,10 @@ public sealed class XboxTestWindow : Window
         if(!preview)DesktopSubtitleOverlay.Initialize();
         Action<string,string> rejected=(english,arabic)=>{var dialect=ArabicOutputQuality.Accepts(english,arabic)&&ArabicRegister.NeedsRephrase(english,arabic);var reason=dialect?"dialect_output":"untranslated_output";if(recordComparison.IsChecked==true)comparison.Add(new ComparisonEntry(DateTimeOffset.UtcNow,comparisonSession,comparisonGame,comparisonEngine,english,arabic,null,controller.Settings.Region,comparisonLatest,"rejected_output",ArabicRelease.Version,DesktopCaptureStreamSession.SamplingIntervalMs,controller.PreferPlayStation?"PS5":"Xbox",WindowsOcrReader.SelectedLanguage,reason,CommunityCorrections.CurrentRevision,CommunityCorrections.PublicEnabled));logState.Text=dialect?"أعاد المحرك صياغة عامية؛ تُعاد المحاولة بالفصحى. التفاصيل في السجل.":"أعاد المحرك نصًا ناقصًا أو إنجليزيًا؛ تُعاد المحاولة. التفاصيل في السجل.";};
         Action<string,string> discarded=(english,reason)=>{if(recordComparison.IsChecked==true)comparison.Add(new ComparisonEntry(DateTimeOffset.UtcNow,comparisonSession,comparisonGame,comparisonEngine,english,"",null,controller.Settings.Region,comparisonLatest,"discarded",ArabicRelease.Version,DesktopCaptureStreamSession.SamplingIntervalMs,controller.PreferPlayStation?"PS5":"Xbox",WindowsOcrReader.SelectedLanguage,reason,CommunityCorrections.CurrentRevision,CommunityCorrections.PublicEnabled));};
-        Action<AreaTrace> areaTrace=entry=>{if(recordComparison.IsChecked==true)comparison.Add(new ComparisonEntry(DateTimeOffset.UtcNow,comparisonSession,comparisonGame,comparisonEngine,entry.Source,entry.Translation,null,controller.ReadingAreas.FirstOrDefault(a=>a.Id==entry.AreaId)?.Source??new(),comparisonLatest,entry.Stage,ArabicRelease.Version,Error:entry.Error,AreaId:entry.AreaId,AreaName:entry.AreaName,ElapsedMs:entry.ElapsedMs));};
+        Action<AreaTrace> areaTrace=entry=>{
+            if(controller.IsRunning&&entry.Stage is ("ocr_read" or "translating" or "shown" or "partial")&&!string.IsNullOrWhiteSpace(entry.Source))
+                SetReadCard(entry.AreaName);
+            if(recordComparison.IsChecked==true)comparison.Add(new ComparisonEntry(DateTimeOffset.UtcNow,comparisonSession,comparisonGame,comparisonEngine,entry.Source,entry.Translation,null,controller.ReadingAreas.FirstOrDefault(a=>a.Id==entry.AreaId)?.Source??new(),comparisonLatest,entry.Stage,ArabicRelease.Version,Error:entry.Error,AreaId:entry.AreaId,AreaName:entry.AreaName,ElapsedMs:entry.ElapsedMs));};
         controller.TranslationRejected+=rejected;controller.LineDiscarded+=discarded;controller.AreaTraceObserved+=areaTrace;Closed+=(_,_)=>{controller.TranslationRejected-=rejected;controller.LineDiscarded-=discarded;controller.AreaTraceObserved-=areaTrace;};
         overlay = (text, ms, box) => {
             DesktopSubtitleOverlay.Display(text, ms, controller.Settings.Style with{StackPrevious=false}, box,controller.LastCaptionLineHeight);
@@ -826,25 +861,67 @@ public sealed class XboxTestWindow : Window
         }
     }
     private static string EngineStatus(TranslatorStatus value)=>value switch{TranslatorStatus.OutputRejected=>"لم تُقبل ترجمة آخر نص حوار؛ حالة البطاقات أسفل كل بطاقة",TranslatorStatus.ServiceBusy=>"المحرك مشغول",TranslatorStatus.EngineFailed=>"خطأ في تشغيل المحرك",TranslatorStatus.ServiceUnreachable=>"الخدمة غير متاحة / انتهت المهلة",TranslatorStatus.ModelRejected=>"النموذج الجاري لا يطابق الاختيار",TranslatorStatus.KeyRejected=>"المفتاح أو رمز الربط مرفوض",_=>value.ToString()};
+    private void SetReadCard(string? name)
+    {
+        if(string.IsNullOrWhiteSpace(name)||name==readCard)return;
+        readCard=name;
+        PaintState(readState,"آخر بطاقة قرأت: "+name,Color.FromRgb(151,195,255),Color.FromRgb(26,47,68));
+    }
+
+    private static void PaintState(TextBlock text,string value,Color foreground,Color background)
+    {
+        if(text.Text==value&&text.Background is SolidColorBrush existing&&existing.Color==background)return;
+        text.Text=value;
+        text.Foreground=new SolidColorBrush(foreground);
+        text.Background=new SolidColorBrush(background);
+        text.Padding=new Thickness(8,4,8,4);
+        text.MaxWidth=260;
+        text.FontWeight=FontWeights.SemiBold;
+        text.ToolTip=value;
+    }
+
+    private void ShowFirstRunGuide(TabControl tabs,TabItem readingTab,Action openXbox,Action openPs)
+    {
+        var panel = new StackPanel{Margin=new Thickness(20)};
+        var guide=new Window{Owner=this,Title="أهلًا في Dex",Width=580,SizeToContent=SizeToContent.Height,
+            WindowStartupLocation=WindowStartupLocation.CenterOwner,FlowDirection=FlowDirection.RightToLeft,
+            Background=Background,Foreground=Foreground,Content=panel,FontFamily=FontFamily};
+        guide.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("/GameTranslator;component/Theme/ArabicTestStyles.xaml",UriKind.Relative)});
+        panel.Children.Add(Label("خلّنا نربط مصدر لعبك",27));
+        panel.Children.Add(Label("١ اختر مصدر اللعبة واربطه.  ٢ حدّد منطقة القراءة.  ٣ اختر وجهة العرض وابدأ الترجمة.",16));
+        panel.Children.Add(Button("Xbox — فتح البث والربط",()=>{guide.Close();openXbox();}));
+        panel.Children.Add(Button("PS5 — فتح البث والربط",()=>{guide.Close();openPs();}));
+        panel.Children.Add(Button("ويندوز أو نافذة خارجية — اختيار المصدر",()=>{tabs.SelectedIndex=0;guide.Close();}));
+        panel.Children.Add(Button("فتح مناطق القراءة",()=>{tabs.SelectedItem=readingTab;guide.Close();}));
+        panel.Children.Add(Button("فتح التطبيق دون إعداد الآن",guide.Close));
+        guide.ShowDialog();
+    }
+
     private void UpdateConnectionBar()
     {
+        var ok=Color.FromRgb(159,234,180);var okBg=Color.FromRgb(25,51,43);
+        var neutral=Color.FromRgb(190,206,218);var neutralBg=Color.FromRgb(30,47,60);
+        var warn=Color.FromRgb(255,213,152);var warnBg=Color.FromRgb(56,43,31);
+        var bad=Color.FromRgb(255,173,171);var badBg=Color.FromRgb(57,36,44);
+        bool recent=controller.LastFrame is not null&&Environment.TickCount64-frameObservedAt<=3000;
+        bool sourceFailed=controller.IsRunning&&hasObservedFrame&&!recent;
+        PaintState(sourceState,recent?"المصدر: الصورة تصل":sourceFailed?"المصدر: توقفت الصورة":"المصدر: بانتظار الصورة",recent?ok:sourceFailed?bad:warn,recent?okBg:sourceFailed?badBg:warnBg);
+        bool tv=controller.TvClients>0;
+        PaintState(targetState,tv?$"الشاشة: متصلة ({controller.TvClients})":"الشاشة: غير متصلة",tv?ok:warn,tv?okBg:warnBg);
+        bool pc=controller.DesktopOverlayEnabled;
+        PaintState(overlayState,pc?"الكمبيوتر: الطبقة مفعّلة":"الكمبيوتر: الطبقة غير مفعّلة",pc?ok:neutral,pc?okBg:neutralBg);
+        if(readCard is null)PaintState(readState,"آخر بطاقة قرأت: لا توجد",neutral,neutralBg);
         var engineState = testingKey ? "جارٍ الاختبار" : !controller.IsRunning ? "متوقف" : controller.TranslatorStatus==TranslatorStatus.Ready ? "يعمل" : EngineStatus(controller.TranslatorStatus);
-        var check=lastEngineCheck.Replace("\n"," · ");if(check.Length>150)check=check[..150]+"…";
-        bool connected=controller.TvClients>0;
         bool failed=controller.IsRunning&&controller.TranslatorStatus!=TranslatorStatus.Ready;
-        var color=testingKey?Color.FromRgb(173,216,255)
-            :failed||!engineTestPassed&&!controller.IsRunning?Color.FromRgb(244,195,226)
-            :!connected?Color.FromRgb(255,226,154)
-            :controller.IsRunning?Color.FromRgb(141,231,182):Color.FromRgb(173,216,255);
-        connectionBar.Background=new SolidColorBrush(color);
-        connectionBar.Foreground=new SolidColorBrush(Color.FromRgb(18,34,48));
-        connectionBar.FontWeight=FontWeights.Bold;
-        connectionBar.Padding=new Thickness(10,6,10,6);
-        connectionBar.Text=$"المحرك: {engineState} | الشاشة: {(controller.TvClients>0 ? "متصلة ("+controller.TvClients+")" : "غير متصلة")} | الترجمة: {(controller.IsRunning ? "تعمل" : "متوقفة")}\nآخر اختبار: {check}";connectionBar.ToolTip=lastEngineCheck;
+        PaintState(connectionBar,$"الترجمة: {engineState}",failed?bad:controller.IsRunning?ok:neutral,failed?badBg:controller.IsRunning?okBg:neutralBg);
+        connectionBar.ToolTip=lastEngineCheck;
     }
     private void Changed(object? sender, PropertyChangedEventArgs e)
     {
-        if(e.PropertyName==nameof(AppController.LastFrame))return;
+        if(e.PropertyName==nameof(AppController.LastFrame)){
+            if(controller.LastFrame is not null){frameObservedAt=Environment.TickCount64;hasObservedFrame=true;}
+            return;
+        }
         if(e.PropertyName==nameof(AppController.IsRunning)) {
             if(controller.IsRunning)activeUpdateDownload?.Cancel();
             else if(readyInstaller==null&&controller.AutoUpdateEnabled)_=CheckForUpdate();
@@ -857,6 +934,10 @@ public sealed class XboxTestWindow : Window
         if (controller.LastLineMetrics is { } m)
             timing.Text = m.Origin==LineOrigin.Cache?$"ترجمة من الذاكرة المحلية | الإجمالي: {m.TotalMs} ms":m.Origin==LineOrigin.Pack ? $"ترجمة من قاموس المراجعة — بدون طلب للمحرك | الإجمالي: {m.TotalMs} ms" : $"القراءة: {m.OcrMs} ms | الترجمة: {m.TranslationMs} ms | الإجمالي داخل البرنامج: {m.TotalMs} ms";
         if(controller.LastLineMetrics is {FirstObservedTotalMs:{} total} measured)timing.Text+=$" | من أول قراءة: {total} ms | قبل الطلب: {measured.BeforeRequestMs} ms | انتظار داخلي: {measured.PipelineWaitMs} ms | الالتقاط: {measured.CaptureBackend??"غير مقاس"} {measured.CaptureMs} ms";
+        if(controller.LastLineMetrics is {} stages){
+            if(stages.QueueWaitMs is {} wait)timing.Text+=$" | الطابور: {wait} ms";
+            if(stages.ProviderMs is {} provider)timing.Text+=$" | المزوّد: {provider} ms";
+        }
         status.Text = controller.OcrMissing ? "حزمة قراءة الإنجليزية مفقودة: ثبّت English من إعدادات لغات Windows."
             : controller.IsRunning ? "الترجمة تعمل — "+(controller.TranslatorStatus switch {
                 TranslatorStatus.ServiceUnreachable=>"تعذر الاتصال بخدمة الترجمة أو انتهت المهلة؛ المفتاح لم يُحذف.",
