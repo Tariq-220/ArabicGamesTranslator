@@ -135,13 +135,14 @@ public static class SpatialText
     public static CropRegion? FindMessage(Frame frame)=>FindPanel(frame,false,155)??FindPanel(frame,false,125);
     // Only a pixel candidate. A clipped/tall card must additionally pass sender,
     // message surface and dialogue ownership checks before it may be displayed.
+    public static CropRegion? FindCompactMessage(Frame frame)=>FindPanel(frame,false,155,compactMessage:true)??FindPanel(frame,false,125,compactMessage:true);
     public static CropRegion? FindExtendedMessage(Frame frame)=>FindPanel(frame,false,155,true)??FindPanel(frame,false,125,true);
-    private static CropRegion? FindPanel(Frame frame,bool phone,int threshold,bool extendedMessage=false)
+    private static CropRegion? FindPanel(Frame frame,bool phone,int threshold,bool extendedMessage=false,bool compactMessage=false)
     {
         if(frame.Width<90||frame.Height<(phone?150:60))return null;
         const int step=6;int w=frame.Width/step,h=frame.Height/step;var light=new bool[w*h];
         for(int y=0;y<h;y++)for(int x=0;x<w;x++){
-            int votes=0;foreach(var (dx,dy) in new[]{(1,1),(4,1),(1,4),(4,4),(2,2)}){int i=(y*step+dy)*frame.Stride+(x*step+dx)*4;int red=frame.Pixels[i+2],green=frame.Pixels[i+1],blue=frame.Pixels[i];int lo=Math.Min(red,Math.Min(green,blue)),hi=Math.Max(red,Math.Max(green,blue));if(lo>=threshold&&hi-lo<=45)votes++;}light[y*w+x]=votes>=3;
+            int votes=0;foreach(var (dx,dy) in new[]{(1,1),(4,1),(1,4),(4,4),(2,2)}){int i=(y*step+dy)*frame.Stride+(x*step+dx)*4;int red=frame.Pixels[i+2],green=frame.Pixels[i+1],blue=frame.Pixels[i];int lo=Math.Min(red,Math.Min(green,blue)),hi=Math.Max(red,Math.Max(green,blue));if(lo>=threshold&&hi-lo<=45||compactMessage&&blue>150&&green>75&&blue-red>45)votes++;}light[y*w+x]=votes>=3;
         }
         var components=new List<(int L,int T,int R,int B,int Count)>();
         var seen=new bool[light.Length];(int L,int T,int R,int B,int Count)? best=null;
@@ -158,7 +159,7 @@ public static class SpatialText
             if(!phone&&(extendedMessage
                 ?ph>pw*1.15||n<(r-l+1)*(b-t+1)*.82
                 :pw>frame.Width*.95||ph>frame.Height*.65||pw<ph*1.5||n<(r-l+1)*(b-t+1)*.82))continue;
-            if(phone?(pw<frame.Width*.14||ph<frame.Height*.38||ph<pw*1.1||ph>pw*4.5||n<((r-l+1)*(b-t+1))*.38):(pw<frame.Width*.4||ph<frame.Height*.14||ph>pw*(extendedMessage?1.15:.85)||n<((r-l+1)*(b-t+1))*.65))continue;
+            if(phone?(pw<frame.Width*.14||ph<frame.Height*.38||ph<pw*1.1||ph>pw*4.5||n<((r-l+1)*(b-t+1))*.38):(pw<(compactMessage?Math.Max(72,frame.Width*.12):frame.Width*.4)||ph<(compactMessage?Math.Max(24,frame.Height*.06):frame.Height*.14)||ph>pw*(extendedMessage?1.15:.85)||n<((r-l+1)*(b-t+1))*.65))continue;
             if(best is null||n>best.Value.Count)best=(l,t,r,b,n);
         }
         if(phone){

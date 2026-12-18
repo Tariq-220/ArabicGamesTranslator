@@ -4,6 +4,12 @@ namespace GameTranslator.Core;
 /// <summary>Keep source card geometry, measured emphasis and icons; send no images to the translator.</summary>
 public static class SourceCardLayout
 {
+ private static bool KnownMissionHeading(string source)=>source.Trim().ToUpperInvariant() is
+     "TAKE OUT KITTY LITTER" or "ROCKRIDGE LAB" or "SABER SHIPPING FACILITY" or "MEET WITH ABE" or
+     "RANDY'S WISH LIST" or "DUNK'S ROBBERY TIPS";
+ internal static bool MapHeading(string text)=>KnownMissionHeading(text)||
+     text.Any(char.IsLetter)&&text.Where(char.IsLetter).All(char.IsUpper);
+ internal static bool VerifiedNamedHeading(string text)=>KnownMissionHeading(text);
  static bool Colorful(Frame f,TextBox b){int count=0;for(int y=Math.Max(0,(int)(b.Top*f.Height));y<Math.Min(f.Height,b.Bottom*f.Height);y+=2)for(int x=Math.Max(0,(int)(b.Left*f.Width));x<Math.Min(f.Width,b.Right*f.Width);x+=2){int i=y*f.Stride+x*4,r=f.Pixels[i+2],g=f.Pixels[i+1],blue=f.Pixels[i];if(Math.Max(r,Math.Max(g,blue))-Math.Min(r,Math.Min(g,blue))>65)count++;}return count>=3;}
  static bool DarkSurround(Frame frame,TextBox box){int dark=0,total=0;double dx=2d/frame.Width,dy=2d/frame.Height;foreach(var t in new[]{.1,.3,.5,.7,.9})foreach(var (x,y) in new[]{(box.Left+(box.Right-box.Left)*t,box.Top-dy),(box.Left+(box.Right-box.Left)*t,box.Bottom+dy),(box.Left-dx,box.Top+(box.Bottom-box.Top)*t),(box.Right+dx,box.Top+(box.Bottom-box.Top)*t)}){int i=Math.Clamp((int)(y*frame.Height),0,frame.Height-1)*frame.Stride+Math.Clamp((int)(x*frame.Width),0,frame.Width-1)*4;total++;if(Math.Max(frame.Pixels[i],Math.Max(frame.Pixels[i+1],frame.Pixels[i+2]))<125)dark++;}return dark>=total*.65;}
  static bool Symbol(Frame f,TextWord w)=>w.Text is "$" or "&"||w.Text.Length<=2&&(w.Box.Right-w.Box.Left)*f.Width<=(w.Box.Bottom-w.Box.Top)*f.Height*2.2&&Colorful(f,w.Box)&&DarkSurround(f,w.Box);
@@ -15,7 +21,7 @@ public static class SourceCardLayout
  {
   var mask=new bool[frame.Width*frame.Height];var excluded=new bool[mask.Length];var rows=reading.Lines.Where(l=>l.Box is not null).ToArray();
   foreach(var word in rows.SelectMany(l=>l.Words??[]))for(int y=Math.Max(0,(int)(word.Box.Top*frame.Height)-1);y<Math.Min(frame.Height,word.Box.Bottom*frame.Height+1);y++)for(int x=Math.Max(0,(int)(word.Box.Left*frame.Width)-1);x<Math.Min(frame.Width,word.Box.Right*frame.Width+1);x++)excluded[y*frame.Width+x]=true;
-  foreach(var row in rows){var b=row.Box!.Value;double h=(row.LineHeight??b.Bottom-b.Top)*frame.Height;bool title=row.Text.Any(char.IsLetter)&&row.Text.Where(char.IsLetter).All(char.IsUpper);double pad=title?.9:.35;int top=Math.Max(0,(int)(b.Top*frame.Height-h*pad)),bottom=Math.Min(frame.Height,(int)(b.Bottom*frame.Height+h*pad));
+  foreach(var row in rows){var b=row.Box!.Value;double h=(row.LineHeight??b.Bottom-b.Top)*frame.Height;bool title=MapHeading(row.Text);double pad=title?.9:.35;int top=Math.Max(0,(int)(b.Top*frame.Height-h*pad)),bottom=Math.Min(frame.Height,(int)(b.Bottom*frame.Height+h*pad));
    for(int y=top;y<bottom;y++)for(int x=Math.Max(0,(int)(b.Left*frame.Width-h*(title?3.2:2.2)));x<Math.Min(frame.Width,b.Right*frame.Width+h*2.2);x++){
     if(excluded[y*frame.Width+x])continue;
     int n=y*frame.Stride+x*4;int r=frame.Pixels[n+2],g=frame.Pixels[n+1],blue=frame.Pixels[n];if(Math.Max(r,Math.Max(g,blue))-Math.Min(r,Math.Min(g,blue))>70&&Math.Max(r,Math.Max(g,blue))>125)mask[y*frame.Width+x]=true;
@@ -40,7 +46,7 @@ public static class SourceCardLayout
   var rows=reading.Lines.Where(l=>l.Box is not null).OrderBy(l=>l.Box!.Value.Top).ToArray();
   var blocks=new List<List<TextLine>>();
   bool IsProse(TextLine line)=>MapFieldText.Role(line.Text).Length==0&&line.Text.Any(char.IsLower)&&
-      line.Text.Any(char.IsLetter);
+      !MapHeading(line.Text);
   foreach(var row in rows.Where(l=>!MapFieldText.NumericToken(l.Text)).Take(32))
   {
    var box=row.Box!.Value;
@@ -49,7 +55,7 @@ public static class SourceCardLayout
    var last=prior?.Last();
    var h=row.LineHeight??box.Bottom-box.Top;
    if(last?.Box is {} above&&IsProse(last)&&IsProse(row)&&!Regex.IsMatch(last.Text,@"[.!?]$")&&
-      box.Top>=above.Bottom-h*.10&&box.Top-above.Bottom<h*.75&&Math.Abs(above.Left-box.Left)<h*frame.Height/frame.Width)
+      box.Top>=above.Bottom-h*.10&&box.Top-above.Bottom<h*.95&&Math.Abs(above.Left-box.Left)<h*frame.Height/frame.Width)
     prior!.Add(row);
    else blocks.Add([row]);
   }
@@ -85,7 +91,7 @@ public static class SourceCardLayout
    }
    var color=NoticeBackground(frame,box);
    string text=string.Join(' ',block.Select(l=>Regex.Replace(l.Text,@"^[JL]\s+(?=(?:Jason|Lucia) only$)","",RegexOptions.IgnoreCase)));
-   bool heading=text.Any(char.IsLetter)&&text.Where(char.IsLetter).All(char.IsUpper);
+   bool heading=MapHeading(text);
    cells.Add(new(text,"",new(left,top,right,bottom),$"#{color[0]:X2}{color[1]:X2}{color[2]:X2}","#FFFFFF",
        fontPixels/frame.Height??height,Heading:heading));
   }
@@ -106,11 +112,19 @@ public static class SourceCardLayout
   reading=MapFieldText.Split(reading);
   var featureRows=reading.Lines.Where(l=>l.Box is not null&&l.Text.Trim().Equals("FEATURES",StringComparison.OrdinalIgnoreCase)).ToArray();
   reading=new Reading(reading.Lines.Where(l=>!MapFieldText.NumericToken(l.Text)||l.Box is not {} v||!featureRows.Any(label=>label.Box is {} b&&v.Left>b.Right&&(v.Right-v.Left)*frame.Width<(v.Bottom-v.Top)*frame.Height*3&&Math.Abs((v.Top+v.Bottom-b.Top-b.Bottom)/2)<Math.Max(v.Bottom-v.Top,b.Bottom-b.Top))));var pictograms=Icons(frame,reading);var valid=reading.Lines.Where(l=>l.Box is not null).OrderBy(l=>l.Box!.Value.Top).ToArray();pictograms=pictograms.Concat(UnreadFieldSymbols(frame,valid,pictograms)).ToArray();var weights=valid.SelectMany(l=>l.Words??[]).Where(w=>!Symbol(frame,w)).Select(w=>Stroke(frame,w)).Where(v=>v>0).Order().ToArray();double normal=weights.Length==0?1:weights[(weights.Length-1)/3];
-  var blocks=new List<List<TextLine>>();foreach(var line in valid){bool title=line.Text.Any(char.IsLetter)&&line.Text.Where(char.IsLetter).All(char.IsUpper);var prior=blocks.LastOrDefault();var last=prior?.Last();bool previousTitle=last is not null&&last.Text.Any(char.IsLetter)&&last.Text.Where(char.IsLetter).All(char.IsUpper);double h=line.LineHeight??line.Box!.Value.Bottom-line.Box.Value.Top;bool join=MapFieldText.Role(line.Text).Length==0&&MapFieldText.Role(last?.Text??"").Length==0&&last is not null&&!title&&!previousTitle&&line.Box!.Value.Top-last.Box!.Value.Bottom<h*.9&&!Regex.IsMatch(last.Text,@"[.!?]$")&&line.Box.Value.Top>=last.Box.Value.Top;if(join)prior!.Add(line);else blocks.Add([line]);}
-  var cells=new List<PanelCell>();foreach(var block in blocks){var box=block.Select(l=>l.Box!.Value).Aggregate((a,b)=>a.Union(b));bool title=block.All(l=>l.Text.Any(char.IsLetter)&&l.Text.Where(char.IsLetter).All(char.IsUpper));var runs=new List<StyledRun>();foreach(var line in block){if(runs.Count>0)runs.Add(new(" "));var words=line.Words is {Count:>0}?line.Words:new[]{new TextWord(MapTextPieces.CleanRow(line.Text),line.Box!.Value)};foreach(var word in words.Concat(pictograms.Where(b=>Math.Abs((b.Top+b.Bottom-line.Box!.Value.Top-line.Box.Value.Bottom)/2)<(line.LineHeight??line.Box.Value.Bottom-line.Box.Value.Top)*.75).Select(b=>new TextWord("",b))).OrderBy(w=>w.Box.Left)){if(runs.Count>0)runs.Add(new(" "));if(word.Text.Length==0||Symbol(frame,word)||KnownMissionIcon(word,line,reading)){runs.Add(new("",SourceIcon:word.Box));continue;}runs.Add(new(word.Text,title||normal>0&&Stroke(frame,word)>normal*1.35+.008));}}
+  var blocks=new List<List<TextLine>>();foreach(var line in valid){bool title=MapHeading(line.Text);var prior=blocks.LastOrDefault();var last=prior?.Last();bool previousTitle=last is not null&&MapHeading(last.Text);double h=line.LineHeight??line.Box!.Value.Bottom-line.Box.Value.Top;bool join=MapFieldText.Role(line.Text).Length==0&&MapFieldText.Role(last?.Text??"").Length==0&&last is not null&&!title&&!previousTitle&&line.Box!.Value.Top-last.Box!.Value.Bottom<h*.9&&!Regex.IsMatch(last.Text,@"[.!?]$")&&line.Box.Value.Top>=last.Box.Value.Top;if(join)prior!.Add(line);else blocks.Add([line]);}
+  var cells=new List<PanelCell>();foreach(var block in blocks){var box=block.Select(l=>l.Box!.Value).Aggregate((a,b)=>a.Union(b));bool title=block.All(l=>MapHeading(l.Text));var runs=new List<StyledRun>();foreach(var line in block){if(runs.Count>0)runs.Add(new(" "));var words=MapWords(frame,line,reading);foreach(var word in words.Concat(pictograms.Where(b=>Math.Abs((b.Top+b.Bottom-line.Box!.Value.Top-line.Box.Value.Bottom)/2)<(line.LineHeight??line.Box.Value.Bottom-line.Box.Value.Top)*.75).Select(b=>new TextWord("",b))).OrderBy(w=>w.Box.Left)){if(runs.Count>0)runs.Add(new(" "));if(word.Text.Length==0||Symbol(frame,word)||KnownMissionIcon(word,line,reading)){runs.Add(new("",SourceIcon:word.Box));continue;}runs.Add(new(word.Text,title||normal>0&&Stroke(frame,word)>normal*1.35+.008));}}
    if(MapFieldText.Role(block[0].Text)=="field-value"){var allWords=block.SelectMany(l=>l.Words??[]).ToArray();var badge=allWords.LastOrDefault(w=>Regex.IsMatch(w.Text,@"^[bB¢₿฿]$"));if(badge is null&&allWords.LastOrDefault() is {} tail&&tail.Text.Any(char.IsDigit)&&Regex.IsMatch(tail.Text,@"[bB¢₿฿]$"))badge=new(tail.Text[^1..],tail.Box with{Left=Math.Max(tail.Box.Left,tail.Box.Right-(tail.Box.Bottom-tail.Box.Top)*frame.Height/frame.Width*1.1)});runs.Clear();runs.Add(new(Regex.Replace(string.Join(" ",block.Select(l=>l.Text)),@"\s*[bB¢₿฿]$","")));if(badge is not null)runs.Add(new("",SourceIcon:badge.Box));}
    var color=SpatialText.Sample(frame,box);var bg="#161C28";var foreground=MapFieldText.Role(block[0].Text)=="field-value"?SpatialText.Ink(frame,box,color):"#FFFFFF";if(foreground=="#20232A")foreground="#FFFFFF";var h=block.Select(l=>l.LineHeight??l.Box!.Value.Bottom-l.Box.Value.Top).Order().ElementAt(block.Count/2);cells.Add(new(StyledAreaText.Encode(runs),"",box,bg,foreground,h,Heading:title,Runs:runs,Role:MapFieldText.Role(block[0].Text)));}
   return new(frame.Width,frame.Height,"map",null,cells);
+ }
+ private static IReadOnlyList<TextWord> MapWords(Frame frame,TextLine line,Reading reading)
+ {
+   string complete=MapTextPieces.CleanRow(line.Text);
+   if(line.Words is not {Count:>0} words)return [new(complete,line.Box!.Value)];
+   if(words.Any(w=>Symbol(frame,w)||KnownMissionIcon(w,line,reading)))return words;
+   string measured=string.Join(" ",words.OrderBy(w=>w.Box.Left).Select(w=>w.Text));
+   return TextMatch.Normalize(measured)==TextMatch.Normalize(complete)?words:[new(complete,line.Box!.Value)];
  }
  public static string? Ready(string source){var plain=StyledAreaText.Plain(source).Trim();string? value=plain.ToUpperInvariant() switch{"SAVE FOR THE FUTURE"=>"ادّخر للمستقبل","NOLA - OCEAN BEACH" or "NOLA – OCEAN BEACH"=>"نولا – شاطئ المحيط","ALL KEY VALUABLES FOUND"=>"تم العثور على جميع المقتنيات الثمينة","SABER SHIPPING FACILITY"=>"منشأة سيبر للشحن","ROCKRIDGE LAB"=>"مختبر روكريدج","TAKE OUT KITTY LITTER"=>"التخلّص من «كيتي ليتر»","NO VEHICLE TO SELL"=>"لا توجد مركبة للبيع","$ NO VEHICLE TO SELL"=>"لا توجد مركبة للبيع","MEET WITH ABE"=>"لقاء آبي","CATCH A BIGGER FISH"=>"اصطد سمكة أكبر",_=>ControlPrompts.Ready(plain)};if(value is not null)return StyledAreaText.IsStyled(source)?StyledAreaText.Encode(new[]{new StyledRun(value,true)}.Concat(StyledAreaText.Decode(source).Where(r=>r.SourceIcon is not null))):value;if(Regex.IsMatch(plain,@"^PAY\s*['’]?N['’]?\s*SP(?:RAY|UY)\s*[-–]",RegexOptions.IgnoreCase))value="ورشة باي إن سبراي";else if(Regex.IsMatch(plain,@"^XERO GAS\s*[-–]",RegexOptions.IgnoreCase))value="محطة زيرو غاز";else if(Regex.IsMatch(plain,@"^XERO FOOD MART\s*[-–]",RegexOptions.IgnoreCase))value="متجر زيرو";if(value is null)return null;var suffix=plain.Split(['-','–']).Last().Trim();if(!suffix.Equals("SOUTHWIND",StringComparison.OrdinalIgnoreCase)&&!suffix.Equals("PORT GELLHORN",StringComparison.OrdinalIgnoreCase))return null;value+=suffix.Equals("SOUTHWIND",StringComparison.OrdinalIgnoreCase)?" – ساوثويند":suffix.Equals("PORT GELLHORN",StringComparison.OrdinalIgnoreCase)?" – بورت غيلهورن":"";return StyledAreaText.IsStyled(source)?StyledAreaText.Encode([new(value,true)]):value;}
  public static PanelCell Translated(PanelCell source,string value){if(!StyledAreaText.IsStyled(source.Source))return source with{Text=value};try{var runs=StyledAreaText.Decode(value,source.Runs);return source with{Text=string.Concat(runs.Select(r=>r.Text)),Runs=runs};}catch{return source with{Text="",Runs=source.Runs};}}

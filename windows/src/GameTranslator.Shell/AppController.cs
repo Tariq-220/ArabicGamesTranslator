@@ -1042,7 +1042,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public bool FasterPresentation {get=>store.Load<bool>("FasterPresentation");set{store.Save("FasterPresentation",value);if(pipeline is not null)DialogueReadingPolicy.Configure(pipeline,PreferLatestDialogue,ReadingContentMode,value);Timing=Timing with{SettleMs=value?80:120,MinimumDisplayMs=value?450:700};}}
 
     public bool FastCaptureEnabled {get=>store.Load<bool>("FastCaptureEnabled");set=>store.Save("FastCaptureEnabled",value);}
-    private SubtitleStyle PresentationStyle => settings.Style with {StackPrevious=false};
+    private SubtitleStyle PresentationStyle => settings.Style with {StackPrevious=false,Bold=settings.Style.Bold||settings.Style.Appearance?.BoldLabels==true};
     public CropRegion DialogueCaptureRegion=>store.Load<CropRegion>("DialogueCaptureRegion")??new(.70,.97,.12,.78);
     public string ReadingContentMode {get=>store.Load<string>("ReadingContentMode")??"dialogue";set {if(value!="dialogue"&&ReadingContentMode=="dialogue")store.Save("DialogueCaptureRegion",settings.Region);store.Save("ReadingContentMode",value);}}
     public void PrepareDialogueReading(){
@@ -1147,11 +1147,22 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public ReadingLayout ReadingBaseline {
         get {var saved=store.Load<ReadingLayout>("reading-user-baseline-v1");if(saved is not null)return saved;var current=CaptureReadingLayout();store.Save("reading-user-baseline-v1",current);return current;}
     }
-    public ReadingArea? PersonalDialogueStyle
+    private const string DialogueStyleSlotsKey="dialogue-style-slots-v2";
+    public const string LegacyDialogueStyleKey="dialogue-personal-style-v1";
+    public DialogueStyleSlots DialogueStyles
     {
-        get => store.Load<ReadingArea>("dialogue-personal-style-v1");
-        set { if(value?.Kind==ReadingAreaKind.Dialogue)store.Save("dialogue-personal-style-v1",value); }
+        get {
+            var slots=store.Load<DialogueStyleSlots>(DialogueStyleSlotsKey)??new();
+            // A v1 slot was mutable. Preserve it as a custom look, never silently name it original.
+            return slots.Saved is null&&store.Load<ReadingArea>(LegacyDialogueStyleKey) is {Kind:ReadingAreaKind.Dialogue} legacy
+                ?slots.SaveLook(DialogueStyleSnapshot.From(legacy)):slots;
+        }
     }
+    public bool HasLegacyDialogueStyle=>store.Load<ReadingArea>(LegacyDialogueStyleKey) is {Kind:ReadingAreaKind.Dialogue};
+    public void KeepOriginalDialogueStyle(DialogueStyleSnapshot snapshot)=>
+        store.Save(DialogueStyleSlotsKey,DialogueStyles.KeepOriginal(snapshot));
+    public void SaveCustomDialogueStyle(DialogueStyleSnapshot snapshot)=>
+        store.Save(DialogueStyleSlotsKey,DialogueStyles.SaveLook(snapshot));
     public void SaveReadingBaseline(ReadingLayout layout){var previous=ReadingBaseline;store.Save("reading-user-baseline-previous-v1",previous);store.Save("reading-user-baseline-v1",layout);}
     public event Action<AreaCaption>? AreaCaptionShown;
     public event Action<AreaTrace>? AreaTraceObserved;

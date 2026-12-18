@@ -24,12 +24,13 @@ final class CaptionVisual {
  }
  static int color(String value,int fallback){return value!=null&&value.matches("#[0-9a-fA-F]{6}")?Color.parseColor(value):fallback;}
  static void apply(TextView view,JSONObject a,int opacity,float size){
-  if(a==null)a=new JSONObject();Typeface base=font(view.getContext(),a.optString("font","noto"));view.setTypeface(android.os.Build.VERSION.SDK_INT>=28?Typeface.create(base,500,false):Typeface.create(base,Typeface.NORMAL));
+  if(a==null)a=new JSONObject();Typeface base=font(view.getContext(),a.optString("font","noto"));boolean bold=a.optBoolean("boldLabels",false);view.setTypeface(android.os.Build.VERSION.SDK_INT>=28?Typeface.create(base,bold?700:500,false):Typeface.create(base,bold?Typeface.BOLD:Typeface.NORMAL));
   view.setTextSize(TypedValue.COMPLEX_UNIT_PX,size);view.setTextDirection(View.TEXT_DIRECTION_RTL);view.setTextColor(Color.WHITE);
   String align=a.optString("align","center");view.setGravity(("right".equals(align)?Gravity.RIGHT:"left".equals(align)?Gravity.LEFT:Gravity.CENTER_HORIZONTAL)|Gravity.CENTER_VERTICAL);
   String back=a.optString("backdrop","game");GradientDrawable bg=new GradientDrawable();bg.setColor("none".equals(back)?Color.TRANSPARENT:(Math.max(0,Math.min(100,opacity))*255/100<<24)|0x080a10);bg.setCornerRadius("rounded".equals(back)?size*.22f:0);view.setBackground(background(a,bg,opacity,size));
   view.setPadding((int)(size*.45),(int)(size*.12),(int)(size*.45),(int)(size*.18));
-  view.setShadowLayer(a.optBoolean("outline",true)?2.5f:0,0,1,Color.BLACK);
+  float shadow=a.optBoolean("outline",true)?bold&&"none".equals(back)?Math.max(2.5f,size*.13f):2.5f:0;
+  view.setShadowLayer(shadow,0,bold&&"none".equals(back)?0:1,Color.BLACK);
   view.setLineSpacing(0,1.12f);view.setIncludeFontPadding(false);
  }
  /** Same 1920-wide video units as Windows/TV; Android density must not enlarge captions. */

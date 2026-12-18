@@ -43,8 +43,8 @@ public sealed record ReadingArea(string Id, string Name, ReadingAreaKind Kind, C
     public ReadingArea WithDialoguePresentation(ReadingArea basis, DialoguePresentationPreset preset)
     {
         if(Kind!=ReadingAreaKind.Dialogue||basis.Kind!=ReadingAreaKind.Dialogue)return this;
-        var style=basis.Appearance??DefaultAppearance(Kind);
-        var result=this with { Appearance=style, FontSize=basis.FontSize, Background=basis.Background };
+        var result=DialogueStyleSnapshot.From(basis).ApplyTo(this);
+        var style=result.Appearance??DefaultAppearance(Kind);
         return preset switch
         {
             DialoguePresentationPreset.CoverOriginal => result with
@@ -57,8 +57,8 @@ public sealed record ReadingArea(string Id, string Name, ReadingAreaKind Kind, C
             },
             DialoguePresentationPreset.OutlineAbove => result with
             {
-                Background=0, FontSize=Math.Clamp(basis.FontSize+4,14,48),
-                Appearance=style with { Backdrop="none", Position="above", Outline=true, Accent=false, MatchSize=false }
+                Background=0, FontSize=Math.Clamp(Math.Max(32,basis.FontSize+7),14,48),
+                Appearance=style with { Backdrop="none", Position="above", Outline=true, Accent=false, MatchSize=false, BoldLabels=true }
             },
             DialoguePresentationPreset.RoundedAbove => result with
             {

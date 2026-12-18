@@ -16,7 +16,7 @@ public static class CaptionVisual
     public static Border Text(string text,CaptionAppearance? appearance,double size,int opacity,bool bold=false)
     {
         var a=(appearance??new()).Validate();var split=CaptionAppearance.SplitSpeaker(text);
-        var label=new TextBlock{FlowDirection=FlowDirection.RightToLeft,FontFamily=Font(a.Font),FontSize=size,FontWeight=bold?FontWeights.Bold:FontWeights.Medium,
+        var label=new TextBlock{FlowDirection=FlowDirection.RightToLeft,FontFamily=Font(a.Font),FontSize=size,FontWeight=bold||a.BoldLabels?FontWeights.Bold:FontWeights.Medium,
             TextWrapping=TextWrapping.Wrap,TextAlignment=a.Align switch{"left"=>TextAlignment.Right,"right"=>TextAlignment.Left,_=>TextAlignment.Center},Foreground=Brushes.White,
             LineHeight=size*1.42,LineStackingStrategy=LineStackingStrategy.BlockLineHeight};
         bool first=true;foreach(var row in text.Split('\n')){if(!first)label.Inlines.Add(new LineBreak());first=false;var part=CaptionAppearance.SplitSpeaker(row);if(part.Name.Length>0)label.Inlines.Add(new Run(part.Name+" "){Foreground=Brush(CaptionAppearance.SpeakerAccent(row,a))});label.Inlines.Add(new Run(part.Body));}

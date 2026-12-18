@@ -10,6 +10,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using GameTranslator.Core;
+using GameTranslator.App.Services;
 using GameTranslator.Shell;
 using Frame=GameTranslator.Core.Frame;
 using InputBox=System.Windows.Controls.TextBox;
@@ -65,6 +66,8 @@ public sealed class ReadingAreaEditor : UserControl
     {
         this.controller=controller;_ =controller.ReadingBaseline;var style=controller.Settings.Style;
         areas=[new ReadingArea("dialogue","الحوار",ReadingAreaKind.Dialogue,controller.Settings.Region,controller.DialogueOutput,FontSize:style.FontSize,Background:style.Background,Appearance:style.Appearance,OcrReader:controller.DialogueOcrReader).Validate(),..controller.ReadingAreas.Select(a=>a.Validate())];
+        if(controller.DialogueStyles.Original is null&&!controller.HasLegacyDialogueStyle)
+            controller.KeepOriginalDialogueStyle(DialogueStyleSnapshot.From(areas[0]));
         var root=new Grid{FlowDirection=FlowDirection.RightToLeft};
         root.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
         root.RowDefinitions.Add(new RowDefinition());
@@ -267,30 +270,53 @@ public sealed class ReadingAreaEditor : UserControl
         var addCards=EditorSection("إضافة بطاقة أو استيراد تخطيط",presets);
 
         var format=new StackPanel();
+        void ApplyDialogueLook(DialogueStyleSnapshot snapshot,string message)
+        {
+            if(Selected is not {Kind:ReadingAreaKind.Dialogue})return;
+            Edit(snapshot.ApplyTo);
+            LoadSelection();
+            saveTimer.Stop();Save();
+            note.Text=message;
+        }
+        void ChooseOriginal()
+        {
+            var slots=controller.DialogueStyles;
+            if(slots.Original is {} original){
+                ApplyDialogueLook(original,"رجع التنسيق الأصلي. أماكن المربعات وإعدادات القراءة ما تغيّرت.");
+                return;
+            }
+            var chosen=ChooseOriginalDialogueBackup();
+            if(chosen is null)return;
+            controller.KeepOriginalDialogueStyle(chosen);
+            ApplyDialogueLook(controller.DialogueStyles.Original??chosen,"استُرجع شكل الحوار من النسخة الاحتياطية وثُبّت كتنسيق أصلي.");
+        }
         void ApplyDialoguePreset(DialoguePresentationPreset preset)
         {
             if(Selected is not {Kind:ReadingAreaKind.Dialogue} area)return;
-            var original=controller.PersonalDialogueStyle;
-            if(preset==DialoguePresentationPreset.Personal&&original is null){
-                note.Text="تنسيقك الحالي هو الأساسي. عدّل الخط والخلفية من الخيارات أدناه.";
-                return;
-            }
-            if(original is null)controller.PersonalDialogueStyle=original=area;
-            Edit(a=>a.WithDialoguePresentation(original,preset));
-            LoadSelection();
-            saveTimer.Stop();Save();
-            note.Text=preset==DialoguePresentationPreset.Personal
-                ?"رجع تنسيقك الأساسي. أماكن مربعاتك ما تغيّرت."
-                :"طُبّق القالب على مظهر الحوار فقط. تقدر ترجع لتنسيقك الأساسي متى ما تبي.";
+            // If an old installation overwrote its original, previews stay usable without
+            // claiming that active or custom values are the original.
+            var slots=controller.DialogueStyles;
+            var basis=(slots.Original??slots.Saved??DialogueStyleSnapshot.From(area)).ApplyTo(area);
+            ApplyDialogueLook(DialogueStyleSnapshot.From(area.WithDialoguePresentation(basis,preset)),
+                "طُبّق القالب على مظهر الحوار فقط. تنسيقك الأصلي والمحفوظ يبقيان كما هما.");
         }
-        dialoguePresets.Children.Add(Action("تنسيقي الأساسي",()=>ApplyDialoguePreset(DialoguePresentationPreset.Personal)));
+        var personalActions=new WrapPanel();
+        personalActions.Children.Add(Action("التنسيق الأصلي",ChooseOriginal));
+        personalActions.Children.Add(Action("تنسيقي المحفوظ",()=>{
+            if(controller.DialogueStyles.Saved is {} saved)ApplyDialogueLook(saved,"طُبّق تنسيقك المحفوظ. التنسيق الأصلي باقي كما هو.");
+            else note.Text="ما فيه تنسيق إضافي محفوظ. عدّل المظهر واضغط حفظ تنسيق جديد.";
+        }));
+        personalActions.Children.Add(Action("حفظ تنسيق جديد",()=>{
+            if(Selected is {Kind:ReadingAreaKind.Dialogue} area){
+                controller.SaveCustomDialogueStyle(DialogueStyleSnapshot.From(area));
+                note.Text="حُفظ في «تنسيقي المحفوظ». ما تغيّر التنسيق الأصلي.";
+            }
+        }));
+        dialoguePresets.Children.Add(personalActions);
         var presetOptions=new StackPanel();
         presetOptions.Children.Add(Action("تغطية نص اللعبة · خلفية ١٠٠٪",()=>ApplyDialoguePreset(DialoguePresentationPreset.CoverOriginal)));
-        presetOptions.Children.Add(Action("فوق النص · بلا خلفية، بظل",()=>ApplyDialoguePreset(DialoguePresentationPreset.OutlineAbove)));
+        presetOptions.Children.Add(Action("فوق النص · خط عريض بلا خلفية",()=>ApplyDialoguePreset(DialoguePresentationPreset.OutlineAbove)));
         presetOptions.Children.Add(Action("فوق النص · خلفية مستديرة",()=>ApplyDialoguePreset(DialoguePresentationPreset.RoundedAbove)));
-        presetOptions.Children.Add(Action("حفظ التنسيق الحالي كأساسي",()=>{
-            if(Selected is {Kind:ReadingAreaKind.Dialogue} a){controller.PersonalDialogueStyle=a;note.Text="حُفظ مظهر الحوار الحالي كأساسي دون تغيير المربعات.";}
-        }));
         dialoguePresets.Children.Add(EditorSection("جرّب قالبًا للحوار",presetOptions));
         format.Children.Add(dialoguePresets);
         AddField(format,"الخط",font);
@@ -517,6 +543,42 @@ public sealed class ReadingAreaEditor : UserControl
         areaState.Text=controller.ReadingAreaStatus(area.Id);
     }
     private void Edit(Func<ReadingArea,ReadingArea> change){if(updating||Selected is not {} a)return;var changed=change(a).Validate();areas[list.SelectedIndex]=changed;saveTimer.Stop();saveTimer.Start();UpdateCoordinates();Render();}
+    private DialogueStyleSnapshot? ChooseOriginalDialogueBackup()
+    {
+        var backups=DialogueStyleBackups.Read();
+        if(backups.Count==0){
+            note.Text="ما لقينا نسخة قديمة للتنسيق. ما استبدلنا أي شيء وما اعتبرنا التنسيق الحالي أصليًا.";
+            return null;
+        }
+        var picker=new Window{Title="استرجاع شكل الحوار الأصلي",Owner=Window.GetWindow(this),Width=570,
+            SizeToContent=SizeToContent.Height,MaxHeight=560,WindowStartupLocation=WindowStartupLocation.CenterOwner,
+            Background=new SolidColorBrush(Color.FromRgb(18,28,40)),Foreground=Brushes.White,
+            FlowDirection=FlowDirection.RightToLeft};
+        picker.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("/GameTranslator;component/Theme/ArabicTestStyles.xaml",UriKind.Relative)});
+        var body=new StackPanel{Margin=new Thickness(18)};
+        body.Children.Add(new TextBlock{Text="اختر نسخة تسبق الحفظ بالغلط. بيتغير شكل الحوار فقط، بدون مربعات القراءة أو الربط أو السجل.",
+            Foreground=Brushes.White,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(5)});
+        var list=new ComboBox{ItemsSource=backups,SelectedIndex=-1,Margin=new Thickness(5),MinHeight=41};
+        body.Children.Add(list);
+        var samplePlate=new Border{Background=new SolidColorBrush(Color.FromRgb(77,96,107)),Padding=new Thickness(12),MinHeight=90,
+            CornerRadius=new CornerRadius(7),Margin=new Thickness(5)};
+        body.Children.Add(samplePlate);
+        DialogueStyleSnapshot? selected=null;
+        var restore=Action("ثبّت هذا كالتنسيق الأصلي",()=>{if(selected is not null)picker.DialogResult=true;});
+        restore.IsEnabled=false;
+        var row=new WrapPanel();row.Children.Add(restore);row.Children.Add(Action("إلغاء",picker.Close));body.Children.Add(row);
+        list.SelectionChanged+=(_,_)=>{
+            selected=(list.SelectedItem as DialogueStyleBackups.Option)?.Style;
+            restore.IsEnabled=selected is not null;
+            if(selected is not {} choice)return;
+            var preview=CaptionVisual.Text("جيسون: افتح الباب يا لوسيا. سنعود إلى المنزل.",choice.Appearance,
+                Math.Clamp(choice.FontSize,14,48),choice.Background);
+            preview.HorizontalAlignment=HorizontalAlignment.Center;preview.VerticalAlignment=VerticalAlignment.Center;
+            samplePlate.Child=preview;
+        };
+        picker.Content=body;
+        return picker.ShowDialog()==true?selected:null;
+    }
     private void Save(){controller.DialogueOcrReader=areas[0].OcrReader;controller.DialogueOutput=areas[0].Output;controller.Settings=controller.Settings with{Region=areas[0].Source,Style=controller.Settings.Style with{FontSize=areas[0].FontSize,Background=areas[0].Background,Appearance=areas[0].Appearance,StackPrevious=false}};controller.ReadingAreas=areas.Skip(1).ToArray();}
     private void Export(){Save();var dialog=new Microsoft.Win32.SaveFileDialog{Filter="ArabicGames layout (*.json)|*.json",FileName="ArabicGames-GTA6-Layout.json"};if(dialog.ShowDialog()==true)System.IO.File.WriteAllText(dialog.FileName,new ReadingLayout(1,areas.ToArray()).Export());}
     private void Import(){var dialog=new Microsoft.Win32.OpenFileDialog{Filter="ArabicGames layout (*.json)|*.json"};if(dialog.ShowDialog()!=true)return;try{var imported=ReadingLayout.Import(System.IO.File.ReadAllText(dialog.FileName));areas.Clear();var dialogue=imported.Areas.Single(a=>a.Kind==ReadingAreaKind.Dialogue) with{Id="dialogue"};areas.Add(dialogue);areas.AddRange(imported.Areas.Where(a=>a.Kind!=ReadingAreaKind.Dialogue));Rebuild(0);Save();}catch(Exception e)when(e is ArgumentException or System.Text.Json.JsonException or System.IO.IOException){note.Text="لم نستورد الملف: "+e.Message;}}
