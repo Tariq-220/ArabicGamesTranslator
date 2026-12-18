@@ -10,7 +10,7 @@ public sealed class SessionMemoryDeepLTranslatorTests
         var previous=new TranslationCache();
         previous.Store("Open the door.","افتح الباب.");
         var primary=new FailingEngine();
-        var local=new LocalEngine();
+        var local=new SuccessfulEngine();
         var memory=new SessionTranslationMemory(primary,new TranslationCache(),[previous],local);
         Assert.Equal("افتح الباب.",await memory.TranslateAsync("Open the door."));
         Assert.Equal(0,primary.Calls);
@@ -63,6 +63,26 @@ public sealed class SessionMemoryDeepLTranslatorTests
         Assert.Equal(count,cache.Count);
     }
 
+    [Fact]
+    public async Task SuccessfulPrimaryTranslationSurvivesAReopenedLocalCache()
+    {
+        var path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".jsonl");
+        try
+        {
+            const string line="Close the window.";
+            var primary=new SuccessfulEngine();
+            var first=new SessionTranslationMemory(primary,new TranslationCache(path,targetLanguage:"ar"),[]);
+            Assert.Equal("أغلق النافذة.",await first.TranslateAsync(line));
+            Assert.Equal(1,primary.Calls);
+
+            var nextPrimary=new FailingEngine();
+            var reopened=new SessionTranslationMemory(nextPrimary,new TranslationCache(path,targetLanguage:"ar"),[]);
+            Assert.Equal("أغلق النافذة.",await reopened.TranslateAsync(line));
+            Assert.Equal(0,nextPrimary.Calls);
+        }
+        finally{File.Delete(path);}
+    }
+
     private sealed class FailingEngine:ITextTranslator
     {
         public int Calls {get;private set;}
@@ -73,7 +93,7 @@ public sealed class SessionMemoryDeepLTranslatorTests
         }
     }
 
-    private sealed class LocalEngine:ITextTranslator
+    private sealed class SuccessfulEngine:ITextTranslator
     {
         public int Calls {get;private set;}
         public Task<string> TranslateAsync(string text,CancellationToken token=default)
