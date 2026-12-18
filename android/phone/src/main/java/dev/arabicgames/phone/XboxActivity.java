@@ -71,6 +71,11 @@ public final class XboxActivity extends Activity {
   // if the power broadcast arrives after this poll, and also refresh on wake.
   if(locked!=pollLocked){
    pollLocked=locked;requestId++;pending=false;drainingFrame=false;nextFrameAt=0;
+   try{
+    PowerManager power=getSystemService(PowerManager.class);
+    PipelineLog.event("dialogue","xbox_screen_state",locked?"التقاط Xbox في وضع القفل":"التقاط Xbox في الوضع العادي","","",new JSONObject()
+      .put("locked_capture",locked).put("screen_interactive",power!=null&&power.isInteractive()));
+   }catch(org.json.JSONException ignored){}
   }
   long now=SystemClock.elapsedRealtime();
   if(pending&&now-pendingAt>=1200){pending=false;drainingFrame=false;requestId++;PipelineMetrics.captureTimeouts.incrementAndGet();Status.message="تأخرت قراءة فيديو Xbox؛ أُعيد طلب إطار حديث.";}
@@ -127,6 +132,11 @@ public final class XboxActivity extends Activity {
        boolean admit=reading.active()&&CaptureService.acceptsDirect();
        // No preview consumer while locked. If native backpressure changed while
        // the WebView was encoding, drop the JPEG before doing any Base64 work.
+       long frameAge=frame.optLong("ageMs",0), bridgeMs=SystemClock.elapsedRealtime()-now;
+       if(admit&&(frameAge>=150||bridgeMs>=250)){
+        PipelineLog.event("dialogue","xbox_frame_timing","وقت تجهيز إطار Xbox","","",new JSONObject()
+          .put("frame_age_ms",frameAge).put("bridge_roundtrip_ms",bridgeMs).put("locked_capture",locked));
+       }
        if(admit||!locked&&full){
         String encoded=frame.getString("image");int comma=encoded.indexOf(',');
         if(comma>0&&encoded.length()<800000){

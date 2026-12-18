@@ -38,6 +38,7 @@ final class OcrReaders {
 
     static boolean paddle(JSONObject card) { return "paddle".equals(card.optString("ocrReader")); }
 
+    private static final LiveOcrLane LIVE_ML = new LiveOcrLane();
     private static final AtomicBoolean paddleRunning = new AtomicBoolean();
     private static final ScheduledThreadPoolExecutor deadlines = new ScheduledThreadPoolExecutor(1, work -> {
         Thread thread = new Thread(work,"ocr-deadline");
@@ -118,11 +119,34 @@ final class OcrReaders {
     }
 
     private static Task<Text> mlRead(String id, TextRecognizer ml, Bitmap frame, long start, boolean fallback) {
-        return ml.process(InputImage.fromBitmap(frame, 0)).continueWith(Runnable::run, task -> {
-            CardDiagnostics.reader(id, "ML Kit", fallback ? "PaddleOCR" : "ML Kit",
-                    SystemClock.elapsedRealtime() - start);
-            return task.getResult();
+        TaskCompletionSource<Text> result=new TaskCompletionSource<>();
+        long requestedAt=SystemClock.elapsedRealtime();
+        LIVE_ML.offer("dialogue".equals(id),release->{
+            long dispatchedAt=SystemClock.elapsedRealtime();
+            try{
+                ml.process(InputImage.fromBitmap(frame,0)).addOnCompleteListener(Runnable::run,task->{
+                    long ended=SystemClock.elapsedRealtime();
+                    // This includes a rejected/expired Paddle attempt, while the detailed
+                    // fields distinguish admission wait from actual ML Kit execution.
+                    CardDiagnostics.reader(id,"ML Kit",fallback?"PaddleOCR":"ML Kit",ended-start);
+                    try{
+                        if(task.isSuccessful())result.trySetResult(task.getResult());
+                        else result.trySetException(task.getException()!=null?task.getException():
+                                new IllegalStateException("ML Kit OCR cancelled"));
+                    }finally{release.run();}
+                    if("dialogue".equals(id)&&ended-start>=400){
+                        try{
+                            PipelineLog.event(id,"ocr_timing","تفاصيل وقت قارئ الحوار","","",new JSONObject()
+                                    .put("ocr_queue_ms",dispatchedAt-requestedAt)
+                                    .put("ocr_run_ms",ended-dispatchedAt)
+                                    .put("ocr_prior_ms",requestedAt-start)
+                                    .put("ocr_reader","ML Kit"));
+                        }catch(JSONException ignored){}
+                    }
+                });
+            }catch(RuntimeException error){release.run();result.trySetException(error);}
         });
+        return result.getTask();
     }
 
     static void picker(Activity activity, LinearLayout parent, JSONObject card, Runnable save) {

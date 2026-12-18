@@ -80,9 +80,11 @@
     state.count = null;
   }
   if (state.pending) {
-    if (Date.now() - state.pending.at < 1000) return available('WAIT_CAPTURE');
+    // Waiting beyond this frame's freshness budget holds every later subtitle.
+    // Re-capture instead of returning the stale result; retry async after cooldown.
+    if (Date.now() - state.pending.at < 360) return available('WAIT_CAPTURE');
     state.pending = null;
-    state.useSync = true;
+    state.syncUntil = Date.now() + 3000;
     state.count = null;
   }
   if (state.count === count) return available('WAIT_FRAME');
@@ -98,7 +100,7 @@
     canvas.getContext('2d').drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
     const quality = locked ? .67 : .80;
     const payload = {full, aspect: video.videoWidth / video.videoHeight, dialogueBounds: window.__arabicBounds};
-    if (!locked && !state.useSync && typeof canvas.toBlob === 'function' && typeof FileReader !== 'undefined') {
+    if (!locked && capturedAt >= (state.syncUntil || 0) && typeof canvas.toBlob === 'function' && typeof FileReader !== 'undefined') {
       const job = {at: capturedAt};
       state.pending = job;
       const active = () => state.pending === job && window.__arabicGameReader === state;

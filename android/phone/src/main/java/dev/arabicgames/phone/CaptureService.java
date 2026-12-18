@@ -327,7 +327,7 @@ public final class CaptureService extends Service {
        DialogueRegion.Selection selection=selectDialogue(result,bitmapWidth,bitmapHeight,region);
        processRecognized(result.getText(),selection,bitmapWidth,bitmapHeight,region,now,generation);
       }catch(RuntimeException error){frameReadFailed(generation);}
-     }).addOnFailureListener(error->{bitmap.recycle();frameReadFailed(generation);});
+     }).addOnFailureListener(Runnable::run,error->{bitmap.recycle();frameReadFailed(generation);});
    }catch(RuntimeException error){
     bitmap.recycle();
     frameReadFailed(generation);
