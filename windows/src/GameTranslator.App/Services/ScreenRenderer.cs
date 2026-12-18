@@ -228,7 +228,12 @@ public static class ScreenRenderer
                     if(bounds.Height<185||bounds.Width<270)throw new InvalidOperationException($"Review case {name}: the reading preview is too small.");
                     if(name=="07-cards-compact"){
                         var preview=(System.Windows.Controls.Viewbox)Tagged("reading-preview-image");
-                        var image=Bounds((FrameworkElement)preview.Child);
+                        var canvas=(System.Windows.Controls.Canvas)preview.Child;
+                        var image=Bounds(canvas);
+                        var legend=Tagged("reading-preview-legend");
+                        if(!legend.IsVisible||Bounds(legend).Bottom>image.Top+1||
+                            canvas.Children.Cast<UIElement>().Any(x=>x is not (System.Windows.Controls.Image or System.Windows.Shapes.Rectangle)))
+                            throw new InvalidOperationException($"Review case {name}: editor labels must sit above the preview, not on the video.");
                         if(image.Width<390||image.Height<220)throw new InvalidOperationException($"Review case {name}: compact preview is too small ({image.Width:0} × {image.Height:0}).");
                         var sections=(System.Windows.Controls.Primitives.UniformGrid)Tagged("reading-sections");
                         if(sections.Rows!=2)throw new InvalidOperationException($"Review case {name}: inspector must use two rows to avoid splitting Arabic headings.");
