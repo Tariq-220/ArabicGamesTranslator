@@ -90,7 +90,11 @@ final class PhoneAreas implements AutoCloseable {
    s.awaitingVisual=true;
    if(++s.visualMisses<2){
     String kind=s.card.optString("kind");
-    if("map".equals(kind)||"menu".equals(kind))s.visualEpoch++;
+    if("map".equals(kind)||"menu".equals(kind)){
+     s.visualEpoch++;
+     // The prior crop is no longer trustworthy. Let this card recheck on the next available lane.
+     s.readAt=0;
+    }
     continue;
    }
    if(s==mapObserver&&"map".equals(s.card.optString("kind")))clearMapEvidence();
@@ -226,6 +230,8 @@ final class PhoneAreas implements AutoCloseable {
   boolean warm=ReadingOptions.thermalStatus(context)>=android.os.PowerManager.THERMAL_STATUS_MODERATE;
   if("tip".equals(kind))return warm?850:Math.min(interval,650);
   if("notification".equals(kind))return warm?650:Math.min(interval,260);
+  // Retry one doubtful scene read within its grace period, not at the stable 1.4s cadence.
+  if(boundedSceneExit(kind)&&s.missingSince>0&&s.missedFrames==1)return Math.min(interval,warm?400:200);
   if(s.visible&&!s.awaitingVisual&&!s.witnesses.isEmpty()&&now-s.lastVisualMatchAt<=450
       &&s.rows.stream().allMatch(row->!row.text.isEmpty()))return Math.max(interval,1400);
   if(warm)return Math.max(interval,650);
@@ -483,6 +489,7 @@ final class PhoneAreas implements AutoCloseable {
   if(LabelPlacement.applies(kind)||"tip".equals(kind)||"notification".equals(kind))return 0;
   return Math.min(120,ReadingOptions.settleMs(context));
  }
+ private static boolean boundedSceneExit(String kind){return "map".equals(kind)||"menu".equals(kind);}
  private void cancelMissing(State s){if(s.missingClear!=null)main.removeCallbacks(s.missingClear);s.missingClear=null;s.missingSince=0;}
  private void missing(State s,long now){
   CardDiagnostics.state(s.card.optString("id"),"بانتظار تأكيد البطاقة");
@@ -490,8 +497,9 @@ final class PhoneAreas implements AutoCloseable {
   if(s.rows.isEmpty())return;
   boolean phone="phone".equals(kind);
   boolean brief="notification".equals(kind)||"tip".equals(kind);
+  boolean verifiedImage=!s.witnesses.isEmpty()&&!s.awaitingVisual&&now-s.lastVisualMatchAt<=450;
   long grace="notification".equals(kind)?(s.visible?shortLease(s):2400):brief?shortLease(s):phone?Math.max(300,ReadingCards.phoneGoneMs(s.card)):
-      LabelPlacement.applies(kind)?250:"instructions".equals(kind)?350:500;
+      "menu".equals(kind)&&verifiedImage?450:LabelPlacement.applies(kind)?250:"instructions".equals(kind)?350:500;
   if("tip".equals(kind)){
    if(s.visible&&now<s.lastPublish+tipLease(s))return;
    if(!s.visible&&now-s.seen<3000)return;
@@ -499,13 +507,14 @@ final class PhoneAreas implements AutoCloseable {
   long missingFor=brief?now-("notification".equals(kind)&&s.visible?s.lastPublish:s.seen):0;
   if(brief&&missingFor>=grace){clear(s);return;}
   if(s.missedFrames++==0)s.missingSince=now;
-  boolean verifiedImage=!s.witnesses.isEmpty()&&!s.awaitingVisual&&now-s.lastVisualMatchAt<=450;
-  if(s.missedFrames<2&&s.visible&&!brief&&!phone&&verifiedImage)return;
+  if(s.missedFrames<2&&s.visible&&!brief&&!phone&&verifiedImage&&!boundedSceneExit(kind))return;
   if(s.missingClear!=null)return;
   long generation=s.generation;
   s.missingClear=()->{synchronized(PhoneAreas.this){
    if(!closed&&states.contains(s)&&s.generation==generation&&s.missingSince>0){
     List<Row> evidence=s.labelEvidence;
+    // The expired owner must stop suppressing dialogue, too. Leave another card’s proof intact.
+    if(boundedSceneExit(kind)&&s==mapObserver)clearMapEvidence();
     clear(s);s.labelEvidence=evidence;
    }
   }};

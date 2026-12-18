@@ -100,6 +100,22 @@ public class MapParagraph0523Test {
         }
     }
 
+    @Test public void menuClearsOnScheduleEvenWhenConfirmationDoesNotReturn()throws Exception{
+        var context=RuntimeEnvironment.getApplication();
+        context.getSharedPreferences("reading",0).edit().clear().commit();
+        JSONObject screen=ReadingCards.box(0,0,1,1);
+        ReadingCards.save(context,new JSONArray().put(ReadingCards.card("menu","Menu","menu",screen,screen,true)));
+        List<JSONObject> events=new ArrayList<>();
+        try(PhoneAreas areas=new PhoneAreas(context,text->CompletableFuture.completedFuture("نص"),events::add,null)){
+            PhoneStability089Test.accept(areas,0,List.of(menuRow("Map",.25f),menuRow("Game",.32f),
+                    menuRow("Store",.39f),menuRow("Help",.46f)));
+            PhoneStability089Test.accept(areas,0,List.of());
+            assertEquals(java.util.Set.of("menu"),PhoneStability089Test.visible(events));
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(280));
+            assertTrue(PhoneStability089Test.visible(events).isEmpty());
+        }
+    }
+
     private static PhoneAreas.Row row(String text,float top){
         return new PhoneAreas.Row(text,new RectF(.25f,top,.62f,top+.023f),"#222938","#FFFFFF",false);
     }

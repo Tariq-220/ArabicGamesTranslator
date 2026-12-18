@@ -98,6 +98,48 @@ public class LiveTransitions0524Test {
         }finally{original.recycle();changed.recycle();}
     }
 
+    @Test public void oneNegativeMapReadRequestsQuickConfirmationAndClearsWithoutAnotherOcr()throws Exception{
+        var context=RuntimeEnvironment.getApplication();
+        context.getSharedPreferences("reading",0).edit().clear().commit();
+        context.getSharedPreferences("area-memory",0).edit().clear().commit();
+        JSONObject bounds=ReadingCards.box(0,0,1,1);
+        ReadingCards.save(context,new JSONArray().put(ReadingCards.card("map","Map","map",bounds,bounds,true)));
+        Bitmap image=Bitmap.createBitmap(640,360,Bitmap.Config.ARGB_8888);
+        image.eraseColor(Color.BLACK);
+        for(int y=33;y<58;y++)for(int x=120;x<325;x++)if(x%15<8)image.setPixel(x,y,Color.WHITE);
+        List<JSONObject> events=new ArrayList<>();
+        try(PhoneAreas areas=new PhoneAreas(context,s->CompletableFuture.completedFuture("نص مترجم"),events::add,null)){
+            Object state=((List<?>)ReflectionHelpers.getField(areas,"states")).get(0);
+            var accept=PhoneAreas.class.getDeclaredMethod("accept",state.getClass(),long.class,List.class,Bitmap.class);
+            accept.setAccessible(true);
+            var interval=PhoneAreas.class.getDeclaredMethod("readInterval",state.getClass(),long.class);
+            interval.setAccessible(true);
+            for(int i=0;i<2;i++){
+                long generation=ReflectionHelpers.getField(state,"generation");
+                var rows=List.of(row("MEET WITH ABE",.20f,.1f,.50f,.15f),
+                        row("Go to his office this evening.",.20f,.18f,.55f,.216f));
+                accept.invoke(areas,state,generation,rows,image);
+                tick(240);areas.verifyFrame(image);
+                assertEquals(java.util.Set.of("map"),PhoneStability089Test.visible(events));
+                assertTrue(areas.blocksDialogue());
+                PhoneStability089Test.accept(areas,0,List.of());
+                assertTrue((Integer)interval.invoke(areas,state,android.os.SystemClock.elapsedRealtime())<=400);
+                tick(225);
+                assertEquals(java.util.Set.of("map"),PhoneStability089Test.visible(events));
+                if(i==0){ // A valid read during the bounded grace prevents flicker.
+                    accept.invoke(areas,state,generation,List.of(row("MEET WITH ABE",.20f,.1f,.50f,.15f),
+                            row("Go to his office this evening.",.20f,.18f,.55f,.216f)),image);
+                    tick(300);
+                    assertEquals(java.util.Set.of("map"),PhoneStability089Test.visible(events));
+                }else{
+                    tick(300); // The OCR lane never returned a second result.
+                    assertTrue(PhoneStability089Test.visible(events).isEmpty());
+                    assertFalse(areas.blocksDialogue());
+                }
+            }
+        }finally{image.recycle();}
+    }
+
     @Test public void aMapTranslationReturningAfterExitIsNeverPublished()throws Exception{
         var context=RuntimeEnvironment.getApplication();
         context.getSharedPreferences("reading",0).edit().clear().commit();
