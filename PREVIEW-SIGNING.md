@@ -78,7 +78,7 @@ Once the signing job has resolved the secret-file paths:
 sha256sum "$SIGNED_APK"
 ```
 
-Compare the output certificate to the fingerprint above and verify the expected application ID and version code before delivering. The signer repository should have no release or OTA publishing step. Provisioning is pending: the owner has not created or approved a signing repository or transfer destination.
+Compare the output certificate to the fingerprint above and verify the expected application ID and version code before delivering. The signer repository should have no release or OTA publishing step. The [owner repository](https://github.com/Tariq-220/dex-preview-signing) is private and the [disposable-key hosted test](https://github.com/Tariq-220/dex-preview-signing/actions/runs/50419684010) succeeded. The production workflow is an inactive template, and original-key provisioning remains pending explicit owner approval.
 
 ## Independent encrypted backup
 

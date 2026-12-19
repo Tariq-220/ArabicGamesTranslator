@@ -28,6 +28,8 @@ concurrency:
 
 jobs:
   validate:
+    permissions:
+      contents: write
     if: github.ref == 'refs/heads/main' && github.actor == vars.DEX_SIGNING_OWNER && github.triggering_actor == vars.DEX_SIGNING_OWNER
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -63,6 +65,10 @@ jobs:
           [[ "$id" =~ ^[0-9]+$ ]]
           mkdir -p "$RUNNER_TEMP/dex-intake"
           gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$id" > "$RUNNER_TEMP/dex-intake/input.apk"
+      - name: Verify the unsigned APK without credentials
+        shell: bash
+        run: |
+          set -euo pipefail
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
           python3 scripts/verify-preview.py "$RUNNER_TEMP/dex-intake/input.apk" "$VERSION" "$VERSION_CODE" "$UNSIGNED_SHA256" \
             --aapt2 "$ANDROID_HOME/build-tools/35.0.0/aapt2" --unsigned
