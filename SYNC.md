@@ -77,6 +77,10 @@ git show origin/dex-sync:SYNC.md
 - المساهمة اختيارية وتتطلب رمزًا يصدر بعد تسجيل الدخول. يرسل التطبيق نص حوار اللعبة وترجمة DeepL فقط؛ تظهر الترجمات الجديدة عند اتفاق مساهمين مختلفين وتُستبعد عند التعارض. تحقق المسار المحلي من دورة المساهمة، وتحقق الاختبار المستضاف من تنزيل الحزمة وETag ورفض الطلبات غير المصرّح بها.
 - نُشر [Phone Preview 0.5.34](https://github.com/Tariq-220/ArabicGamesTranslator/releases/tag/phone-v0.5.34-preview) برقم بناء 61 على قناة OTA العامة لـPreview بعد ربط الخدمة. تطابق توقيع الحزمة مع 0.5.32 وظهر الإصدار في واجهة GitHub العامة. نجح 25 اختبارًا لأندرويد و18 اختبارًا لطبقة ترجمة Windows وبناء واجهته. حزمة Windows لم تُنشر.
 
+## Preview signing handoff
+
+- [Preview build, signing, and encrypted recovery](PREVIEW-SIGNING.md) records the verified certificate, the manual 0.5.35 build, and the proposed owner-operated cloud signer. Provisioning and key transfer are pending owner approval. The signed APK remains a manual install.
+
 ## العمل المحفوظ خارج الإصدارات
 
 - [work/dex-shared-memory](https://github.com/Tariq-220/ArabicGamesTranslator/tree/work/dex-shared-memory) عند [`8e612434d4e26caccaf1c53ea9ee3248345d234b`](https://github.com/Tariq-220/ArabicGamesTranslator/commit/8e612434d4e26caccaf1c53ea9ee3248345d234b). نموذج تخزين محلي لـSQLite مع اختباراته الثلاثة الناجحة. ما زال يحتاج ربطًا مصرحًا به مع التطبيقات، والتحقق من دورة الموافقة والتصحيح قبل تشغيل أي مزامنة بين الأجهزة. الفرعان المسجّلان أعلاه يدعمان الاستيراد المحلي للملفات بين Phone وWindows؛ المزامنة التلقائية الخاصة بين الجهازين ما زالت غير موصولة. نشر سجل خام إلى GitHub خارج مسار المزامنة.
