@@ -24,7 +24,7 @@ The builder uploads or hands off only the unsigned APK and receipt via a private
 3. In **Settings → Secrets and variables → Actions → Variables**, set repository variable `DEX_SIGNING_OWNER` to the owner's GitHub username and `DEX_PREVIEW_MIN_VERSION_CODE` to the latest issued Preview build number (62 for 0.5.35). Increase the latter after issuing each new Preview. Create environment `dex-preview` under **Settings → Environments** and set its variable `DEX_PREVIEW_KEY_ALIAS` to the existing keystore alias. The owner's browser dispatch is the approval gate. The workflow does not require a plan that supports environment reviewers. If GitHub does not offer environments on the owner's private-repository plan, the owner may remove the sign job's `environment` line and set the same alias and secrets at repository scope in this dedicated owner-only repository.
 4. Add the original keystore only after the owner approves storage. Store `DEX_PREVIEW_KEYSTORE_B64`, `DEX_PREVIEW_STORE_PASSWORD`, and, when different, `DEX_PREVIEW_KEY_PASSWORD` in the signing environment. The workflow compares the actual alias certificate to the pinned original Preview certificate before signing. Never use the app repository's secrets to share signing access with builders.
 
-The owner created the [private signing repository](https://github.com/Tariq-220/dex-preview-signing). The active workflow there uses a disposable test key. The production workflow remains an inactive template until the owner explicitly approves provisioning the original key.
+The owner created the [private signing repository](https://github.com/Tariq-220/dex-preview-signing). The active workflow there uses a disposable test key. The [production workflow](https://github.com/Tariq-220/dex-preview-signing/actions/workflows/sign-preview.yml) is installed for owner dispatch, with the original key and environment provisioning pending. The GitHub integration cannot create the environment or write Actions variables; the owner performs those steps in Settings.
 
 ### Approved key provisioning from an owner-controlled session
 
@@ -39,6 +39,24 @@ gh secret set DEX_PREVIEW_KEY_PASSWORD --repo "$OWNER_PRIVATE_REPO" --env dex-pr
 ```
 
 The password commands prompt in the owner session. With repository-scope secrets, omit `--env dex-preview`. Do not print the encoded key or provide secret values in chat. If the source is available only in the existing temporary build environment, authorize a separate migration to the selected private destination first. Do not delete the existing copy until the owner has verified the migration and independent encrypted backup. See [the recovery guide](../PREVIEW-SIGNING.md).
+
+## Owner backup and approved single signing
+
+Create the encrypted backup from the same owner-controlled session that can read the original keystore. Run GPG's interactive passphrase prompt. Transfer only the encrypted file to private storage outside GitHub. This verification decrypts into a pipe and compares with the local keystore without writing any recovered plaintext to disk:
+
+```sh
+set -o pipefail
+umask 077
+export GPG_TTY="$(tty)"
+gpg --symmetric --cipher-algo AES256 --s2k-digest-algo SHA512 \
+  --output "$BACKUP_FILE" "$OWNER_KEYSTORE_PATH"
+gpg --decrypt "$BACKUP_FILE" | cmp -s -- "$OWNER_KEYSTORE_PATH" -
+sha256sum "$BACKUP_FILE"
+```
+
+Keep the backup passphrase and any keystore unlock password separately in a password manager. Check the ciphertext SHA-256 after uploading it outside GitHub.
+
+The already built candidate is in the [private intake draft](https://github.com/Tariq-220/dex-preview-signing/releases/tag/untagged-401922d80a86f83d2c3c). Dispatch once with version `0.5.36`, version code `63`, source commit `c13456e440c5677bfc6b762bffb28de30e4a4790`, and unsigned SHA-256 `706d3a5b4bdbe00e04f5cee71842f5b4d47f402ae357d50128c41191db9455cd`. The workflow checks the production certificate against Preview 0.5.35 and attaches the output only to the same private draft.
 
 ## Where to sign and download
 
