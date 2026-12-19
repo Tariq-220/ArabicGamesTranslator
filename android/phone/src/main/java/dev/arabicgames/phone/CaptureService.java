@@ -154,12 +154,20 @@ public final class CaptureService extends Service {
    image=from.acquireLatestImage();if(image==null||closed||!ready||!localOcrAllowed()||now-sampled<(isLocal()?LocalTiming.interval(this):ReadingOptions.captureMs(this))||!busy.compareAndSet(false,true))return;
    sampled=now;int generation=epoch;
    Image.Plane p=image.getPlanes()[0];ByteBuffer buffer=p.getBuffer();int paddedWidth=p.getRowStride()/p.getPixelStride();
-   Bitmap full=Bitmap.createBitmap(paddedWidth,image.getHeight(),Bitmap.Config.ARGB_8888);full.copyPixelsFromBuffer(buffer);
-   float[] region=boundsForReading();if(areas!=null)areas.offer(full);int y=(int)(image.getHeight()*region[1]);int left=(int)(image.getWidth()*region[0]);
-   cropped=Bitmap.createBitmap(full,left,y,Math.max(1,(int)(image.getWidth()*region[2])),Math.max(1,(int)(image.getHeight()*region[3])));
-   if(cropped!=full)full.recycle();
-   Bitmap bitmap=cropped;cropped=null;
-   processBitmap(bitmap,now,generation,region);
+   Bitmap full=Bitmap.createBitmap(paddedWidth,image.getHeight(),Bitmap.Config.ARGB_8888);
+   boolean dialogueOwnsFull=false;
+   try{
+    full.copyPixelsFromBuffer(buffer);
+    float[] region=boundsForReading();int y=(int)(image.getHeight()*region[1]);int left=(int)(image.getWidth()*region[0]);
+    cropped=Bitmap.createBitmap(full,left,y,Math.max(1,(int)(image.getWidth()*region[2])),Math.max(1,(int)(image.getHeight()*region[3])));
+    // Submit dialogue first: area and dialogue recognition share one ML Kit lane.
+    // A whole-frame dialogue crop retains the existing bitmap ownership path.
+    if(cropped==full&&areas!=null)areas.offer(full);
+    Bitmap bitmap=cropped;cropped=null;
+    dialogueOwnsFull=bitmap==full;
+    processBitmap(bitmap,now,generation,region);
+    if(bitmap!=full)readAuxiliary(full,generation);
+   }finally{if(!dialogueOwnsFull&&full!=cropped)full.recycle();}
   }catch(Exception e){if(cropped!=null)cropped.recycle();busy.set(false);Status.message="تعذر التقاط إطار. تحقق من أن البث ظاهر والجوال في الوضع الأفقي.";}
   finally{if(image!=null)image.close();}
  }
@@ -263,7 +271,10 @@ public final class CaptureService extends Service {
    java.nio.ByteBuffer pixels=buffer.duplicate();pixels.clear();
    if(s.areas!=null&&s.areas.needsFrame()){
     full=Bitmap.createBitmap(stride/4,h,Bitmap.Config.ARGB_8888);full.copyPixelsFromBuffer(pixels);
-    s.areas.offer(full);crop=Bitmap.createBitmap(full,x,y,cw,ch);if(crop!=full)full.recycle();full=null;
+    crop=Bitmap.createBitmap(full,x,y,cw,ch);
+    // If the reader owns the entire frame, let the auxiliary path take its crop
+    // before handing that same object to dialogue. Normally dialogue is a subregion.
+    if(crop==full){s.areas.offer(full);full=null;}
    }else{
     int bytes=cw*ch*4;
     if(s.ps5DialoguePixels==null||s.ps5DialoguePixels.capacity()<bytes)
@@ -273,11 +284,19 @@ public final class CaptureService extends Service {
     for(int row=0;row<ch;row++){int start=(y+row)*stride+x*4;pixels.limit(start+cw*4);pixels.position(start);rows.put(pixels);}
     rows.flip();crop=Bitmap.createBitmap(cw,ch,Bitmap.Config.ARGB_8888);crop.copyPixelsFromBuffer(rows);
    }
-   Bitmap image=crop;crop=null;
-   if(!s.frames.post(()->{if(s.closed||generation!=s.epoch){image.recycle();s.busy.set(false);return;}s.processBitmap(image,now,generation,region);})){
-    image.recycle();s.busy.set(false);
+   Bitmap image=crop,auxiliary=full;
+   if(s.frames.post(()->{
+    try{
+     if(s.closed||generation!=s.epoch){image.recycle();s.busy.set(false);return;}
+     s.processBitmap(image,now,generation,region);
+     if(auxiliary!=null)s.readAuxiliary(auxiliary,generation);
+    }finally{if(auxiliary!=null)auxiliary.recycle();}
+   })){
+    crop=null;full=null;
+   }else{
+    image.recycle();if(auxiliary!=null)auxiliary.recycle();s.busy.set(false);
    }
-  }catch(Exception e){if(crop!=null)crop.recycle();if(full!=null)full.recycle();s.busy.set(false);Status.message="تعذرت قراءة إطار PS5.";}
+  }catch(Exception e){if(crop!=null)crop.recycle();if(full!=null&&full!=crop)full.recycle();s.busy.set(false);Status.message="تعذرت قراءة إطار PS5.";}
  }
  static void directJpeg(byte[] jpeg){directJpeg(jpeg,false,0);}
  static void directJpeg(byte[] jpeg,boolean cropFull,int rotation){directJpeg(jpeg,cropFull,rotation,dialogueBounds());}
@@ -310,6 +329,12 @@ public final class CaptureService extends Service {
     }finally{if(areaFrame!=null)areaFrame.recycle();}
    }catch(Exception|OutOfMemoryError e){if(crop!=null)crop.recycle();if(full!=null)full.recycle();s.busy.set(false);Status.message="تعذرت قراءة إطار Xbox؛ ستُعاد المحاولة مع الإطار التالي.";}
   });
+ }
+ private void readAuxiliary(Bitmap frame,int generation){
+  PhoneAreas cards=areas;
+  if(cards==null||closed||generation!=epoch)return;
+  // Auxiliary failure must not release a dialogue frame still owned by OCR.
+  try{cards.offer(frame);}catch(RuntimeException ignored){}
  }
  private void processBitmap(Bitmap bitmap,long now,int generation,float[] region){
    if(!ReadingOptions.translationEnabled(this)||apiTestActive||projection!=null&&Status.translatorUiVisible){bitmap.recycle();busy.set(false);return;}

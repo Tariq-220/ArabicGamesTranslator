@@ -24,6 +24,9 @@ public final class MainActivity extends Activity {
  public void onCreate(Bundle state){LiveTools.theme(this);super.onCreate(state);
   getWindow().setNavigationBarColor(Ui.BG);getWindow().setStatusBarColor(Ui.BG);
   LinearLayout root=Ui.column(this);root.setPadding(Ui.dp(this,16),Ui.dp(this,16),Ui.dp(this,16),Ui.dp(this,20));root.setBackgroundColor(Ui.BG);
+  if(!getIntent().getBooleanExtra("advanced-tools",false)){
+   home=new HomeDashboard(this,root);
+  }else{
   TextView title=Ui.text(this,"مترجم الألعاب",27);title.setTypeface(null,android.graphics.Typeface.BOLD);root.addView(title);
   root.addView(Ui.text(this,"Xbox · PS5 · كمبيوتر — الإصدار "+Ui.version(this),14));
 
@@ -57,9 +60,10 @@ public final class MainActivity extends Activity {
   });start.setEnabled(false);
   status=Ui.text(this,"",13);advanced.addView(status);
   Ui.button(this,root,"التحديثات — فحص وتنزيل تلقائي",false,()->startActivity(new Intent(this,dev.arabicgames.update.UpdateActivity.class)));
-  dev.arabicgames.update.UpdateActivity.onLaunch(this,"Phone");CommunityCorrections.refresh(this);
   Ui.button(this,root,"إيقاف القراءة والربط",false,()->{stopService(new Intent(this,CaptureService.class));Status.running=false;Status.message="متوقف";});
-  if(!getIntent().getBooleanExtra("advanced-tools",false))home=new HomeDashboard(this,root);ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(Ui.BG);scroll.addView(root);LinearLayout dock=Ui.column(this);dock.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));dock.addView(BottomNavigation.create(this));PhoneInsets.fit(dock);setContentView(dock);
+  }
+  dev.arabicgames.update.UpdateActivity.onLaunch(this,"Phone");CommunityCorrections.refresh(this);
+  ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(Ui.BG);scroll.addView(root);LinearLayout dock=Ui.column(this);dock.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));dock.addView(BottomNavigation.create(this));PhoneInsets.fit(dock);setContentView(dock);
   if(home!=null&&!getIntent().getBooleanExtra(LiveTools.PANEL,false)&&!getPreferences(0).getBoolean("setupSeen",false)){getPreferences(0).edit().putBoolean("setupSeen",true).apply();PhoneSetup.show(this);}
   else if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},702);
  }

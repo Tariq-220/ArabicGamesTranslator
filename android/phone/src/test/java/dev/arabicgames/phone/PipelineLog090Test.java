@@ -17,5 +17,25 @@ public class PipelineLog090Test{
   assertEquals("ML Kit",events.getJSONObject(1).getString("ocr_reader"));
   assertEquals(89,events.getJSONObject(1).getInt("ocr_ms"));
  }
+ @Test public void slowOcrAndXboxMeasurementsKeepTheirOwnValuesAndLockState()throws Exception{
+  PipelineLog log=new PipelineLog(file(),()->true);
+  log.record("dialogue","ocr_timing","قارئ الحوار","","",new JSONObject()
+      .put("ocr_queue_ms",95).put("ocr_run_ms",432).put("ocr_prior_ms",0).put("ocr_reader","ML Kit"));
+  log.record("dialogue","xbox_screen_state","التقاط Xbox","","",new JSONObject()
+      .put("locked_capture",true).put("screen_interactive",false));
+  for(int ms:new int[]{205,296})log.record("dialogue","xbox_frame_timing","إطار Xbox","","",new JSONObject()
+      .put("bridge_roundtrip_ms",ms).put("frame_age_ms",155).put("locked_capture",true).put("private_field","skip"));
+  JSONArray events=log.snapshot();
+  assertEquals(4,events.length());
+  assertEquals(95,events.getJSONObject(0).getInt("ocr_queue_ms"));
+  assertEquals(432,events.getJSONObject(0).getInt("ocr_run_ms"));
+  assertEquals(0,events.getJSONObject(0).getInt("ocr_prior_ms"));
+  assertTrue(events.getJSONObject(1).getBoolean("locked_capture"));
+  assertFalse(events.getJSONObject(1).getBoolean("screen_interactive"));
+  assertEquals(205,events.getJSONObject(2).getInt("bridge_roundtrip_ms"));
+  assertEquals(296,events.getJSONObject(3).getInt("bridge_roundtrip_ms"));
+  assertEquals(155,events.getJSONObject(3).getInt("frame_age_ms"));
+  assertFalse(events.getJSONObject(3).has("private_field"));
+ }
  static Future<?> workerFor(PipelineLog log){CompletableFuture<Void> f=new CompletableFuture<>();Thread t=new Thread(()->{try{log.record("dialogue","selected","قراءة","second","",null);f.complete(null);}catch(Throwable e){f.completeExceptionally(e);}});t.setDaemon(true);t.start();return f;}
 }

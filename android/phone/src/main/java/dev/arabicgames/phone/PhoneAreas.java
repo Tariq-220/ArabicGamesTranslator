@@ -630,7 +630,13 @@ final class PhoneAreas implements AutoCloseable {
   String cardKind=s.card.optString("kind");
   if(("instructions".equals(cardKind)||"phone".equals(cardKind))&&SystemClock.elapsedRealtime()-s.seen>1750)return;
   if(s.awaitingVisual||s.imageReadAt>0&&SystemClock.elapsedRealtime()-(s.witnesses.isEmpty()?s.imageReadAt:s.lastVisualMatchAt)>950)return;
-  if(("phone".equals(s.card.optString("kind"))&&s!=phoneOwner&&!s.card.optBoolean("independent"))||s.missingSince>0&&!"notification".equals(cardKind)||s.rows.stream().noneMatch(r->!r.text.isEmpty()&&!r.heading))return;
+  if(("phone".equals(cardKind)&&s!=phoneOwner&&!s.card.optBoolean("independent"))||s.missingSince>0&&!"notification".equals(cardKind))return;
+  if(s.rows.stream().noneMatch(r->!r.text.isEmpty()&&!r.heading)){
+   // Positive OCR has replaced the old menu rows but none of the new ones are ready.
+   // Do not renew the outgoing menu with a witness sampled from the incoming page.
+   if("menu".equals(cardKind))hideLabels(s);
+   return;
+  }
   try{
    String kind=s.card.optString("kind");boolean phone="phone".equals(kind),notice="notification".equals(kind);String mapStyle="map".equals(kind)?MapCardPolicy.style(s.card):"";int font=s.card.optInt("fontSize",28);
    if(mapVisible(SystemClock.elapsedRealtime())&&suppressedOnMap(kind))return;
@@ -901,6 +907,7 @@ final class PhoneAreas implements AutoCloseable {
        .put("lineHeight",size/height).put("background",row.background).put("foreground",row.foreground));
   }
   if(cells.length()==0){
+   if("menu".equals(s.card.optString("kind")))hideLabels(s);
    CardDiagnostics.state(s.card.optString("id"),"لم تُرسل ترجمة؛ لا توجد مساحة مناسبة للنص");
    return;
   }
@@ -971,6 +978,7 @@ final class PhoneAreas implements AutoCloseable {
       x+box.right*state.captureWidth,y+box.bottom*state.captureHeight);
  }
  private void clear(State s){if(phoneOwner==s)phoneOwner=null;cancelMissing(s);s.generation++;if(s.activeRequest!=null){s.activeRequest.cancel(true);s.activeRequest=null;}if(s.scheduledTranslation!=null)main.removeCallbacks(s.scheduledTranslation);s.scheduledTranslation=null;s.translationScheduled=false;s.firstRead.clear();s.rows.clear();s.rowSeen.clear();s.layout=null;s.page="";s.pendingPage="";s.pendingPageAt=0;s.candidate="";s.missedFrames=0;s.labelBoxes=Collections.emptyList();s.labelEvidence=Collections.emptyList();s.missedLabels.clear();s.witnesses=Collections.emptyList();s.detailWitnesses=Collections.emptyList();s.visualMisses=0;s.detailMisses=0;s.awaitingVisual=false;s.visualFallback="";s.imageReadAt=0;s.lastVisualMatchAt=0;s.detailMenu=false;s.rendered="";s.busy=false;s.seen=0;s.sourceImage="";s.imageKey="";hide(s);}
+ private void hideLabels(State s){s.labelBoxes=Collections.emptyList();hide(s);}
  private void hide(State s){
   if(!s.visible)return;
   s.visible=false;s.rendered="";s.lastPayload=null;

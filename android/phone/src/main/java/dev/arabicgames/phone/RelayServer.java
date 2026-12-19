@@ -72,18 +72,28 @@ final class RelayServer extends NanoHTTPD {
   Response r=newChunkedResponse(Response.Status.OK,"text/event-stream; charset=utf-8",stream);
   r.addHeader("Cache-Control","no-store");r.addHeader("X-Content-Type-Options","nosniff");return r;
  }
- synchronized void subtitle(String arabic,int ms) {lastText=arabic;lastUntil=System.nanoTime()/1_000_000+ms;revision++;String style=styleJson();if(context!=null&&!style.equals(lastStyle)){lastStyle=style;broadcast("style",style);}localCaption(arabic,ms,false);broadcast("subtitle",captionJson(arabic,ms,revision));}
+ synchronized void subtitle(String arabic,int ms) {
+  lastText=arabic;lastUntil=System.nanoTime()/1_000_000+ms;revision++;
+  // Loading a dialogue card parses all saved cards. Snapshot it once per caption
+  // so the native view, connection style and placement agree even during edits.
+  JSONObject current=card(),style=dialogueStyle(current);
+  String wireStyle=style.toString();
+  if(context!=null&&!wireStyle.equals(lastStyle)){lastStyle=wireStyle;broadcast("style",wireStyle);}
+  localCaption(arabic,ms,false,current,style);
+  broadcast("subtitle",captionJson(arabic,ms,revision,current));
+ }
  private static final java.util.concurrent.atomic.AtomicLong LOCAL_CAPTION_SEQUENCE=new java.util.concurrent.atomic.AtomicLong();private String lastStyle="";
  private JSONObject card(){return context==null?new JSONObject():ScreenCaptionStyle.dialogue(ReadingCards.dialogue(context));}
- private String styleJson(){JSONObject c=card();try{return new JSONObject().put("fontSize",c.optInt("fontSize",28)).put("background",c.optInt("background",72)).put("appearance",new JSONObject().put("font",c.optString("font","noto")).put("matchSize",c.optBoolean("matchSize",false)).put("boldLabels",c.optBoolean("boldLabels",false)).put("speakerColors",c.optBoolean("speakerColors",true)).put("accent",c.optBoolean("accent",false)).put("accentOpacity",c.optInt("accentOpacity",100)).put("accentStrength",c.optInt("accentStrength",100)).put("backdrop",c.optString("backdrop","game")).put("align",c.optString("align","center")).put("position",c.optString("position","custom")).put("vertical",c.optString("vertical","bottom")).put("outline",c.optBoolean("outline",true)).put("fadeMs",c.optInt("fadeMs",100)).put("speakerColor",c.optString("speakerColor","auto"))).toString();}catch(JSONException e){return "{}";}}
- private void localCaption(String text,int ms,boolean clear){if(context==null)return;try{JSONObject c=card(),style=new JSONObject(styleJson());Status.areaCaptions.put("dialogue",new JSONObject().put("id","dialogue").put("revision",LOCAL_CAPTION_SEQUENCE.incrementAndGet()).put("clear",clear).put("text",text).put("duration",ms).put("output",c.optJSONObject("output")).put("fontSize",c.optInt("fontSize",28)).put("background",c.optInt("background",72)).put("appearance",style.optJSONObject("appearance")));}catch(JSONException ignored){}}
- private String captionJson(String text,int ms,long revision){try{return new JSONObject().put("text",text).put("duration",ms).put("revision",revision).put("customPlacement",true).put("box",card().optJSONObject("output")).toString();}catch(Exception e){return "{}";}}
- private byte[] caption(String text,int ms,long revision){return ("event: subtitle\ndata: "+captionJson(text,ms,revision)+"\n\n").getBytes(StandardCharsets.UTF_8);}
+ private String styleJson(){return dialogueStyle(card()).toString();}
+ private static JSONObject dialogueStyle(JSONObject c){try{return new JSONObject().put("fontSize",c.optInt("fontSize",28)).put("background",c.optInt("background",72)).put("appearance",new JSONObject().put("font",c.optString("font","noto")).put("matchSize",c.optBoolean("matchSize",false)).put("boldLabels",c.optBoolean("boldLabels",false)).put("speakerColors",c.optBoolean("speakerColors",true)).put("accent",c.optBoolean("accent",false)).put("accentOpacity",c.optInt("accentOpacity",100)).put("accentStrength",c.optInt("accentStrength",100)).put("backdrop",c.optString("backdrop","game")).put("align",c.optString("align","center")).put("position",c.optString("position","custom")).put("vertical",c.optString("vertical","bottom")).put("outline",c.optBoolean("outline",true)).put("fadeMs",c.optInt("fadeMs",100)).put("speakerColor",c.optString("speakerColor","auto")));}catch(JSONException e){return new JSONObject();}}
+ private void localCaption(String text,int ms,boolean clear,JSONObject c,JSONObject style){if(context==null)return;try{Status.areaCaptions.put("dialogue",new JSONObject().put("id","dialogue").put("revision",LOCAL_CAPTION_SEQUENCE.incrementAndGet()).put("clear",clear).put("text",text).put("duration",ms).put("output",c.optJSONObject("output")).put("fontSize",c.optInt("fontSize",28)).put("background",c.optInt("background",72)).put("appearance",style.optJSONObject("appearance")));}catch(JSONException ignored){}}
+ private static String captionJson(String text,int ms,long revision,JSONObject card){try{return new JSONObject().put("text",text).put("duration",ms).put("revision",revision).put("customPlacement",true).put("box",card.optJSONObject("output")).toString();}catch(Exception e){return "{}";}}
+ private byte[] caption(String text,int ms,long revision){return ("event: subtitle\ndata: "+captionJson(text,ms,revision,card())+"\n\n").getBytes(StandardCharsets.UTF_8);}
  private java.util.List<JSONObject> liveAreaValues(){long now=System.nanoTime()/1_000_000;java.util.List<JSONObject> result=new ArrayList<>();for(String id:new ArrayList<>(areaState.keySet())){long left=areaUntil.getOrDefault(id,0L)-now;if(left<=0){areaState.remove(id);areaUntil.remove(id);continue;}try{result.add(new JSONObject(areaState.get(id).toString()).put("duration",left));}catch(JSONException ignored){}}return result;}
  private org.json.JSONArray liveAreas(){return new org.json.JSONArray(liveAreaValues());}
  synchronized void area(JSONObject value){String id=value.optString("id");if(id.isEmpty())return;if(value.optBoolean("clear")){areaState.remove(id);areaUntil.remove(id);}else if(areaState.size()<16||areaState.containsKey(id)){areaState.put(id,value);areaUntil.put(id,System.nanoTime()/1_000_000+Math.max(1,Math.min(30000,value.optInt("duration",5000))));}broadcast("area","area:"+id,value.toString());}
  synchronized void openTvPanel(){broadcast("settings","{}");}
- synchronized void clear() { lastText=null;lastUntil=0;revision++;localCaption("",0,true);broadcast("clear","{\"revision\":"+revision+"}"); }
+ synchronized void clear() { lastText=null;lastUntil=0;revision++;if(context!=null){JSONObject current=card();localCaption("",0,true,current,dialogueStyle(current));}broadcast("clear","{\"revision\":"+revision+"}"); }
  private static byte[] event(String event,String json){return ("event: "+event+"\ndata: "+json+"\n\n").getBytes(StandardCharsets.UTF_8);}
  private void broadcast(String event,String json){
   broadcast(event,"subtitle".equals(event)||"clear".equals(event)?"dialogue":event,json);

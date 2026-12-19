@@ -15,7 +15,16 @@ public final class SourcePathsActivity extends Activity {
 
     private void show(String option) {
         LinearLayout content = PhoneSetup.page(this, "المصدر", option == null ? "اختر جهاز اللعب" : label(option), true);
-        if (option == null) choices(this, content, this::show);
+        if (option == null) {
+            android.widget.TextView current=HomeDashboard.label(this,
+                "المصدر الحالي: "+label(selected(this)),13,HomeDashboard.MINT,true);
+            current.setPaddingRelative(Ui.dp(this,12),Ui.dp(this,10),Ui.dp(this,12),Ui.dp(this,10));
+            current.setBackground(HomeDashboard.shape(this,HomeDashboard.SURFACE,HomeDashboard.EDGE,14));
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
+            p.bottomMargin=Ui.dp(this,14);
+            content.addView(current,p);
+            choices(this, content, this::show);
+        }
         else {
             select(this, option);
             details(this, content, option);
