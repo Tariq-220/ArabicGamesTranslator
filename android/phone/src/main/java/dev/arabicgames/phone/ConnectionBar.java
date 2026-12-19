@@ -23,24 +23,24 @@ final class ConnectionBar extends LinearLayout {
  private SessionHealth.Snapshot shown;
  private AlertDialog details;
  private String lastDetails;
- private final boolean scheduled;
+ private final boolean scheduled,integrated;
 
- ConnectionBar(Context c){this(c,true);}
- ConnectionBar(Context c,boolean scheduled){
-  super(c);this.scheduled=scheduled;
+ ConnectionBar(Context c){this(c,true,false);}
+ ConnectionBar(Context c,boolean scheduled,boolean integrated){
+  super(c);this.scheduled=scheduled;this.integrated=integrated;
   setTag("session-status");
   setOrientation(HORIZONTAL);
   setGravity(Gravity.CENTER_VERTICAL);
   setLayoutDirection(LAYOUT_DIRECTION_RTL);
   setPadding(Ui.dp(c,4),Ui.dp(c,4),Ui.dp(c,4),Ui.dp(c,4));
-  setBackground(HomeDashboard.tap(c,HomeDashboard.SURFACE,HomeDashboard.EDGE,16));
+  setBackground(HomeDashboard.tap(c,integrated?0x00000000:HomeDashboard.SURFACE,integrated?0:HomeDashboard.EDGE,integrated?0:16));
   setFocusable(true);
   setOnClickListener(v->openDetails());
   if(c instanceof Activity a)for(int i=0;i<cards.length;i++){
    TextView card=HomeDashboard.label(a,"",11,HomeDashboard.SECONDARY,true);
    card.setGravity(Gravity.CENTER);
    card.setMaxLines(3);
-   card.setMinHeight(Ui.dp(c,52));
+   card.setMinHeight(Ui.dp(c,integrated?43:52));
    card.setPadding(Ui.dp(c,2),Ui.dp(c,3),Ui.dp(c,2),Ui.dp(c,3));
    card.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
    cards[i]=card;
@@ -79,16 +79,25 @@ final class ConnectionBar extends LinearLayout {
    StringBuilder description=new StringBuilder("حالة الجلسة");
    for(int i=0;i<signals.length;i++){
     SessionHealth.Signal value=signals[i];
-    cards[i].setText(LABELS[i]+"\n"+value.label());
     int fg,bg;
     switch(value.tone()){
      case READY -> {fg=0xff9af9d9;bg=0xff203e3b;}
-     case WAITING -> {fg=0xffffd990;bg=0xff443722;}
+     case WAITING -> {fg=0xffd7bc86;bg=0xff443722;}
      case ERROR -> {fg=0xffffb9be;bg=0xff532b36;}
      default -> {fg=0xffbfd2e0;bg=0xff26394a;}
     }
-    cards[i].setTextColor(fg);
-    cards[i].setBackground(HomeDashboard.shape(a,bg,0,10));
+    String header=LABELS[i]+"\n";
+    if(integrated){
+     android.text.SpannableString caption=new android.text.SpannableString(header+value.label());
+     caption.setSpan(new android.text.style.ForegroundColorSpan(fg),header.length(),caption.length(),
+        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+     cards[i].setTextColor(0xffd5e1eb);
+     cards[i].setText(caption);
+    }else{
+     cards[i].setText(header+value.label());
+     cards[i].setTextColor(fg);
+     cards[i].setBackground(HomeDashboard.shape(a,bg,0,10));
+    }
     description.append("، ").append(LABELS[i]).append(": ").append(value.label());
    }
    setContentDescription(description.append("، اضغط للتفاصيل").toString());

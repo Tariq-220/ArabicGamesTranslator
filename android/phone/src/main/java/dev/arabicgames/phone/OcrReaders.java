@@ -151,10 +151,9 @@ final class OcrReaders {
 
     static void picker(Activity activity, LinearLayout parent, JSONObject card, Runnable save) {
         parent.addView(Ui.text(activity, "قارئ النص لهذه البطاقة", 15));
-        Spinner spinner = new Spinner(activity);
+        Spinner spinner = SecondaryUi.selector(activity);
         spinner.setContentDescription("قارئ النص لهذه البطاقة");
-        spinner.setAdapter(new ArrayAdapter<>(activity, android.R.layout.simple_spinner_dropdown_item,
-                new String[]{"قارئ الهاتف (ML Kit)", "PaddleOCR · ينتقل مؤقتًا إلى ML Kit عند التأخر"}));
+        spinner.setAdapter(SecondaryUi.choices(activity, new String[]{"قارئ الهاتف (ML Kit)", "PaddleOCR · ينتقل مؤقتًا إلى ML Kit عند التأخر"}));
         spinner.setSelection(paddle(card) ? 1 : 0);
         spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onNothingSelected(AdapterView<?> view) {}

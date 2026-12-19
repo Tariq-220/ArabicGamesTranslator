@@ -53,27 +53,29 @@ public final class SecondScreenActivity extends Activity {
    return;
   }
   if("tv".equals(selected)){
-   root.addView(Ui.text(this,"افتح Dex على التلفزيون واختر «عرض رمز الشاشة». وصّل الجهازين بالشبكة نفسها.",15));
-   Ui.button(this,root,"إدخال الرمز والاقتران",true,this::pairScreen);
-   root.addView(new ConnectionBar(this));
-   LinearLayout fallback=Ui.fold(this,root,"مساعدة الربط والطرق البديلة");
-   Ui.button(this,fallback,"إصلاح الاتصال",false,this::repair);
-   Ui.button(this,fallback,"عرض عنوان الجوال ورمزه",false,this::showManualPairing);
+   LinearLayout pairing=SecondaryUi.card(this,root,null);
+   pairing.addView(Ui.text(this,"افتح Dex على التلفزيون واختر «عرض رمز الشاشة». وصّل الجهازين بالشبكة نفسها.",15));
+   SecondaryUi.button(this,pairing,"إدخال الرمز والاقتران",true,this::pairScreen);
+   pairing.addView(new ConnectionBar(this,true,true));
+   LinearLayout fallback=SecondaryUi.fold(this,root,"مساعدة الربط والطرق البديلة");
+   SecondaryUi.button(this,fallback,"إصلاح الاتصال",false,this::repair);
+   SecondaryUi.button(this,fallback,"عرض عنوان الجوال ورمزه",false,this::showManualPairing);
    repairState=Ui.text(this,"",14);fallback.addView(repairState);
    installTv(this,fallback);
    enableRelay();
   }else if("web".equals(selected)){
-   root.addView(Ui.text(this,"امسح الرمز من الجهاز الآخر وهو على الشبكة نفسها.",15));
+   LinearLayout web=SecondaryUi.card(this,root,null);
+   web.addView(Ui.text(this,"امسح الرمز من الجهاز الآخر وهو على الشبكة نفسها.",15));
    qr=new ImageView(this);qr.setContentDescription("رمز QR لشاشة الترجمة");
-   root.addView(qr,new LinearLayout.LayoutParams(-1,Ui.dp(this,220)));
-   link=Ui.text(this,"بانتظار خدمة الربط…",14);link.setTextIsSelectable(true);link.setTextDirection(android.view.View.TEXT_DIRECTION_LTR);root.addView(link);
-   Ui.button(this,root,"نسخ الرابط",true,()->{if(!current.isEmpty())getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("شاشة Dex",current));});
+   web.addView(qr,new LinearLayout.LayoutParams(-1,Ui.dp(this,220)));
+   link=Ui.text(this,"بانتظار خدمة الربط…",14);link.setTextIsSelectable(true);link.setTextDirection(android.view.View.TEXT_DIRECTION_LTR);web.addView(link);
+   SecondaryUi.button(this,web,"نسخ الرابط",true,()->{if(!current.isEmpty())getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("شاشة Dex",current));});
    enableRelay();ui.removeCallbacks(update);ui.post(update);
   }else{
    root.addView(Ui.text(this,"pc".equals(selected)?"شغّل الترجمة في Dex على Windows. على التلفزيون اختر اكتشاف الكمبيوتر ثم اختر جهازك.":"ستظهر الترجمة فوق اللعبة في الجوال.",15));
-   if("phone".equals(selected))Ui.button(this,root,"فتح اللعبة",true,()->SourcePathsActivity.launch(this,SourcePathsActivity.selected(this)));
+   if("phone".equals(selected))SecondaryUi.button(this,root,"فتح اللعبة",true,()->SourcePathsActivity.launch(this,SourcePathsActivity.selected(this)));
   }
-  Ui.button(this,root,"تغيير طريقة العرض",false,()->show(null));
+  SecondaryUi.button(this,root,"تغيير طريقة العرض",false,()->show(null));
  }
  static final String TV_APK="https://github.com/Tariq-220/ArabicGamesTranslator/releases/download/tv-v0.4.19-preview/Dex-TV-0.4.19-Preview.apk";
  static void installTv(Activity activity,LinearLayout parent){

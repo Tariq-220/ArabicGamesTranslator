@@ -22,7 +22,7 @@ import org.json.JSONObject;
 
 /** Session launch and its four settings shortcuts; the saved reading profile remains the source of truth. */
 final class HomeDashboard {
- static final int SURFACE = 0xff142434, EDGE = 0xff294253, INK = 0xff08201e;
+ static final int SURFACE = 0xff142434, EDGE = 0xff294253;
  static final int MINT = 0xff87f8d7, SECONDARY = 0xffb4c8d7;
  private final Activity activity;
  private final ImageView picture;
@@ -50,13 +50,15 @@ final class HomeDashboard {
   game = new Button(a);
   game.setTag("game-profile");
   configureControl(game);
-  game.setTextSize(12);
-  game.setTextColor(MINT);
+  game.setTextSize(13);
+  game.setTextColor(Ui.TEXT);
+  game.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);
+  game.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+  game.setMinHeight(Ui.dp(a,48));
   game.setMaxLines(1);
   game.setEllipsize(TextUtils.TruncateAt.END);
-  game.setMaxWidth(Ui.dp(a,136));
   game.setPaddingRelative(Ui.dp(a,12),0,Ui.dp(a,12),0);
-  game.setBackground(tap(a, SURFACE, EDGE, 15));
+  game.setBackground(tap(a,0x00000000,0,0));
   game.setOnClickListener(v -> new AlertDialog.Builder(a).setTitle("اللعبة")
     .setItems(new String[]{"GTA6","Red Dead Redemption 2","اسم آخر من إعدادات المحرك"},(d,i)->{
      if(i==2){LiveTools.navigate(a,AiSettingsActivity.class);return;}
@@ -64,9 +66,28 @@ final class HomeDashboard {
      CaptureService.translationChanged();
      refresh();
     }).show());
-  header.addView(game,new LinearLayout.LayoutParams(-2,Ui.dp(a,48)));
   add(a,root,header,0);
-  connection=new ConnectionBar(a,false);add(a,root,connection,12);
+
+  LinearLayout session=Ui.column(a);
+  session.setTag("home-session-controls");
+  session.setBackground(shape(a,SURFACE,EDGE,18));
+  session.setClipToOutline(true);
+  LinearLayout profile=row(a);
+  profile.setPaddingRelative(Ui.dp(a,12),0,Ui.dp(a,4),0);
+  profile.setMinimumHeight(Ui.dp(a,48));
+  TextView profileLabel=label(a,"اللعبة الحالية",12,SECONDARY,true);
+  profileLabel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+  profile.addView(profileLabel,new LinearLayout.LayoutParams(-2,-2));
+  profile.addView(game,new LinearLayout.LayoutParams(0,-2,1));
+  session.addView(profile,new LinearLayout.LayoutParams(-1,-2));
+  View divider=new View(a);
+  divider.setBackgroundColor(EDGE);
+  LinearLayout.LayoutParams dp=new LinearLayout.LayoutParams(-1,Ui.dp(a,1));
+  dp.setMarginStart(Ui.dp(a,10));dp.setMarginEnd(Ui.dp(a,10));
+  session.addView(divider,dp);
+  connection=new ConnectionBar(a,false,true);
+  session.addView(connection,new LinearLayout.LayoutParams(-1,-2));
+  add(a,root,session,12);
 
   FrameLayout preview = new FrameLayout(a);
   preview.setTag("home-preview");
@@ -88,7 +109,7 @@ final class HomeDashboard {
   FrameLayout.LayoutParams wp=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM|Gravity.END);
   wp.bottomMargin=Ui.dp(a,16);cover.addView(waitingText,wp);
   preview.addView(cover,new FrameLayout.LayoutParams(-1,-1));
-  int h = Math.max(140,Math.min(214,a.getResources().getConfiguration().screenWidthDp * 51 / 100));
+  int h = Math.max(140,Math.min(214,a.getResources().getConfiguration().screenWidthDp * 46 / 100));
   LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-1,Ui.dp(a,h));
   pp.topMargin=Ui.dp(a,16);
   root.addView(preview,pp);
@@ -98,11 +119,11 @@ final class HomeDashboard {
   configureControl(launch);
   launch.setText("ابدأ الترجمة  ▶");
   launch.setTextSize(17);
-  launch.setTextColor(INK);
+  launch.setTextColor(0xffcef5e8);
   launch.setTypeface(CaptionVisual.font(a,"noto"),Typeface.BOLD);
-  launch.setBackground(launchSurface(a));
-  launch.setMinHeight(Ui.dp(a,56));
-  launch.setStateListAnimator(launchMotion(launch));
+  launch.setBackground(glassAction(a));
+  launch.setMinHeight(Ui.dp(a,54));
+  launch.setStateListAnimator(null);
 
   launch.setOnClickListener(v -> {if(!LiveTools.returnToPlayer(a))SourcePathsActivity.launch(a,SourcePathsActivity.selected(a));});
   add(a,root,launch,14);
@@ -158,7 +179,13 @@ final class HomeDashboard {
 
  void refresh(){
   connection.update();
-  update(game,AiPreferences.game(activity)+"  ▾");
+  String savedGame=AiPreferences.game(activity);
+  String displayGame="gta6".equals(GameNames.key(savedGame))?"GTA VI":savedGame;
+  String choice=displayGame+"  ▾";
+  if(!choice.contentEquals(game.getText())){
+   game.setText(choice);
+   game.setContentDescription("اللعبة الحالية: "+displayGame+"، تغيير اللعبة");
+  }
   update(engineValue,AiPreferences.memoryOnly(activity)?"الذاكرة فقط":AiPreferences.label(AiPreferences.provider(activity)));
   update(sourceValue,SourcePathsActivity.label(SourcePathsActivity.selected(activity)));
   String display=activity.getSharedPreferences("reading",0).getString("displayTarget","tv");
@@ -196,27 +223,22 @@ final class HomeDashboard {
   if(border!=0)d.setStroke(Math.max(1,Ui.dp(a,1)),border);
   return d;
  }
- private static RippleDrawable launchSurface(Activity a){
-  GradientDrawable edge=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-    new int[]{0xffdefff6,0xff61cdbc});
-  edge.setCornerRadius(Ui.dp(a,19));
-  GradientDrawable face=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-    new int[]{0xffc6ffec,0xff8df6d7,0xff52d8c4});
-  face.setCornerRadius(Ui.dp(a,18));
-  android.graphics.drawable.LayerDrawable layers=new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{edge,face});
-  layers.setLayerInset(1,Ui.dp(a,1),Ui.dp(a,1),Ui.dp(a,1),Ui.dp(a,3));
-  return new RippleDrawable(ColorStateList.valueOf(0x4708201e),layers,shape(a,-1,0,19));
- }
- private static android.animation.StateListAnimator launchMotion(View target){
-  android.animation.StateListAnimator states=new android.animation.StateListAnimator();
-  states.addState(new int[]{android.R.attr.state_pressed},scale(target,.975f,90));
-  states.addState(new int[]{},scale(target,1f,155));
-  return states;
- }
- private static android.animation.Animator scale(View target,float value,int duration){
-  return android.animation.ObjectAnimator.ofPropertyValuesHolder(target,
-    android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X,value),
-    android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y,value)).setDuration(duration);
+ private static RippleDrawable glassAction(Activity a){
+  android.graphics.drawable.Drawable frost=a.getDrawable(R.drawable.dex_action_glass);
+  GradientDrawable glaze=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+    new int[]{0x28bce9df,0x003b756a,0x1f0a1c2c});
+  glaze.setCornerRadius(Ui.dp(a,16));glaze.setStroke(Math.max(1,Ui.dp(a,1)),0xff59827b);
+  android.graphics.drawable.Drawable layer=frost==null?shape(a,0xff1b3e43,0xff59827b,16):
+    new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{frost,glaze}){
+     @Override public int getMinimumHeight(){return 0;}
+     @Override public int getMinimumWidth(){return 0;}
+    };
+  return new RippleDrawable(ColorStateList.valueOf(0x47b4e9de),layer,shape(a,-1,0,16)){
+   @Override public int getMinimumHeight(){return 0;}
+   @Override public int getMinimumWidth(){return 0;}
+   @Override public int getIntrinsicHeight(){return -1;}
+   @Override public int getIntrinsicWidth(){return -1;}
+  };
  }
  static RippleDrawable tap(android.content.Context a,int fill,int border,int radius){
   return new RippleDrawable(ColorStateList.valueOf(fill==MINT?0x3008201e:0x3087f8d7),

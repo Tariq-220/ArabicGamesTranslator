@@ -28,7 +28,7 @@ public final class SourcePathsActivity extends Activity {
         else {
             select(this, option);
             details(this, content, option);
-            Ui.button(this, content, "تغيير المصدر", false, () -> show(null));
+            SecondaryUi.button(this, content, "تغيير المصدر", false, () -> show(null));
         }
     }
 
@@ -78,8 +78,8 @@ public final class SourcePathsActivity extends Activity {
             case "capture" -> "بدء مشاركة الشاشة";
             default -> "فتح Xbox";
         };
-        Ui.button(activity, content, action, true, () -> launch(activity, source));
-        LinearLayout help=Ui.fold(activity,content,"خطوات الإعداد لأول مرة");
+        SecondaryUi.button(activity,content,action,true,()->launch(activity,source));
+        LinearLayout help=SecondaryUi.fold(activity,content,"خطوات الإعداد لأول مرة");
         for(int i=0;i<steps.length;i++)help.addView(Ui.text(activity,(i+1)+". "+steps[i],15));
     }
 

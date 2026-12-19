@@ -64,7 +64,11 @@ public class AiSettingsTest {
   try(var c=Robolectric.buildActivity(AiSettingsActivity.class).setup()){
    idle();View root=c.get().getWindow().getDecorView();root.measure(View.MeasureSpec.makeMeasureSpec(360,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(780,View.MeasureSpec.EXACTLY));root.layout(0,0,360,780);
    Spinner provider=root.findViewWithTag("api-provider");assertTrue("Provider selector must remain visible beside API shortcut",provider.getWidth()>100);
-   Spinner models=root.findViewWithTag("model-choice");assertTrue(models.getWidth()>200);
+   Spinner models=root.findViewWithTag("model-choice");
+   assertEquals(View.GONE,models.getVisibility()); // ML Kit has only one fixed model.
+   provider.setSelection(3);idle(); // DeepL offers selectable models and a key shortcut.
+   root.measure(View.MeasureSpec.makeMeasureSpec(360,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(780,View.MeasureSpec.EXACTLY));root.layout(0,0,360,780);idle();
+   assertEquals(View.VISIBLE,models.getVisibility());assertTrue(models.getWidth()>200);
   }
  }
  @Test public void clipboardWhitespaceIsAcceptedButInternalWhitespaceRejected(){

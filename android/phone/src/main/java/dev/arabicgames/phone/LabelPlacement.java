@@ -109,8 +109,8 @@ final class LabelPlacement {
     private static void choice(Context context, LinearLayout parent, JSONObject card, Runnable save,
                                String label, String key, String[] values, String[] labels) {
         parent.addView(Ui.text(context, label, 15));
-        Spinner spinner = new Spinner(context);
-        spinner.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, labels));
+        Spinner spinner = SecondaryUi.selector(context);
+        spinner.setAdapter(SecondaryUi.choices(context, labels));
         String current = card.optString(key, values[0]);
         spinner.setSelection(Math.max(0, java.util.Arrays.asList(values).indexOf(current)));
         spinner.setContentDescription(label);

@@ -9,36 +9,37 @@ import org.json.*;
 public final class HistoryActivity extends Activity {
  private LinearLayout rows;private TextView status;private CheckBox savedLocal;private String pendingExport,pendingArchive;private boolean exportingLog,diagnostics;private TextView diagnosticText;private final android.os.Handler live=new android.os.Handler(android.os.Looper.getMainLooper());private final Runnable refreshDiagnostics=new Runnable(){public void run(){if(diagnostics)renderDiagnostics();live.postDelayed(this,1200);}};
  @Override public void onCreate(Bundle saved){LiveTools.theme(this);super.onCreate(saved);PipelineLog.bind(this);if(saved!=null)pendingArchive=saved.getString("sessionArchive");
-  LinearLayout root=Ui.column(this);root.setBackgroundColor(Ui.BG);root.setPadding(Ui.dp(this,16),Ui.dp(this,16),Ui.dp(this,16),Ui.dp(this,16));root.addView(Ui.text(this,"سجل الترجمة وتشخيص القراءة",24));
-  root.addView(Ui.text(this,"آخر 200 سطر محفوظة على هذا الجوال فقط. تصحيحك المعتمد يُستخدم تلقائيًا عند تكرار النص نفسه في اللعبة نفسها؛ لا نعتمد ناتج AI كتصحيح. التصحيحات المعتمدة محفوظة منفصلة حتى لو خرج السطر من آخر 200 سطر؛ المسح الصريح يحذفها أيضًا. السطور الآلية قد تكون خاطئة. لا يوجد رفع جماعي تلقائي.",14));
-  root.addView(Ui.text(this,"التشخيص يشمل آخر 400 حدث لكل البطاقات: النص الخام، المقبول والمستبعد، طلبات المحرك وأخطاءه وأوقات العرض. تتكرر الإطارات كعداد لتقليل التخزين. لا نسجل الصور أو المفاتيح.",14));
-  LinearLayout tabs=new LinearLayout(this);Ui.button(this,tabs,"الترجمات المحفوظة",false,()->{diagnostics=false;render();}).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));Ui.button(this,tabs,"تشخيص كل البطاقات",false,()->{diagnostics=true;render();}).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));root.addView(tabs);
-  CheckBox community=new CheckBox(this);community.setText("تنزيل التصحيحات العامة بعد مراجعتها تلقائيًا — لا يرفع سجلك");community.setTextColor(Ui.TEXT);community.setChecked(getSharedPreferences("reading",0).getBoolean("communityUpdates",true));community.setOnCheckedChangeListener((b,on)->{getSharedPreferences("reading",0).edit().putBoolean("communityUpdates",on).apply();if(on)CommunityCorrections.refresh(this);});root.addView(community);
-  Ui.button(this,root,"تحديث التصحيحات المراجعة الآن",false,()->{status.setText("جارٍ تحديث التصحيحات؛ لا يُرفع السجل.");CommunityCorrections.refresh(this,true,()->{if(!isFinishing()&&!isDestroyed())status.setText(CommunityCorrections.syncStatus);});});
-  CheckBox shared=new CheckBox(this);shared.setText("تنزيل ترجمات ذاكرة Dex المشتركة");shared.setTextColor(Ui.TEXT);
+  LinearLayout root=Ui.column(this);root.setBackgroundColor(Ui.BG);root.setPadding(Ui.dp(this,16),Ui.dp(this,16),Ui.dp(this,16),Ui.dp(this,16));SecondaryUi.heading(this,root,"","سجل الترجمة");
+  LinearLayout notes=SecondaryUi.fold(this,root,"كيف يُحفظ السجل؟");
+  notes.addView(Ui.text(this,"آخر 200 سطر محفوظة على هذا الجوال فقط. تصحيحك المعتمد يُستخدم تلقائيًا عند تكرار النص نفسه في اللعبة نفسها؛ لا نعتمد ناتج AI كتصحيح. التصحيحات المعتمدة محفوظة منفصلة حتى لو خرج السطر من آخر 200 سطر؛ المسح الصريح يحذفها أيضًا. السطور الآلية قد تكون خاطئة. لا يوجد رفع جماعي تلقائي.",14));
+  notes.addView(Ui.text(this,"التشخيص يشمل آخر 400 حدث لكل البطاقات: النص الخام، المقبول والمستبعد، طلبات المحرك وأخطاءه وأوقات العرض. تتكرر الإطارات كعداد لتقليل التخزين. لا نسجل الصور أو المفاتيح.",14));
+  LinearLayout tabs=new LinearLayout(this);SecondaryUi.button(this,tabs,"الترجمات المحفوظة",false,()->{diagnostics=false;render();}).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));SecondaryUi.button(this,tabs,"تشخيص كل البطاقات",false,()->{diagnostics=true;render();}).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));root.addView(tabs);
+  CheckBox community=new CheckBox(this);SecondaryUi.choiceTint(community);community.setText("تنزيل التصحيحات العامة بعد مراجعتها تلقائيًا — لا يرفع سجلك");community.setTextColor(Ui.TEXT);community.setChecked(getSharedPreferences("reading",0).getBoolean("communityUpdates",true));community.setOnCheckedChangeListener((b,on)->{getSharedPreferences("reading",0).edit().putBoolean("communityUpdates",on).apply();if(on)CommunityCorrections.refresh(this);});root.addView(community);
+  SecondaryUi.button(this,root,"تحديث التصحيحات المراجعة الآن",false,()->{status.setText("جارٍ تحديث التصحيحات؛ لا يُرفع السجل.");CommunityCorrections.refresh(this,true,()->{if(!isFinishing()&&!isDestroyed())status.setText(CommunityCorrections.syncStatus);});});
+  CheckBox shared=new CheckBox(this);SecondaryUi.choiceTint(shared);shared.setText("تنزيل ترجمات ذاكرة Dex المشتركة");shared.setTextColor(Ui.TEXT);
   shared.setChecked(SharedDialogueMemory.receives(this));
   shared.setOnCheckedChangeListener((button,receive)->SharedDialogueMemory.setReceive(this,receive));root.addView(shared);
-  Ui.button(this,root,"المساهمة في ذاكرة Dex المشتركة",false,this::sharedContribution);
+  SecondaryUi.button(this,root,"المساهمة في ذاكرة Dex المشتركة",false,this::sharedContribution);
   android.content.SharedPreferences writing=getSharedPreferences("reading",0);
-  CheckBox enabled=new CheckBox(this);enabled.setText("حفظ الحوار في الذاكرة المحلية");enabled.setTextColor(Ui.TEXT);enabled.setChecked(writing.getBoolean("history",true));root.addView(enabled);
-  CheckBox archive=new CheckBox(this);archive.setText("أرشفة سجل الحوار لكل جلسة تلقائيًا");archive.setTextColor(Ui.TEXT);
+  CheckBox enabled=new CheckBox(this);SecondaryUi.choiceTint(enabled);enabled.setText("حفظ الحوار في الذاكرة المحلية");enabled.setTextColor(Ui.TEXT);enabled.setChecked(writing.getBoolean("history",true));root.addView(enabled);
+  CheckBox archive=new CheckBox(this);SecondaryUi.choiceTint(archive);archive.setText("أرشفة سجل الحوار لكل جلسة تلقائيًا");archive.setTextColor(Ui.TEXT);
   archive.setChecked(writing.getBoolean("archiveDialogueSessions",false));archive.setEnabled(enabled.isChecked());root.addView(archive);
   enabled.setOnCheckedChangeListener((b,on)->{writing.edit().putBoolean("history",on).apply();archive.setEnabled(on);});
   archive.setOnCheckedChangeListener((b,on)->writing.edit().putBoolean("archiveDialogueSessions",on).apply());
   root.addView(Ui.text(this,"ما تحتاج تعيد الاستيراد على نفس الجوال. الأرشيف اختياري، محلي، ويحتفظ بآخر 12 ملف جلسة لنقلها عند الحاجة.",13));
-  Ui.button(this,root,"تصدير جلسة محفوظة (JSONL)",false,this::chooseSessionArchive);
-  Ui.button(this,root,"مقارنة QuickMT وDeepL على الحوار نفسه",false,()->new AlertDialog.Builder(this).setTitle("مقارنة عادلة للمحركين").setMessage(EngineComparison.summary(DialogueStore.get(this).snapshot())).setPositiveButton("حسنًا",null).show());
-  Ui.button(this,root,"تصدير سجل المقارنة مع الأوقات",false,this::exportLog);
-  Ui.button(this,root,"تصدير حزمة اللعبة الحالية",false,()->new AlertDialog.Builder(this).setTitle("تصدير حزمة اللعبة الحالية").setItems(new String[]{"السطور التي صححتها فقط","الكل — ترجمة آلية تحتاج مراجعة"},(d,which)->export(which==0)).show());
-  Ui.button(this,root,"استيراد تصحيحات Dex من ويندوز",false,()->startActivityForResult(
+  SecondaryUi.button(this,root,"تصدير جلسة محفوظة (JSONL)",false,this::chooseSessionArchive);
+  SecondaryUi.button(this,root,"مقارنة QuickMT وDeepL على الحوار نفسه",false,()->new AlertDialog.Builder(this).setTitle("مقارنة عادلة للمحركين").setMessage(EngineComparison.summary(DialogueStore.get(this).snapshot())).setPositiveButton("حسنًا",null).show());
+  SecondaryUi.button(this,root,"تصدير سجل المقارنة مع الأوقات",false,this::exportLog);
+  SecondaryUi.button(this,root,"تصدير حزمة اللعبة الحالية",false,()->new AlertDialog.Builder(this).setTitle("تصدير حزمة اللعبة الحالية").setItems(new String[]{"السطور التي صححتها فقط","الكل — ترجمة آلية تحتاج مراجعة"},(d,which)->export(which==0)).show());
+  SecondaryUi.button(this,root,"استيراد تصحيحات Dex من ويندوز",false,()->startActivityForResult(
       new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json"),802));
-  savedLocal=new CheckBox(this);savedLocal.setText("استخدام الترجمات المحفوظة قبل المحرك");
+  savedLocal=new CheckBox(this);SecondaryUi.choiceTint(savedLocal);savedLocal.setText("استخدام الترجمات المحفوظة قبل المحرك");
   savedLocal.setTextColor(Ui.TEXT);savedLocal.setChecked(AiPreferences.preferSaved(this));
   savedLocal.setOnCheckedChangeListener((b,on)->AiPreferences.prefs(this).edit().putBoolean("preferSaved",on).apply());root.addView(savedLocal);
-  Ui.button(this,root,"استيراد سجل الجوال أو ويندوز إلى الذاكرة المحلية (JSONL)",false,()->startActivityForResult(
+  SecondaryUi.button(this,root,"استيراد سجل الجوال أو ويندوز إلى الذاكرة المحلية (JSONL)",false,()->startActivityForResult(
       new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),803));
-  Ui.button(this,root,"مسح السجل المحلي",false,()->new AlertDialog.Builder(this).setMessage("مسح السجل والذاكرة والتصحيحات وأرشيف الجلسات من هذا الجوال؟").setPositiveButton("مسح",(d,w)->{try{DialogueStore.get(this).clear();PipelineLog.clear(this);render();}catch(Exception e){status.setText("تعذر مسح السجل؛ أعد المحاولة.");}}).setNegativeButton("إلغاء",null).show());
-  status=Ui.text(this,"",13);root.addView(status);rows=Ui.column(this);root.addView(rows);Ui.button(this,root,"رجوع",false,this::finish);
+  SecondaryUi.button(this,root,"مسح السجل المحلي",false,()->new AlertDialog.Builder(this).setMessage("مسح السجل والذاكرة والتصحيحات وأرشيف الجلسات من هذا الجوال؟").setPositiveButton("مسح",(d,w)->{try{DialogueStore.get(this).clear();PipelineLog.clear(this);render();}catch(Exception e){status.setText("تعذر مسح السجل؛ أعد المحاولة.");}}).setNegativeButton("إلغاء",null).show());
+  status=Ui.text(this,"",13);root.addView(status);rows=Ui.column(this);root.addView(rows);SecondaryUi.button(this,root,"رجوع",false,this::finish);
   ScrollView scroll=new ScrollView(this);scroll.addView(root);Ui.page(this,scroll);render();
  }
  private void sharedContribution(){
@@ -58,7 +59,7 @@ public final class HistoryActivity extends Activity {
  }
  private void render(){rows.removeAllViews();diagnosticText=null;if(diagnostics){diagnosticText=Ui.text(this,"",14);diagnosticText.setTextIsSelectable(true);rows.addView(diagnosticText);renderDiagnostics();return;}JSONArray lines=DialogueStore.get(this).snapshot();status.setText("عدد الأسطر: "+lines.length());
   for(int i=lines.length()-1;i>=0;i--){JSONObject entry=lines.optJSONObject(i);if(entry==null)continue;
-   LinearLayout card=Ui.card(this,rows,entry.optString("game")+" · "+entry.optString("mode")+(entry.optBoolean("reviewed")?" · مراجع":""));
+   LinearLayout card=SecondaryUi.card(this,rows,entry.optString("game")+" · "+entry.optString("mode")+(entry.optBoolean("reviewed")?" · مراجع":""));
    TextView english=Ui.text(this,entry.optString("source"),15);english.setTextDirection(android.view.View.TEXT_DIRECTION_LTR);english.setTextIsSelectable(true);card.addView(english);
    String warning=TranslationQuality.warning(entry.optString("source"),entry.optString("arabic"));if(!warning.isEmpty())card.addView(Ui.text(this,"⚠ "+warning,13));
    TextView arabic=Ui.text(this,entry.optString("arabic"),18);arabic.setTextIsSelectable(true);card.addView(arabic);card.addView(Ui.text(this,entry.optString("engine")+" · قراءة "+entry.optLong("read_ms")+" ms · ترجمة "+entry.optLong("translation_ms")+" ms · إجمالي "+entry.optLong("total_ms")+" ms",12));

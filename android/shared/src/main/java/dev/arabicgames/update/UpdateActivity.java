@@ -54,13 +54,57 @@ public final class UpdateActivity extends Activity {
  public static void onLaunch(Activity activity,String flavor){Context app=activity.getApplicationContext();android.content.SharedPreferences prefs=app.getSharedPreferences("updates",0);if(playSession||!prefs.getBoolean("automatic",true)||System.currentTimeMillis()-prefs.getLong("checked",0)<12*60*60*1000L||working)return;
   working=true;WORK.execute(()->{try{Asset asset=check(app,platformFlavor(app.getPackageName()),false);prefs.edit().putLong("checked",System.currentTimeMillis()).apply();if(asset!=null&&!playSession){prepared=download(app,asset,true);preparedRestore=null;message="التحديث "+asset.version+" جاهز للتثبيت من صفحة التحديثات.";activity.runOnUiThread(()->{if(!activity.isFinishing()&&!activity.isDestroyed())new AlertDialog.Builder(activity).setTitle("تحديث جاهز").setMessage(message).setPositiveButton("فتح التحديث",(d,w)->activity.startActivity(new Intent(activity,UpdateActivity.class))).setNegativeButton("لاحقًا",null).show();});}}catch(Exception e){message="تعذر فحص التحديث؛ حاول من صفحة التحديثات.";}finally{working=false;}});
  }
- private final Runnable refresh=new Runnable(){public void run(){status.setText(message);ui.postDelayed(this,600);}};
- @Override public void onCreate(Bundle saved){super.onCreate(saved);flavor=platformFlavor(getPackageName());LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(28,28,28,28);root.setBackgroundColor(0xff142033);root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-  text(root,"تحديث التطبيق",25);try{text(root,"نسختك: "+getPackageManager().getPackageInfo(getPackageName(),0).versionName+" · "+flavor,17);}catch(Exception ignored){}text(root,"التحديث يحافظ على الإعدادات والمفاتيح والنماذج. ينزّل ملف جهازك فقط من مستودعنا، ويفحص البصمة وتوقيع التطبيق. أندرويد يطلب الموافقة قبل التثبيت.",16);
-  CheckBox auto=new CheckBox(this);auto.setText("فحص وتنزيل التحديث تلقائيًا عند فتح التطبيق");auto.setTextColor(-1);auto.setChecked(getSharedPreferences("updates",0).getBoolean("automatic",true));auto.setOnCheckedChangeListener((v,on)->getSharedPreferences("updates",0).edit().putBoolean("automatic",on).apply());root.addView(auto);
-  button(root,"فحص وتنزيل أحدث تحديث",()->{if(working)return;working=true;message="فحص الإصدارات…";Context app=getApplicationContext();WORK.execute(()->{try{Asset asset=check(app,flavor,false);if(asset==null)message="نسختك محدثة؛ لا يوجد إصدار أحدث لجهازك.";else{prepared=download(app,asset,false);preparedRestore=null;message="تم تنزيل "+asset.version+" والتحقق منه. اضغط تثبيت التحديث.";}}catch(Exception e){message=e instanceof IOException?"تعذر التحديث: "+e.getMessage():"تعذر فحص التحديث. أعد المحاولة لاحقًا.";}finally{working=false;}});});
-  button(root,"البحث عن نسخة استعادة متوافقة",this::checkRestore);
-  button(root,"تثبيت الحزمة المحفوظة",this::install);button(root,"كل الإصدارات والملفات المنفصلة ↗",()->{try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/"+REPOSITORY+"/releases")));}catch(ActivityNotFoundException e){message="لا يوجد متصفح؛ افتح صفحة مستودعنا من جهاز آخر.";}});status=text(root,message,16);button(root,"رجوع",this::finish);ScrollView scroll=new ScrollView(this);scroll.setPadding(0,40,0,30);scroll.addView(root);setContentView(scroll);}
+ private static final int UP_BG=0xff0b1524,UP_SURFACE=0xff142434,UP_EDGE=0xff294253,UP_MINT=0xff87f8d7,UP_TEXT=0xfff4f7fa,UP_MUTED=0xffb4c8d7;
+ private Button checkButton,installButton,restoreButton;
+ private TextView installHint;
+ private final Runnable refresh=new Runnable(){public void run(){renderUpdateState();ui.postDelayed(this,600);}};
+ private void renderUpdateState(){
+  String value=message;
+  if(value.isEmpty())value=working?"جارٍ الفحص…":"لم يُفحص التحديث في هذه الجلسة.";
+  if(!value.contentEquals(status.getText()))status.setText(value);
+  int color=value.startsWith("تعذر")||value.startsWith("فشل")?0xffffbdaf:working?0xffffd99b:UP_MUTED;
+  if(status.getCurrentTextColor()!=color)status.setTextColor(color);
+  File apk=prepared;
+  boolean available=apk!=null&&apk.isFile();
+  checkButton.setEnabled(!working);
+  restoreButton.setEnabled(!working);
+  installButton.setEnabled(available&&!working&&!playSession);
+  String action=available&&preparedRestore!=null?"تثبيت حزمة الاستعادة":"تثبيت الحزمة المحفوظة";
+  if(!action.contentEquals(installButton.getText()))installButton.setText(action);
+  String hint=playSession?"أنه جلسة اللعب قبل التثبيت.":available?"التثبيت يطلب موافقتك في نافذة أندرويد.":"يظهر خيار التثبيت بعد تنزيل حزمة موثوقة.";
+  if(!hint.contentEquals(installHint.getText()))installHint.setText(hint);
+ }
+ @Override public void onCreate(Bundle saved){
+  super.onCreate(saved);flavor=platformFlavor(getPackageName());
+  getWindow().setStatusBarColor(UP_BG);getWindow().setNavigationBarColor(UP_BG);
+  LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+  root.setPadding(dp(18),dp(16),dp(18),dp(20));root.setBackgroundColor(UP_BG);
+  text(root,"التحديثات",12).setTextColor(UP_MUTED);
+  TextView title=text(root,"تحديث التطبيق",24);title.setTypeface(null,android.graphics.Typeface.BOLD);
+  LinearLayout session=section(root,"التحديث العادي");
+  String current="غير معروف";
+  try{current=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(PackageManager.NameNotFoundException ignored){}
+  text(session,"الإصدار المثبّت: "+current+" · "+(flavor.endsWith("Preview")?"تجريبي":"مستقر"),14).setTextColor(UP_MINT);
+  status=text(session,"",14);status.setTag("update-state");
+  checkButton=button(session,"فحص وتنزيل أحدث تحديث",true,()->{if(working)return;working=true;message="فحص الإصدارات…";Context app=getApplicationContext();WORK.execute(()->{try{Asset asset=check(app,flavor,false);if(asset==null)message="نسختك محدثة؛ لا يوجد إصدار أحدث لجهازك.";else{prepared=download(app,asset,false);preparedRestore=null;message="تم تنزيل "+asset.version+" والتحقق منه. اضغط تثبيت التحديث.";}}catch(Exception e){message=e instanceof IOException?"تعذر التحديث: "+e.getMessage():"تعذر فحص التحديث. أعد المحاولة لاحقًا.";}finally{working=false;}});});
+  installButton=button(session,"تثبيت الحزمة المحفوظة",false,this::install);
+  installHint=text(session,"",12);installHint.setTextColor(UP_MUTED);
+  LinearLayout settings=section(root,"الإعدادات");
+  CheckBox auto=new CheckBox(this);auto.setText("فحص وتنزيل التحديث تلقائيًا");auto.setTextColor(UP_TEXT);auto.setButtonTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{UP_MINT,UP_MUTED}));
+  auto.setChecked(getSharedPreferences("updates",0).getBoolean("automatic",true));
+  auto.setOnCheckedChangeListener((v,on)->getSharedPreferences("updates",0).edit().putBoolean("automatic",on).apply());settings.addView(auto);
+  text(settings,"يفحص Dex البصمة والتوقيع قبل التثبيت.",12).setTextColor(UP_MUTED);
+  LinearLayout extras=section(root,"الاستعادة والإصدارات الأخرى");
+  restoreButton=button(extras,"البحث عن نسخة استعادة متوافقة",false,this::checkRestore);
+  text(extras,"للرجوع إلى سلوك إصدار سابق، وليس لتحديث التطبيق العادي.",12).setTextColor(UP_MUTED);
+  button(extras,"كل الإصدارات والملفات المنفصلة ↗",false,()->{try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/"+REPOSITORY+"/releases")));}catch(ActivityNotFoundException e){message="لا يوجد متصفح؛ افتح صفحة مستودعنا من جهاز آخر.";}});
+  button(root,"رجوع",false,this::finish);
+  ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(UP_BG);scroll.addView(root);
+  if(Build.VERSION.SDK_INT>=30){
+   scroll.setOnApplyWindowInsetsListener((view,insets)->{android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());view.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;});
+  }else scroll.setFitsSystemWindows(true);
+  setContentView(scroll);renderUpdateState();
+ }
  private void checkRestore(){
   if(working)return;
   if(playSession){message="أنه جلسة اللعب قبل تنزيل حزمة الاستعادة.";return;}
@@ -77,8 +121,29 @@ public final class UpdateActivity extends Activity {
    finally{working=false;}
   });
  }
- private TextView text(LinearLayout root,String value,int size){TextView view=new TextView(this);view.setText(value);view.setTextColor(-1);view.setTextSize(size);view.setPadding(8,10,8,10);root.addView(view);return view;}
- private void button(LinearLayout root,String label,Runnable task){Button b=new Button(this);b.setText(label);b.setMinHeight(56);b.setOnClickListener(v->task.run());root.addView(b,new LinearLayout.LayoutParams(-1,-2));}
+ private int dp(int n){return Math.round(getResources().getDisplayMetrics().density*n);}
+ private android.graphics.drawable.GradientDrawable fill(int color,int edge,int radius){
+  android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();
+  d.setColor(color);d.setCornerRadius(dp(radius));if(edge!=0)d.setStroke(Math.max(1,dp(1)),edge);return d;
+ }
+ private LinearLayout section(LinearLayout root,String value){
+  LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(12),dp(9),dp(12),dp(10));box.setBackground(fill(UP_SURFACE,UP_EDGE,16));
+  LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(10);root.addView(box,p);
+  text(box,value,16).setTypeface(null,android.graphics.Typeface.BOLD);return box;
+ }
+ private TextView text(LinearLayout root,String value,int size){
+  TextView view=new TextView(this);view.setText(value);view.setTextColor(UP_TEXT);view.setTextSize(size);view.setPadding(dp(4),dp(3),dp(4),dp(4));root.addView(view);return view;
+ }
+ private Button button(LinearLayout root,String label,boolean primary,Runnable task){
+  Button b=new Button(this);b.setAllCaps(false);b.setText(label);b.setTextSize(14);b.setMinHeight(dp(48));
+  b.setTextColor(new android.content.res.ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{0xff8fa7b9,primary?0xffcef5e8:UP_TEXT}));
+  android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();
+  states.addState(new int[]{-android.R.attr.state_enabled},fill(UP_SURFACE,UP_EDGE,14));
+  states.addState(new int[]{android.R.attr.state_focused},fill(0xff244b4b,UP_MINT,14));
+  states.addState(new int[]{},fill(primary?0xff1b3e43:0xff172b3b,primary?0xff417569:UP_EDGE,14));
+  b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x456baaaa),states,null));
+  b.setOnClickListener(v->task.run());LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(6);root.addView(b,p);return b;
+ }
  private void install(){
   if(working||playSession){message="أنه جلسة اللعب أو التنزيل قبل التثبيت.";return;}
   String restores=preparedRestore;

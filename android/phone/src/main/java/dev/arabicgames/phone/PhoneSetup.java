@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -66,11 +67,11 @@ public final class PhoneSetup extends Activity {
         } else if (step == 1) {
             content.addView(Ui.text(this, "وصّل الجوال والشاشة بالشبكة نفسها.", 15));
             if(display.equals("tv"))SecondScreenActivity.installTv(this,Ui.fold(this,content,"طريقة تثبيت Dex على التلفزيون"));
-            Ui.button(this, content, display.equals("tv") ? "فتح صفحة الاقتران" : "عرض رمز QR", true,
+            SecondaryUi.button(this, content, display.equals("tv") ? "فتح صفحة الاقتران" : "عرض رمز QR", true,
                 () -> startActivity(SecondScreenActivity.intent(this, display)));
             boolean linked=ConnectionBar.connectedScreens()>0;
             content.addView(Ui.text(this,linked?"الشاشة متصلة.":"ما وصل اتصال الشاشة بعد. تقدر تكمل وتربطها بعدين.",14));
-            Ui.button(this, content, linked?"متابعة إلى المصدر":"متابعة والربط لاحقًا", false, () -> go(2));
+            SecondaryUi.button(this, content, linked?"متابعة إلى المصدر":"متابعة والربط لاحقًا", false, () -> go(2));
         } else if (step == 2) {
             SourcePathsActivity.choices(this, content, source -> {
                 SourcePathsActivity.select(this, source);
@@ -80,15 +81,15 @@ public final class PhoneSetup extends Activity {
             engineStatus=Ui.text(this,engineSummary(),15);
             content.addView(engineStatus);
             content.addView(Ui.text(this,"للاستخدام بدون إنترنت جهّز نموذج العربية. لو اخترت محركًا عبر الإنترنت، احفظ إعداد الخدمة واختبرها.",14));
-            Ui.button(this, content, "فتح المترجم", true, () -> LiveTools.navigate(this,AiSettingsActivity.class));
-            Ui.button(this, content, "متابعة إلى التشغيل", false, () -> go(4));
+            SecondaryUi.button(this, content, "فتح المترجم", true, () -> LiveTools.navigate(this,AiSettingsActivity.class));
+            SecondaryUi.button(this, content, "متابعة إلى التشغيل", false, () -> go(4));
         } else {
             content.addView(Ui.text(this,"فعّل النص الإنجليزي من إعدادات اللعبة. بعد ظهور الصورة، اضغط «بدء الترجمة» داخل جلسة اللعب.",15));
             SourcePathsActivity.details(this, content, SourcePathsActivity.selected(this));
-            Ui.button(this, content, "مناطق القراءة", false, () -> startActivity(new Intent(this, ReadingCardsActivity.class)));
-            Ui.button(this, content, "الرئيسية", false, this::finish);
+            SecondaryUi.button(this, content, "مناطق القراءة", false, () -> startActivity(new Intent(this, ReadingCardsActivity.class)));
+            SecondaryUi.button(this, content, "الرئيسية", false, this::finish);
         }
-        if (step > 0) Ui.button(this, content, "رجوع", false, this::onBackPressed);
+        if (step > 0) SecondaryUi.button(this, content, "رجوع", false, this::onBackPressed);
     }
 
     private void selectDisplay(String target) {
@@ -113,10 +114,7 @@ public final class PhoneSetup extends Activity {
         root.setBackgroundColor(Ui.BG);
         int margin = Ui.dp(activity, 18);
         root.setPadding(margin, margin, margin, margin);
-        var label = Ui.text(activity, section, 14);
-        label.setTextColor(Ui.ACCENT);
-        root.addView(label);
-        root.addView(Ui.text(activity, title, 25));
+        SecondaryUi.heading(activity,root,section,title);
         ScrollView scroll = new ScrollView(activity);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(Ui.BG);
@@ -130,7 +128,8 @@ public final class PhoneSetup extends Activity {
     }
 
     static void choice(Activity activity, LinearLayout parent, String title, String description, Runnable action) {
-        LinearLayout card = Ui.card(activity, parent, null);
+        LinearLayout card = SecondaryUi.card(activity,parent,null);
+        card.setBackground(HomeDashboard.tap(activity,HomeDashboard.SURFACE,HomeDashboard.EDGE,16));
         LinearLayout row = new LinearLayout(activity);
         row.setGravity(Gravity.CENTER_VERTICAL);
         ImageView icon = new ImageView(activity);
@@ -142,12 +141,17 @@ public final class PhoneSetup extends Activity {
         labels.setPaddingRelative(Ui.dp(activity, 14), 0, 0, 0);
         var heading = Ui.text(activity, title, 18);
         heading.setTypeface(CaptionVisual.font(activity, "noto"), android.graphics.Typeface.BOLD);
+        heading.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        heading.setGravity(Gravity.RIGHT);
         labels.addView(heading);
         var hint = Ui.text(activity, description, 13);
         hint.setTextColor(Ui.MUTED);
         labels.addView(hint);
         row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
-        row.addView(Ui.text(activity,"‹",22));
+        android.widget.TextView arrow=HomeDashboard.label(activity,"‹",20,HomeDashboard.SECONDARY,false);
+        arrow.setTextDirection(View.TEXT_DIRECTION_LTR);
+        arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(arrow);
         card.addView(row);
         card.setFocusable(true);
         card.setContentDescription(title + "، " + description);

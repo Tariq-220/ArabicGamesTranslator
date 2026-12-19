@@ -111,8 +111,8 @@ final class MapCardPolicy {
  static void picker(android.app.Activity activity,android.widget.LinearLayout parent,org.json.JSONObject card,Runnable save){
   parent.addView(Ui.text(activity,"موضع ترجمة الخريطة",14));
   String[] values={"classic","overlay","formatted"};
-  var picker=new android.widget.Spinner(activity);
-  picker.setAdapter(new android.widget.ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,new String[]{
+  var picker=SecondaryUi.selector(activity);
+  picker.setAdapter(SecondaryUi.choices(activity, new String[]{
    "نص عادي في مربع الظهور","فوق النص الأصلي مع بقاء الرموز","لوحة منفصلة مع الرموز"}));
   picker.setSelection(java.util.Arrays.asList(values).indexOf(style(card)));
   picker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
