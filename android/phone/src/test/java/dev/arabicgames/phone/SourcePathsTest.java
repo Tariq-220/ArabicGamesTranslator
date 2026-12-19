@@ -38,6 +38,9 @@ public class SourcePathsTest {
    View ps5=item(root,"PlayStation 5، الربط المباشر مع الجهاز");
    assertNotNull(ps5);ps5.performClick();
    Button pair=button(root,"ربط PlayStation 5");assertNotNull(pair);
+   Button help=button(root,"خطوات الإعداد لأول مرة");assertNotNull(help);
+   ViewGroup group=(ViewGroup)help.getParent();View instructions=group.getChildAt(group.indexOfChild(help)+1);
+   assertEquals(View.GONE,instructions.getVisibility());help.performClick();assertEquals(View.VISIBLE,instructions.getVisibility());
    assertNull(button(root,"فتح Xbox"));pair.performClick();
    Intent next=Shadows.shadowOf(activity).getNextStartedActivity();
    assertEquals(NativePlayStationActivity.class.getName(),next.getComponent().getClassName());

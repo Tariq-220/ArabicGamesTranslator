@@ -3,6 +3,21 @@ package dev.arabicgames.phone;
 import java.net.*;
 import java.util.*;
 final class Status {
+ record Problem(String scope,String hint,long at) {}
+ private static final java.util.concurrent.atomic.AtomicReference<Problem> SOURCE=new java.util.concurrent.atomic.AtomicReference<>();
+ private static final java.util.concurrent.atomic.AtomicReference<Problem> ENGINE=new java.util.concurrent.atomic.AtomicReference<>();
+ static void reportSource(String scope,String hint){SOURCE.set(new Problem(scope,hint,android.os.SystemClock.elapsedRealtime()));}
+ static void reportEngine(String provider,String hint){ENGINE.set(new Problem(provider,hint,android.os.SystemClock.elapsedRealtime()));}
+ private static Problem recent(Problem p){
+  if(p==null)return null;
+  long age=android.os.SystemClock.elapsedRealtime()-p.at();
+  return age>=0&&age<45000?p:null;
+ }
+ static Problem sourceProblem(){return recent(SOURCE.get());}
+ static Problem engineProblem(String provider){Problem p=recent(ENGINE.get());return p!=null&&p.scope().equals(provider)?p:null;}
+ static void clearSource(String scope){SOURCE.getAndUpdate(p->p!=null&&(scope==null||scope.equals(p.scope()))?null:p);}
+ static void clearEngine(String provider){ENGINE.getAndUpdate(p->p!=null&&(provider==null||provider.equals(p.scope()))?null:p);}
+
  static volatile String cardActivity="";
  static volatile long cardActivityAt;
  static final java.util.concurrent.ConcurrentHashMap<String,org.json.JSONObject> areaCaptions=new java.util.concurrent.ConcurrentHashMap<>();

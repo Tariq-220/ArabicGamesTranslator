@@ -8,6 +8,25 @@ public class PhoneDashboard076Test {
  private static void layout(Activity a,int w,int h){View root=a.getWindow().getDecorView();root.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));root.layout(0,0,w,h);}
  private static Button button(View v,String text){if(v instanceof Button&&text.contentEquals(((Button)v).getText()))return(Button)v;if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++){Button b=button(((ViewGroup)v).getChildAt(i),text);if(b!=null)return b;}return null;}
  private static void snapshot(Activity a,String name){View v=a.getWindow().getDecorView();Bitmap b=Bitmap.createBitmap(v.getWidth(),v.getHeight(),Bitmap.Config.ARGB_8888);v.draw(new Canvas(b));try{java.io.File dir=new java.io.File("build/ui-previews");dir.mkdirs();try(java.io.OutputStream out=new java.io.FileOutputStream(new java.io.File(dir,name))){b.compress(Bitmap.CompressFormat.PNG,100,out);}}catch(Exception e){throw new AssertionError(e);}finally{b.recycle();}}
+ @Test @Config(qualifiers="w360dp-h780dp-port") public void sessionStripDistinguishesPhoneOutputAndEngineErrorsWithoutStartingATest(){
+  Context context=RuntimeEnvironment.getApplication();
+  context.getSharedPreferences("reading",0).edit().putString("displayTarget","phone").commit();
+  Status.reportEngine(AiPreferences.provider(context),"اختبار خطأ المحرك");
+  try(var c=Robolectric.buildActivity(MainActivity.class).setup()){
+   MainActivity a=c.get();layout(a,360,780);
+   ViewGroup strip=a.getWindow().getDecorView().findViewWithTag("session-status");
+   assertNotNull(strip);assertEquals(4,strip.getChildCount());
+   assertTrue(strip.getContentDescription().toString().contains("على الجوال"));
+   assertTrue(strip.getContentDescription().toString().contains("خطأ بالمحرك"));
+   assertTrue(strip.performClick());
+   assertNull(Shadows.shadowOf(a).getNextStartedService());
+   AlertDialog panel=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+   Button next=panel.getButton(android.content.DialogInterface.BUTTON_POSITIVE);
+   assertEquals("فتح المترجم",next.getText().toString());
+   assertTrue(next.performClick());
+   assertEquals(AiSettingsActivity.class.getName(),Shadows.shadowOf(a).getNextStartedActivity().getComponent().getClassName());
+  }finally{Status.clearEngine(null);}
+ }
  @Test @Config(qualifiers="w360dp-h780dp-port") public void homeHasPictureThenControlsAndFiveFixedDestinations(){try(var c=Robolectric.buildActivity(MainActivity.class).setup()){MainActivity a=c.get();layout(a,360,780);View root=a.getWindow().getDecorView();View preview=root.findViewWithTag("home-preview");assertNotNull(preview);assertTrue(preview.getHeight()>100);ViewGroup nav=root.findViewWithTag("shared-bottom-nav");assertEquals(5,nav.getChildCount());assertTrue("navigation must not inherit bitmap height",nav.getHeight()<=Ui.dp(a,88));for(String label:new String[]{"الرئيسية","المترجم","المصدر","العرض على","المزيد"})assertNotNull(button(nav,label));Button start=button(root,"ابدأ الترجمة  ▶");assertNotNull(start);Rect visible=new Rect();assertTrue(start.getGlobalVisibleRect(visible));assertEquals(start.getHeight(),visible.height());snapshot(a,"076-home-portrait.png");}}
  @Test @Config(qualifiers="w360dp-h780dp-port") public void clearedFrameRemovesStalePreviewWithoutChangingSavedSettings(){
   Context context=RuntimeEnvironment.getApplication();

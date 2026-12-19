@@ -25,6 +25,14 @@ public final class XboxActivity extends Activity {
  private final dev.arabicgames.ReadingSession reading=new dev.arabicgames.ReadingSession();
  private boolean pending,resumed,destroyed,toolsOpen;private int requestId;private long audioAt,pendingAt,nextUiRefresh,videoMissingAt;
  private boolean lockEligible;
+ private long lastVideoHeartbeat=-1;
+ boolean hasRecentVideo(){return lastVideoHeartbeat>=0&&SystemClock.elapsedRealtime()-lastVideoHeartbeat<3500;}
+ boolean readingRequested(){return reading.requested();}
+ private void videoSeen(){
+  lastVideoHeartbeat=SystemClock.elapsedRealtime();
+  if(Status.sourceProblem()!=null)Status.clearSource("xbox");
+ }
+
  private long wakeRecoveryUntil,lastXboxProbe,nextFrameAt,lockTransitionUntil;
  private boolean drainingFrame,pollLocked;
  private static final String XBOX_REMOTE_PLAY="https://www.xbox.com/remoteplay";
@@ -122,9 +130,9 @@ public final class XboxActivity extends Activity {
       case "SESSION_FAILED":
        xboxConnectionFailed();break;
       case "VIDEO_READY":
-       retryXbox.setVisibility(View.GONE);break;
+       videoSeen();retryXbox.setVisibility(View.GONE);break;
       case "FRAME":
-       retryXbox.setVisibility(View.GONE);
+       videoSeen();retryXbox.setVisibility(View.GONE);
        videoMissingAt=0;wakeRecoveryUntil=0;
        double aspect=frame.optDouble("aspect",0);
        if(aspect>=.5&&aspect<=3&&aspect!=streamAspect){streamAspect=aspect;fitStream();}
@@ -147,8 +155,9 @@ public final class XboxActivity extends Activity {
        }
        break;
       case "WAIT_FRAME":case "WAIT_CAPTURE":videoMissingAt=0;break;
-      case "CAPTURE_BLOCKED":Status.message="المشغّل يمنع قراءة الفيديو. جرّب مشاركة الشاشة إذا سمح بها النظام.";reading.stop();CaptureService.pauseDirect(true);updateButtons();break;
+      case "CAPTURE_BLOCKED":lastVideoHeartbeat=-1;Status.reportSource("xbox","المشغّل منع القراءة. جرّب مشاركة الشاشة إذا سمح بها النظام.");Status.message="المشغّل يمنع قراءة الفيديو. جرّب مشاركة الشاشة إذا سمح بها النظام.";reading.stop();CaptureService.pauseDirect(true);updateButtons();break;
       case "WAIT_VIDEO":
+       lastVideoHeartbeat=-1;
        if(streamAspect!=0){
         long uptime=SystemClock.elapsedRealtime();
         if(videoMissingAt==0)videoMissingAt=uptime;
@@ -251,6 +260,7 @@ public final class XboxActivity extends Activity {
   PhoneVideoPreview.clear();CaptureService.xboxVideoUnavailable();
   PipelineLog.event("dialogue","xbox_renderer_closed",crashed?"توقف مشغّل فيديو Xbox":"أوقف أندرويد مشغّل Xbox","");
   retryXbox.setVisibility(View.VISIBLE);
+  lastVideoHeartbeat=-1;Status.reportSource("xbox","توقف مشغّل Xbox. جرّب إعادة الاتصال من المصدر.");
   Status.message="توقف مشغّل Xbox. اضغط إعادة الاتصال لفتح الجلسة.";
   long now=SystemClock.elapsedRealtime();
   if(resumed&&now-lastRendererRestart>=60_000){
@@ -259,6 +269,7 @@ public final class XboxActivity extends Activity {
   }
  }
  private void xboxConnectionFailed(){
+  lastVideoHeartbeat=-1;Status.reportSource("xbox","تعذر اتصال Xbox. تأكد من أن الجهاز متصل ثم أعد المحاولة.");
   Status.message="تعذر بدء جلسة Xbox. أعد فتح Remote Play وتحقق من اتصال الجهاز.";
   if(retryXbox.getVisibility()!=View.VISIBLE){
    retryXbox.setVisibility(View.VISIBLE);
@@ -272,6 +283,7 @@ public final class XboxActivity extends Activity {
   if(browser==null)createBrowser();
   fitStream();ui.removeCallbacks(poll);ui.post(poll);
   browser.loadUrl(XBOX_REMOTE_PLAY);
+  lastVideoHeartbeat=-1;Status.clearSource("xbox");
   Status.message="يُفتح Xbox Remote Play مجددًا. اختر جهازك بعد تحميل الصفحة.";
  }
  private void fitStream(){

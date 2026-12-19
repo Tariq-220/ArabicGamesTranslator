@@ -27,11 +27,12 @@ final class HomeDashboard {
  private final Activity activity;
  private final ImageView picture;
  private final View waiting;
- private final TextView sourceValue, engineValue, areaValue, displayValue, state;
+ private final TextView sourceValue, engineValue, areaValue, displayValue;
  private final Button game;
+ private final ConnectionBar connection;
  private Bitmap shown;
  private String lastCards;
- private boolean lastActive;
+
 
  HomeDashboard(Activity a, LinearLayout root) {
   activity = a;
@@ -65,6 +66,7 @@ final class HomeDashboard {
     }).show());
   header.addView(game,new LinearLayout.LayoutParams(-2,Ui.dp(a,48)));
   add(a,root,header,0);
+  connection=new ConnectionBar(a,false);add(a,root,connection,12);
 
   FrameLayout preview = new FrameLayout(a);
   preview.setTag("home-preview");
@@ -92,9 +94,6 @@ final class HomeDashboard {
   root.addView(preview,pp);
   if(a.getIntent().getBooleanExtra(LiveTools.PANEL,false))preview.setVisibility(View.GONE);
 
-  state=label(a,"◆  جاهز للترجمة",12,MINT,true);
-  state.setTag("home-session-status");
-  add(a,root,state,14);
   Button launch=new Button(a);
   configureControl(launch);
   launch.setText("ابدأ الترجمة  ▶");
@@ -102,8 +101,11 @@ final class HomeDashboard {
   launch.setTextColor(INK);
   launch.setTypeface(CaptionVisual.font(a,"noto"),Typeface.BOLD);
   launch.setBackground(launchSurface(a));
+  launch.setMinHeight(Ui.dp(a,56));
+  launch.setStateListAnimator(launchMotion(launch));
+
   launch.setOnClickListener(v -> {if(!LiveTools.returnToPlayer(a))SourcePathsActivity.launch(a,SourcePathsActivity.selected(a));});
-  add(a,root,launch,4);
+  add(a,root,launch,14);
 
   add(a,root,label(a,"إعدادات الجلسة",16,Ui.TEXT,true),16);
   LinearLayout panel=Ui.column(a);
@@ -155,11 +157,12 @@ final class HomeDashboard {
  }
 
  void refresh(){
+  connection.update();
   update(game,AiPreferences.game(activity)+"  ▾");
   update(engineValue,AiPreferences.memoryOnly(activity)?"الذاكرة فقط":AiPreferences.label(AiPreferences.provider(activity)));
   update(sourceValue,SourcePathsActivity.label(SourcePathsActivity.selected(activity)));
-  int clients=Status.clients;
-  update(displayValue,clients>0?clients==1?"متصلة":"متصلة ("+clients+")":"ربط شاشة");
+  String display=activity.getSharedPreferences("reading",0).getString("displayTarget","tv");
+  update(displayValue,"phone".equals(display)?"الجوال":"web".equals(display)?"المتصفح":"التلفزيون");
   String saved=activity.getSharedPreferences("reading",0).getString(ReadingCards.KEY,"");
   if(!saved.equals(lastCards)){
    lastCards=saved;
@@ -171,8 +174,6 @@ final class HomeDashboard {
    }
    update(areaValue,enabled+" مناطق مفعّلة");
   }
-  boolean active=Status.captureActive;
-  if(lastActive!=active){lastActive=active;update(state,active?"●  الترجمة تعمل":"◆  جاهز للترجمة");}
   if(picture.getParent() instanceof View preview&&preview.getVisibility()!=View.VISIBLE)return;
   Bitmap frame=PhoneVideoPreview.latest;
   if(frame!=null&&frame.isRecycled())frame=null;
@@ -189,20 +190,35 @@ final class HomeDashboard {
   t.setTypeface(CaptionVisual.font(a,"noto"),bold?Typeface.BOLD:Typeface.NORMAL);
   return t;
  }
- static GradientDrawable shape(Activity a,int fill,int border,int radius){
+ static GradientDrawable shape(android.content.Context a,int fill,int border,int radius){
   GradientDrawable d=new GradientDrawable();
   d.setCornerRadius(Ui.dp(a,radius));d.setColor(fill);
   if(border!=0)d.setStroke(Math.max(1,Ui.dp(a,1)),border);
   return d;
  }
  private static RippleDrawable launchSurface(Activity a){
-  GradientDrawable gloss=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-    new int[]{0xffb8ffe8,0xff87f8d7,0xff55ddc9});
-  gloss.setCornerRadius(Ui.dp(a,18));
-  gloss.setStroke(Math.max(1,Ui.dp(a,1)),0xffc9fff1);
-  return new RippleDrawable(ColorStateList.valueOf(0x4208201e),gloss,shape(a,-1,0,18));
+  GradientDrawable edge=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+    new int[]{0xffdefff6,0xff61cdbc});
+  edge.setCornerRadius(Ui.dp(a,19));
+  GradientDrawable face=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+    new int[]{0xffc6ffec,0xff8df6d7,0xff52d8c4});
+  face.setCornerRadius(Ui.dp(a,18));
+  android.graphics.drawable.LayerDrawable layers=new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{edge,face});
+  layers.setLayerInset(1,Ui.dp(a,1),Ui.dp(a,1),Ui.dp(a,1),Ui.dp(a,3));
+  return new RippleDrawable(ColorStateList.valueOf(0x4708201e),layers,shape(a,-1,0,19));
  }
- static RippleDrawable tap(Activity a,int fill,int border,int radius){
+ private static android.animation.StateListAnimator launchMotion(View target){
+  android.animation.StateListAnimator states=new android.animation.StateListAnimator();
+  states.addState(new int[]{android.R.attr.state_pressed},scale(target,.975f,90));
+  states.addState(new int[]{},scale(target,1f,155));
+  return states;
+ }
+ private static android.animation.Animator scale(View target,float value,int duration){
+  return android.animation.ObjectAnimator.ofPropertyValuesHolder(target,
+    android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X,value),
+    android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y,value)).setDuration(duration);
+ }
+ static RippleDrawable tap(android.content.Context a,int fill,int border,int radius){
   return new RippleDrawable(ColorStateList.valueOf(fill==MINT?0x3008201e:0x3087f8d7),
     shape(a,fill,border,radius),radius==0?new ColorDrawable(-1):shape(a,-1,0,radius));
  }

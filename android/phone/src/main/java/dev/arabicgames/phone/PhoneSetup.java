@@ -13,6 +13,7 @@ public final class PhoneSetup extends Activity {
     private int step;
     private String display;
     private LinearLayout content;
+    private android.widget.TextView engineStatus;
 
     static void show(Activity activity) {
         activity.startActivity(new Intent(activity, PhoneSetup.class));
@@ -34,11 +35,28 @@ public final class PhoneSetup extends Activity {
         super.onSaveInstanceState(state);
     }
 
+    @Override protected void onResume(){
+        super.onResume();
+        if(engineStatus!=null)engineStatus.setText(engineSummary());
+        if(step==1)render();
+    }
+
+    private String engineSummary(){
+        String provider=AiPreferences.provider(this);
+        return "المحرك المختار: "+AiPreferences.label(provider)
+            +(AiPreferences.LOCAL.equals(provider)&&!Status.modelReady?"، يحتاج تجهيز العربية أول مرة.":"");
+    }
+
     private void render() {
-        content = page(this, "إعداد Dex", switch (step) {
+        engineStatus=null;
+        boolean skipPair="phone".equals(display);
+        int count=skipPair?4:5;
+        int progress=skipPair&&step>1?step:step+1;
+        content = page(this, "إعداد Dex · "+progress+" / "+count, switch (step) {
             case 0 -> "أين تريد عرض الترجمة؟";
             case 1 -> "ربط شاشة العرض";
             case 2 -> "اختر مصدر اللعبة";
+            case 3 -> "جهّز محرك الترجمة";
             default -> "ابدأ جلسة الترجمة";
         }, false);
         if (step == 0) {
@@ -47,16 +65,25 @@ public final class PhoneSetup extends Activity {
             choice(this, content, "شاشة الجوال", "الترجمة فوق اللعبة", () -> selectDisplay("phone"));
         } else if (step == 1) {
             content.addView(Ui.text(this, "وصّل الجوال والشاشة بالشبكة نفسها.", 15));
-            if(display.equals("tv"))SecondScreenActivity.installTv(this,content);
+            if(display.equals("tv"))SecondScreenActivity.installTv(this,Ui.fold(this,content,"طريقة تثبيت Dex على التلفزيون"));
             Ui.button(this, content, display.equals("tv") ? "فتح صفحة الاقتران" : "عرض رمز QR", true,
                 () -> startActivity(SecondScreenActivity.intent(this, display)));
-            Ui.button(this, content, "متابعة إلى المصدر", false, () -> go(2));
+            boolean linked=ConnectionBar.connectedScreens()>0;
+            content.addView(Ui.text(this,linked?"الشاشة متصلة.":"ما وصل اتصال الشاشة بعد. تقدر تكمل وتربطها بعدين.",14));
+            Ui.button(this, content, linked?"متابعة إلى المصدر":"متابعة والربط لاحقًا", false, () -> go(2));
         } else if (step == 2) {
             SourcePathsActivity.choices(this, content, source -> {
                 SourcePathsActivity.select(this, source);
                 go(3);
             });
+        } else if(step==3) {
+            engineStatus=Ui.text(this,engineSummary(),15);
+            content.addView(engineStatus);
+            content.addView(Ui.text(this,"للاستخدام بدون إنترنت جهّز نموذج العربية. لو اخترت محركًا عبر الإنترنت، احفظ إعداد الخدمة واختبرها.",14));
+            Ui.button(this, content, "فتح المترجم", true, () -> LiveTools.navigate(this,AiSettingsActivity.class));
+            Ui.button(this, content, "متابعة إلى التشغيل", false, () -> go(4));
         } else {
+            content.addView(Ui.text(this,"فعّل النص الإنجليزي من إعدادات اللعبة. بعد ظهور الصورة، اضغط «بدء الترجمة» داخل جلسة اللعب.",15));
             SourcePathsActivity.details(this, content, SourcePathsActivity.selected(this));
             Ui.button(this, content, "مناطق القراءة", false, () -> startActivity(new Intent(this, ReadingCardsActivity.class)));
             Ui.button(this, content, "الرئيسية", false, this::finish);

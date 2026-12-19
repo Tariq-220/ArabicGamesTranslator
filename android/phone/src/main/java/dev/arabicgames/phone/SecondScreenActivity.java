@@ -53,13 +53,14 @@ public final class SecondScreenActivity extends Activity {
    return;
   }
   if("tv".equals(selected)){
-   installTv(this,root);
    root.addView(Ui.text(this,"افتح Dex على التلفزيون واختر «عرض رمز الشاشة». وصّل الجهازين بالشبكة نفسها.",15));
    Ui.button(this,root,"إدخال الرمز والاقتران",true,this::pairScreen);
-   Ui.button(this,root,"إصلاح الاتصال",false,this::repair);
-   Ui.button(this,root,"عرض عنوان الجوال ورمزه",false,this::showManualPairing);
-   repairState=Ui.text(this,"",14);root.addView(repairState);
    root.addView(new ConnectionBar(this));
+   LinearLayout fallback=Ui.fold(this,root,"مساعدة الربط والطرق البديلة");
+   Ui.button(this,fallback,"إصلاح الاتصال",false,this::repair);
+   Ui.button(this,fallback,"عرض عنوان الجوال ورمزه",false,this::showManualPairing);
+   repairState=Ui.text(this,"",14);fallback.addView(repairState);
+   installTv(this,fallback);
    enableRelay();
   }else if("web".equals(selected)){
    root.addView(Ui.text(this,"امسح الرمز من الجهاز الآخر وهو على الشبكة نفسها.",15));

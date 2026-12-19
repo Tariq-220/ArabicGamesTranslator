@@ -96,22 +96,26 @@ public final class CaptureService extends Service {
    if(server==null){String code=getSharedPreferences("relay",MODE_PRIVATE).getString("pairingCode",null);if(code==null){code=Pairing.createCode();getSharedPreferences("relay",MODE_PRIVATE).edit().putString("pairingCode",code).apply();}server=new RelayServer(code,this);server.start(15000,false);Status.code=code;ui.post(testLoop);}
    if("test".equals(intent.getAction())){server.subtitle("آرثر: هذا اختبار العربية — 25 دولارًا",5000);Status.message="اختبار الربط فقط؛ لترجمة اللعبة اختر Xbox أو بدء ترجمة PS5. من الشاشة اختر اكتشاف الجوال ووافق على الرمز.";return START_NOT_STICKY;}
    if("ps5-preview".equals(intent.getAction())) {
+    Status.clearSource("ps5");
     if(projection!=null){Status.message="أوقف مشاركة الشاشة قبل بدء PS5 المباشر.";return START_NOT_STICKY;}
     directSource="ps5";Status.running=true;Ps5Session.start(this);return START_NOT_STICKY;
    }
    if("ps5-pause".equals(intent.getAction())){pauseDirect(true);directActive=false;releaseWake();Status.source="";Status.message="توقفت الترجمة؛ فيديو PS5 مستمر.";return START_NOT_STICKY;}
    if("ps5".equals(intent.getAction())) {
+    Status.clearSource("ps5");Status.clearEngine(null);
     if(projection!=null){Status.message="أوقف مشاركة الشاشة أولًا قبل تشغيل PS5 المباشر.";return START_NOT_STICKY;}
     dev.arabicgames.update.UpdateActivity.setPlaySessionActive(true);directSource="ps5";epoch++;finishArchive();resetDialogueRecovery();PipelineLog.event("dialogue","session_start","بدأت جلسة القراءة","");gate.absent();Status.framesRead=0;Status.observedOcr="";Status.source="";Status.arabic="";directActive=true;initEngine();Status.running=true;started=SystemClock.elapsedRealtime();lastText=started;
     if(wake==null){wake=((PowerManager)getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"ArabicGames:PS5");wake.acquire(4*60*60*1000L);}Ps5Session.start(this);return START_NOT_STICKY;
    }
    if("direct".equals(intent.getAction())) {
+    Status.clearSource("xbox");Status.clearEngine(null);
     Ps5Session.stop();if(projection==null)releaseWake();dev.arabicgames.update.UpdateActivity.setPlaySessionActive(true);directSource="xbox";
     if(projection!=null){Status.message="أوقف مشاركة الشاشة أولًا قبل فتح وضع Xbox المباشر.";return START_NOT_STICKY;}
     epoch++;finishArchive();resetDialogueRecovery();PipelineLog.event("dialogue","session_start","بدأت جلسة القراءة","");gate.absent();Status.framesRead=0;Status.observedOcr="";Status.source="";Status.arabic="";directActive=true;initEngine();Status.running=true;started=SystemClock.elapsedRealtime();lastText=started;return START_NOT_STICKY;
    }
    if(projection!=null)return START_NOT_STICKY;
    if(!"capture".equals(intent.getAction()))return START_NOT_STICKY;
+   Status.clearSource("capture");Status.clearEngine(null);
    dev.arabicgames.update.UpdateActivity.setPlaySessionActive(true);directActive=false;Status.captureActive=true;
    Intent data=Build.VERSION.SDK_INT>=33?intent.getParcelableExtra("data",Intent.class):intent.getParcelableExtra("data");
    projection=((MediaProjectionManager)getSystemService(MEDIA_PROJECTION_SERVICE)).getMediaProjection(intent.getIntExtra("result",Activity.RESULT_CANCELED),data);
@@ -125,7 +129,7 @@ public final class CaptureService extends Service {
    frames.post(()->resize(metrics.widthPixels,metrics.heightPixels));
    wake=((PowerManager)getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"ArabicGames:Capture");wake.acquire(4 * 60 * 60 * 1000L);
    Status.running=true;started=SystemClock.elapsedRealtime();lastText=started;
-  }catch(Exception e){Status.message="تعذر بدء الخدمة: "+e.getClass().getSimpleName()+". أعد فتح التطبيق وامنح إذن المشاركة مجددًا.";stopSelf();}
+  }catch(Exception e){if("capture".equals(intent.getAction()))Status.reportSource("capture","تعذر بدء مشاركة الشاشة. أعد منح إذن المشاركة.");Status.message="تعذر بدء الخدمة: "+e.getClass().getSimpleName()+". أعد فتح التطبيق وامنح إذن المشاركة مجددًا.";stopSelf();}
   return START_NOT_STICKY;
  }
  private void foreground(boolean capturing){
@@ -195,7 +199,7 @@ public final class CaptureService extends Service {
  static void retryModel(){CaptureService s=current;if(s!=null)s.ensureModel();}
  static void readingCardsChanged(){CaptureService s=current;if(s==null)return;org.json.JSONObject primary=ReadingCards.dialogue(s);float[] geometry=ReadingCards.bounds(primary,"source");boolean paddle=OcrReaders.paddle(primary);if(paddle!=s.paddleDialogue||!java.util.Arrays.equals(geometry,s.primaryRegion)){s.primaryRegion=geometry;s.paddleDialogue=paddle;readingChanged();}else if(s.areas!=null)s.areas.reload();}
  static void readingChanged(){CaptureService s=current;if(s==null)return;if(s.areas!=null)s.areas.reload();s.epoch++;s.resetDialogueRecovery();s.localQueue.reset();s.gate.resetMemory();s.lease.clear();synchronized(s.history){s.history.clear();}Status.arabic="";if(s.server!=null)s.server.clear();}
- static void translationChanged(){CaptureService s=current;if(s==null||s.closed)return;
+ static void translationChanged(){Status.clearEngine(null);CaptureService s=current;if(s==null||s.closed)return;
   s.epoch++;s.resetDialogueRecovery();s.localQueue.reset();if(s.localSession!=null){s.localSession.close();s.localSession=null;}s.modelDownloading=false;s.modelGeneration++;s.localLoadEpoch=-1;s.gate.resetMemory();s.lease.clear();synchronized(s.history){s.history.clear();}s.cloudRetryAfter=0;s.cloudFailures=0;s.ready=false;
   if(s.areas!=null)s.areas.reload();Status.arabic="";Status.cloudMetrics="آخر طلب AI: لم يكتمل طلب بالمحرك الجديد بعد.";if(s.server!=null)s.server.clear();s.loadTranslationSettings();s.ensureModel();
  }
@@ -207,13 +211,13 @@ public final class CaptureService extends Service {
    if(closed||ready||localLoadEpoch==modelGeneration)return;
    if(!LocalModels.installed(this,engine.model)){Status.message="نزّل حزمة "+engine.model+" من إدارة النماذج المحلية.";return;}
    final int loadingEpoch=modelGeneration;localLoadEpoch=loadingEpoch;modelDownloading=true;String model=engine.model;Status.message="تحميل "+model+" في ذاكرة الجوال…";
-   aiWorker.execute(()->{try{LocalModels.Session loaded=new LocalModels.Session(this,model);ui.post(()->{if(closed||modelGeneration!=loadingEpoch){loaded.close();if(!closed){modelDownloading=false;localLoadEpoch=-1;ensureModel();}return;}localSession=loaded;modelDownloading=false;ready=true;Status.message=model+" جاهز محليًا على الجوال.";});}catch(Exception|LinkageError e){ui.post(()->{if(closed||modelGeneration!=loadingEpoch)return;modelDownloading=false;localLoadEpoch=-1;ready=false;Status.message="تعذر تحميل النموذج المحلي؛ افحص الحزمة ومحرك التشغيل من إدارة النماذج.";});}});return;
+   aiWorker.execute(()->{try{LocalModels.Session loaded=new LocalModels.Session(this,model);ui.post(()->{if(closed||modelGeneration!=loadingEpoch){loaded.close();if(!closed){modelDownloading=false;localLoadEpoch=-1;ensureModel();}return;}localSession=loaded;modelDownloading=false;ready=true;Status.message=model+" جاهز محليًا على الجوال.";});}catch(Exception|LinkageError e){ui.post(()->{if(closed||modelGeneration!=loadingEpoch)return;modelDownloading=false;localLoadEpoch=-1;ready=false;Status.message="تعذر تحميل النموذج المحلي؛ افحص الحزمة ومحرك التشغيل من إدارة النماذج.";Status.reportEngine(AiPreferences.NATIVE,"تعذر تشغيل النموذج المحلي. راجع إدارة النماذج.");});}});return;
   }
   if(engine!=null&&engine.cloud()){ready=true;Status.message="محرك "+engine.label()+" جاهز للطلب؛ لم يُختبر الاتصال بعد.";return;}
   if(closed||translator==null||ready||modelDownloading)return;final int downloadingGeneration=modelGeneration;modelDownloading=true;Status.message="تجهيز نموذج العربية للجلسة…";
   translator.downloadModelIfNeeded(new DownloadConditions.Builder().requireWifi().build())
    .addOnSuccessListener(v->{if(closed||modelGeneration!=downloadingGeneration)return;modelDownloading=false;ready=true;Status.modelReady=true;Status.message="النموذج جاهز للجلسة. شغّل قراءة الفيديو بعد ظهور اللعبة.";})
-   .addOnFailureListener(e->{if(closed||modelGeneration!=downloadingGeneration)return;modelDownloading=false;ready=false;Status.message="تعذر تجهيز النموذج للجلسة. افحص تنزيله من الصفحة الرئيسية ثم أعد فتح Xbox المباشر.";});
+   .addOnFailureListener(e->{if(closed||modelGeneration!=downloadingGeneration)return;modelDownloading=false;ready=false;Status.reportEngine(AiPreferences.LOCAL,"تعذر تجهيز العربية. افتح المترجم وافحص تنزيل النموذج.");Status.message="تعذر تجهيز النموذج للجلسة. افحص تنزيله من الصفحة الرئيسية ثم أعد فتح Xbox المباشر.";});
  }
  static void pauseDirect(){pauseDirect(false);}
  static void pauseDirect(boolean endSession){
@@ -221,14 +225,14 @@ public final class CaptureService extends Service {
   if(s==null||!s.directActive)return;
   s.epoch++;s.resetDialogueRecovery();s.localQueue.reset();s.gate.absent();s.lease.clear();
   Status.arabic="";
-  if(endSession)s.finishArchive();
+  if(endSession){s.finishArchive();s.lastLocalOcr=0;}
   s.checkpointSession();
   if(s.areas!=null)s.areas.sourceUnavailable();
   if(s.server!=null)s.server.clear();
  }
  static void xboxVideoUnavailable(){
   CaptureService s=current;
-  if(s!=null&&"xbox".equals(s.directSource))pauseDirect();
+  if(s!=null&&"xbox".equals(s.directSource)){s.lastLocalOcr=0;pauseDirect();}
  }
  private volatile long lastXboxArea;
  static boolean xboxAreaDue(long now,long previous,boolean warm){return now-previous>=(warm?650:310);}
@@ -248,6 +252,14 @@ public final class CaptureService extends Service {
   CaptureService service=current;
   return service!=null&&!service.closed&&service.lastLocalOcr>0&&SystemClock.elapsedRealtime()-service.lastLocalOcr<3000;
  }
+ static boolean sessionReading(){
+  CaptureService s=current;
+  if(s==null||s.closed)return false;
+  if(s.projection!=null)return true;
+  if(!s.directActive)return false;
+  Activity player=LiveTools.player();
+  return player instanceof XboxActivity xbox?xbox.readingRequested():("ps5".equals(s.directSource)||receivingFrames());
+ }
  static boolean engineReady(){CaptureService s=current;return s!=null&&!s.closed&&s.ready&&SystemClock.elapsedRealtime()>=s.cloudRetryAfter;}
  static boolean xboxSessionAvailable(){
   CaptureService service=current;
@@ -260,7 +272,7 @@ public final class CaptureService extends Service {
   return XboxFramePacing.admissionWait(now,s.lastLocalOcr,s.localOcrInterval(),s.busy.get());
  }
  static boolean acceptsDirect(){CaptureService s=current;return !apiTestActive&&s!=null&&!s.closed&&s.directActive&&!"ps5".equals(s.directSource)&&s.ready&&s.localOcrAllowed()&&!s.busy.get();}
- static void ps5Failed(){CaptureService s=current;if(s!=null&&"ps5".equals(s.directSource))s.ui.post(s::stopSelf);}
+ static void ps5Failed(){CaptureService s=current;if(s!=null&&"ps5".equals(s.directSource)){Status.reportSource("ps5","تعذر اتصال PlayStation. افتح المصدر وراجع الاقتران.");s.ui.post(s::stopSelf);}}
  static void ps5Rgba(java.nio.ByteBuffer buffer,int w,int h,int stride){
   CaptureService s=current;if(apiTestActive||s==null||s.closed||!s.directActive||!"ps5".equals(s.directSource)||!s.ready||!s.localOcrAllowed()||w<2||h<2||w>3840||h>2160||stride<w*4||stride%4!=0||((long)stride*h)>buffer.capacity()||!s.busy.compareAndSet(false,true))return;
   int generation=s.epoch;long now=SystemClock.elapsedRealtime();Bitmap full=null,crop=null;
@@ -420,8 +432,8 @@ public final class CaptureService extends Service {
      if(engine!=null&&(engine.cloud()||AiPreferences.NATIVE.equals(engine.provider)||AiPreferences.LOCAL.equals(engine.provider))){
       if(readDone>=cloudRetryAfter){if(localQueue.offer(text,generation,now,readDone)){PipelineMetrics.queued.incrementAndGet();PipelineLog.event("dialogue","queued","الحوار في قائمة الترجمة",text);}}else{CardDiagnostics.state("dialogue","بانتظار مهلة إعادة محاولة المحرك");PipelineLog.event("dialogue","retry_wait","مهلة الخدمة بعد فشل طلب سابق",text);}busy.set(false);drainLocalQueue();return;
      }
-     translator.translate(text).addOnSuccessListener(arabic->publish(text,arabic,now,readDone,SystemClock.elapsedRealtime(),generation,"النموذج المحلي"))
-      .addOnFailureListener(e->{PipelineMetrics.failures.incrementAndGet();gate.retry();Status.message="تعذرت ترجمة هذا السطر محليًا؛ ستُعاد المحاولة.";busy.set(false);});
+     translator.translate(text).addOnSuccessListener(arabic->{if(!closed&&generation==epoch)Status.clearEngine(AiPreferences.LOCAL);publish(text,arabic,now,readDone,SystemClock.elapsedRealtime(),generation,"النموذج المحلي");})
+      .addOnFailureListener(e->{PipelineMetrics.failures.incrementAndGet();gate.retry();if(!closed&&generation==epoch)Status.reportEngine(AiPreferences.LOCAL,"تعذرت الترجمة المحلية. افتح المترجم للتحقق من النموذج.");Status.message="تعذرت ترجمة هذا السطر محليًا؛ ستُعاد المحاولة.";busy.set(false);});
  }
  private synchronized void retirePreviousDialogue(long readDone,int generation){
   if(Status.arabic.isEmpty()||!presentationInOrder(generation,readDone))return;
@@ -449,6 +461,7 @@ public final class CaptureService extends Service {
      Status.cloudMetrics=selected.label()+": "+selected.model+" | استدلال: "+(finished-sent)+" ms | انتظار: "+(sent-job.readDone)+" ms";
      try{
       if(localQueue.current(job)&&presentationInOrder(job.generation,job.readDone)){
+       Status.clearEngine(selected.provider);
        long maxAge=selected.cloud()?6500:LocalTiming.maxAge(this);
        if(SystemClock.elapsedRealtime()-job.captured<=maxAge)
         publish(job.source,arabic,job.captured,job.readDone,finished,job.generation,job.origin==null?selected.label():job.origin,false,finished-sent,sent-job.readDone);
@@ -461,7 +474,7 @@ public final class CaptureService extends Service {
      }
     }
    });
-  }catch(Exception e){PipelineMetrics.failures.incrementAndGet();PipelineLog.event("dialogue","request_failed","فشل طلب المحرك",job.source,"",PipelineLog.failure(e));ui.post(()->{if(!closed&&job.generation==epoch&&localQueue.current(job)){gate.retry();long delay=1000;if(e instanceof AiClient.Failure){AiClient.Failure failure=(AiClient.Failure)e;delay=failure.status==0?0:AiClient.retryDelay(failure,cloudFailures++);Status.message=failure.getMessage();}else Status.message="تعذرت ترجمة السطر محليًا؛ ستُعاد المحاولة دون تراكم طلبات.";cloudRetryAfter=SystemClock.elapsedRealtime()+delay;CardDiagnostics.state("dialogue",Status.message);}});}finally{ui.post(()->{localQueue.finish(job);drainLocalQueue();});}});
+  }catch(Exception e){PipelineMetrics.failures.incrementAndGet();PipelineLog.event("dialogue","request_failed","فشل طلب المحرك",job.source,"",PipelineLog.failure(e));ui.post(()->{if(!closed&&job.generation==epoch&&localQueue.current(job)){Status.reportEngine(selected.provider,"لم ينجح طلب الترجمة. راجع المترجم للاختبار والتفاصيل.");gate.retry();long delay=1000;if(e instanceof AiClient.Failure){AiClient.Failure failure=(AiClient.Failure)e;delay=failure.status==0?0:AiClient.retryDelay(failure,cloudFailures++);Status.message=failure.getMessage();}else Status.message="تعذرت ترجمة السطر محليًا؛ ستُعاد المحاولة دون تراكم طلبات.";cloudRetryAfter=SystemClock.elapsedRealtime()+delay;CardDiagnostics.state("dialogue",Status.message);}});}finally{ui.post(()->{localQueue.finish(job);drainLocalQueue();});}});
  }
  private DialogueRegion.Selection selectDialogue(com.google.mlkit.vision.text.Text result,int width,int height,float[] region){
   String game=AiPreferences.game(this);

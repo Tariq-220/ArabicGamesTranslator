@@ -72,7 +72,6 @@ public final class SourcePathsActivity extends Activity {
             case "pc" -> new String[]{"اختر نافذة اللعبة في Dex على Windows، ثم اكتشف الكمبيوتر من تطبيق الشاشة."};
             default -> new String[]{"افتح تطبيق البث، ثم اسمح لـ Dex بمشاركة الشاشة."};
         };
-        for (String instruction : steps) content.addView(Ui.text(activity, instruction, 15));
         String action = switch (source) {
             case "ps5" -> "ربط PlayStation 5";
             case "pc" -> "إعداد شاشة العرض";
@@ -80,6 +79,8 @@ public final class SourcePathsActivity extends Activity {
             default -> "فتح Xbox";
         };
         Ui.button(activity, content, action, true, () -> launch(activity, source));
+        LinearLayout help=Ui.fold(activity,content,"خطوات الإعداد لأول مرة");
+        for(int i=0;i<steps.length;i++)help.addView(Ui.text(activity,(i+1)+". "+steps[i],15));
     }
 
     static void launch(Activity activity, String source) {

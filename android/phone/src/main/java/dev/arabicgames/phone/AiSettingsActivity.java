@@ -13,7 +13,7 @@ public final class AiSettingsActivity extends Activity {
  private String editingProvider;
  private final java.util.Map<String,String> keyDrafts=new java.util.HashMap<>(),modelDrafts=new java.util.HashMap<>();
  private TextView keyCaption;private Button apiLink;
- private CheckBox fast,deepLFast;private Button testButton;
+ private CheckBox fast,deepLFast;private Button testButton,sessionUse;
  private static final java.util.concurrent.atomic.AtomicBoolean API_TEST_RUNNING=new java.util.concurrent.atomic.AtomicBoolean();
  private Button saveButton,deviceTest;
  private CheckBox reviewedOnly;
@@ -45,17 +45,19 @@ public final class AiSettingsActivity extends Activity {
   root.addView(engineRow);
   modelChoice=new Spinner(this);modelChoice.setTag("model-choice");modelChoice.setMinimumHeight(Ui.dp(this,52));modelChoice.setBackground(Ui.background(this,Ui.CARD));root.addView(modelChoice,new LinearLayout.LayoutParams(-1,-2));
   model=field(root,InputType.TYPE_CLASS_TEXT);model.setHint("اسم نموذج مخصص — خيار متقدم فقط");model.setVisibility(View.GONE);
-  root.addView(Ui.text(this,"اسم اللعبة للسياق",15));game=field(root,InputType.TYPE_CLASS_TEXT);game.setText(AiPreferences.prefs(this).getString("game","Grand Theft Auto VI"));
-  LinearLayout games=new LinearLayout(this);games.setOrientation(LinearLayout.HORIZONTAL);Button gta=Ui.button(this,games,"GTA 6",false,()->game.setText("Grand Theft Auto VI"));Button rdr=Ui.button(this,games,"Red Dead 2",false,()->game.setText("Red Dead Redemption 2"));gta.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));rdr.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));root.addView(games);
-  keyCaption=Ui.text(this,"مفتاح API — داخل التطبيق فقط، وليس في المحادثة",15);root.addView(keyCaption);key=field(root,InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+  keyCaption=Ui.text(this,"مفتاح الخدمة (API)",15);root.addView(keyCaption);key=field(root,InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
   key.setTag("api-key");model.setTag("api-model");provider.setTag("api-provider");key.setSaveEnabled(false);key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
   deviceTest=Ui.button(this,root,"تنزيل نموذج ML Kit واختباره",false,this::testLocal);
+  consent=new CheckBox(this);consent.setText("أوافق على إرسال نص الحوار والسياق إلى الخدمة المختارة وتطبيق تكلفتها وسياساتها.");consent.setTextColor(Ui.TEXT);consent.setChecked(AiPreferences.cloud(this));root.addView(consent);
+  testButton=Ui.button(this,root,"حفظ واختبار API",true,this::testApi);testButton.setTag("api-test");
+  feedback=Ui.text(this,"",14);root.addView(feedback);
+  LinearLayout memory=Ui.fold(this,root,"الذاكرة والتصحيحات");
   CheckBox savedText=new CheckBox(this);
   savedText.setText("أولوية ترجمات اللعب المحفوظة");
   savedText.setTextColor(Ui.TEXT);
   savedText.setChecked(AiPreferences.preferSaved(this));
   savedText.setOnCheckedChangeListener((view,on)->AiPreferences.prefs(this).edit().putBoolean("preferSaved",on).apply());
-  root.addView(savedText);
+  memory.addView(savedText);
   CheckBox reviewedUpdates=new CheckBox(this);
   reviewedUpdates.setText("تحديث التصحيحات المراجعة تلقائيًا");
   reviewedUpdates.setTextColor(Ui.TEXT);
@@ -64,24 +66,24 @@ public final class AiSettingsActivity extends Activity {
    getSharedPreferences("reading",0).edit().putBoolean("communityUpdates",on).apply();
    if(on)CommunityCorrections.refresh(this,true,null);
   });
-  root.addView(reviewedUpdates);
+  memory.addView(reviewedUpdates);
   reviewedOnly=new CheckBox(this);
   reviewedOnly.setText("الترجمات المراجعة فقط");
   reviewedOnly.setTextColor(Ui.TEXT);
   reviewedOnly.setChecked(AiPreferences.memoryOnly(this));
-  root.addView(reviewedOnly);
-  testButton=Ui.button(this,root,"حفظ واختبار API",true,this::testApi);testButton.setTag("api-test");
-  consent=new CheckBox(this);consent.setText("أوافق على إرسال نص الحوار والسياق إلى الخدمة المختارة وتطبيق تكلفتها وسياساتها.");consent.setTextColor(Ui.TEXT);consent.setChecked(AiPreferences.cloud(this));root.addView(consent);
-  fast=new CheckBox(this);fast.setText("وضع أسرع لـGemini: سياق سطر واحد بدل ثلاثة؛ قد تقل دقة ربط الحوار. سرعة الخدمة غير مضمونة.");fast.setTextColor(Ui.TEXT);fast.setChecked(AiPreferences.prefs(this).getBoolean("geminiFast",false));root.addView(fast);
-  deepLFast=new CheckBox(this);deepLFast.setText("DeepL: سياق آخر سطر فقط بدل ثلاثة — جرّبه للمقارنة؛ قد يقل فهم الحوار، ولا يضمن سرعة الخدمة.");deepLFast.setTextColor(Ui.TEXT);deepLFast.setChecked(AiPreferences.prefs(this).getBoolean("deeplFast",false));root.addView(deepLFast);
+  memory.addView(reviewedOnly);
+  LinearLayout advanced=Ui.fold(this,root,"إعدادات المحرك المتقدمة");
+  advanced.addView(Ui.text(this,"اسم اللعبة للسياق",15));game=field(advanced,InputType.TYPE_CLASS_TEXT);game.setText(AiPreferences.prefs(this).getString("game","Grand Theft Auto VI"));
+  LinearLayout games=new LinearLayout(this);games.setOrientation(LinearLayout.HORIZONTAL);Button gta=Ui.button(this,games,"GTA 6",false,()->game.setText("Grand Theft Auto VI"));Button rdr=Ui.button(this,games,"Red Dead 2",false,()->game.setText("Red Dead Redemption 2"));gta.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));rdr.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));advanced.addView(games);
+  fast=new CheckBox(this);fast.setText("سياق أقصر لـGemini · قد تقل دقة الحوار");fast.setTextColor(Ui.TEXT);fast.setChecked(AiPreferences.prefs(this).getBoolean("geminiFast",false));advanced.addView(fast);
+  deepLFast=new CheckBox(this);deepLFast.setText("سياق أقصر لـDeepL · قد تقل دقة الحوار");deepLFast.setTextColor(Ui.TEXT);deepLFast.setChecked(AiPreferences.prefs(this).getBoolean("deeplFast",false));advanced.addView(deepLFast);
   if(retained!=null){game.setText(retained.game);consent.setChecked(retained.consent);fast.setChecked(retained.fast);deepLFast.setChecked(retained.deepLFast);}
-  feedback=Ui.text(this,"المفتاح يُحفظ مشفّرًا على الجهاز. لا يُرسل إلى الشاشة. لا يوجد تبديل صامت إلى المحلي عند فشل AI.",14);root.addView(feedback);
   provider.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
    public void onNothingSelected(android.widget.AdapterView<?> parent){}
    public void onItemSelected(android.widget.AdapterView<?> parent,View v,int position,long id){
     String p=providers[position];if(p.equals(editingProvider))return;
     if(editingProvider!=null){keyDrafts.put(editingProvider,key.getText().toString());modelDrafts.put(editingProvider,model.getText().toString());}
-    editingProvider=p;deviceTest.setVisibility(AiPreferences.LOCAL.equals(p)?View.VISIBLE:View.GONE);boolean online=online(p),needsKey=online&&!AiPreferences.GOOGLE.equals(p);model.setEnabled(needsKey&&!AiPreferences.DEEPL.equals(p));keyCaption.setVisibility(needsKey?View.VISIBLE:View.GONE);apiLink.setVisibility(needsKey||AiPreferences.NATIVE.equals(p)?View.VISIBLE:View.GONE);apiLink.setText(AiPreferences.NATIVE.equals(p)?"نماذج ↓":"API ↗");key.setEnabled(needsKey);key.setVisibility(needsKey?View.VISIBLE:View.GONE);consent.setEnabled(online);consent.setVisibility(online?View.VISIBLE:View.GONE);
+    editingProvider=p;if(sessionUse!=null)sessionUse.setVisibility(AiPreferences.LOCAL.equals(p)?View.GONE:View.VISIBLE);deviceTest.setVisibility(AiPreferences.LOCAL.equals(p)?View.VISIBLE:View.GONE);boolean online=online(p),needsKey=online&&!AiPreferences.GOOGLE.equals(p);model.setEnabled(needsKey&&!AiPreferences.DEEPL.equals(p));keyCaption.setVisibility(needsKey?View.VISIBLE:View.GONE);apiLink.setVisibility(needsKey||AiPreferences.NATIVE.equals(p)?View.VISIBLE:View.GONE);apiLink.setText(AiPreferences.NATIVE.equals(p)?"نماذج ↓":"API ↗");key.setEnabled(needsKey);key.setVisibility(needsKey?View.VISIBLE:View.GONE);consent.setEnabled(online);consent.setVisibility(online?View.VISIBLE:View.GONE);
     fast.setVisibility(AiPreferences.GEMINI.equals(p)?View.VISIBLE:View.GONE);deepLFast.setVisibility(AiPreferences.DEEPL.equals(p)?View.VISIBLE:View.GONE);testButton.setVisibility(online?View.VISIBLE:View.GONE);testButton.setText(needsKey?"حفظ واختبار API":"حفظ واختبار الاتصال");
     model.setText(modelDrafts.getOrDefault(p,AiPreferences.prefs(AiSettingsActivity.this).getString(p+".model",AiPreferences.defaultModel(p))));key.setText(keyDrafts.getOrDefault(p,""));showModelChoices(p,model.getText().toString());
     boolean stored=!AiPreferences.prefs(AiSettingsActivity.this).getString(p+".key","").isEmpty();
@@ -111,15 +113,17 @@ public final class AiSettingsActivity extends Activity {
    }catch(IllegalArgumentException e){feedback.setText(e.getMessage());feedback.requestRectangleOnScreen(new android.graphics.Rect(0,0,feedback.getWidth(),feedback.getHeight()));}
     catch(Exception e){feedback.setText("تعذر التخزين المشفّر ("+e.getClass().getSimpleName()+"). المفتاح ما زال بالخانة. اختر «استخدام لهذه الجلسة فقط» أسفل زر الحفظ لتجاوز التخزين، وليس فحص صلاحية الخدمة.");}
   });
-  Ui.button(this,root,"استخدام لهذه الجلسة فقط",false,()->{
+  sessionUse=Ui.button(this,root,"استخدام لهذه الجلسة فقط",false,()->{
    try{
     if(provider.getSelectedItemPosition()==0)throw new IllegalArgumentException("اختر Gemini أو OpenAI أو DeepL أولًا.");
     AiPreferences.useForSession(providers[provider.getSelectedItemPosition()],model.getText().toString().trim(),game.getText().toString(),key.getText().toString(),consent.isChecked(),provider.getSelectedItemPosition()==3?deepLFast.isChecked():fast.isChecked());
     key.setText("");CaptureService.translationChanged();Status.message="AI يعمل بمفتاح مؤقت في الذاكرة لهذه الجلسة فقط. لم يُحفظ على الجهاز.";finish();
    }catch(IllegalArgumentException e){feedback.setText(e.getMessage());}
   });
-  Ui.button(this,root,"حذف المفاتيح والرجوع للمحلي",false,()->{AiPreferences.clear(this);keyDrafts.clear();modelDrafts.clear();key.setText("");CaptureService.translationChanged();provider.setSelection(0);consent.setChecked(false);feedback.setText("حُذفت مفاتيح الخدمات من التطبيق وعاد المحرك إلى المحلي.");});
-  Ui.button(this,root,"رجوع دون حفظ",false,this::finish);
+  sessionUse.setVisibility(provider.getSelectedItemPosition()==0?View.GONE:View.VISIBLE);
+  LinearLayout keys=Ui.fold(this,root,"إدارة المفاتيح المحفوظة");
+  keys.addView(Ui.text(this,"المفتاح يُحفظ مشفّرًا على الجهاز ولا يُرسل إلى الشاشة.",13));
+  Ui.button(this,keys,"حذف المفاتيح والرجوع للمحلي",false,()->{AiPreferences.clear(this);keyDrafts.clear();modelDrafts.clear();key.setText("");CaptureService.translationChanged();provider.setSelection(0);consent.setChecked(false);feedback.setText("حُذفت مفاتيح الخدمات من التطبيق وعاد المحرك إلى المحلي.");});
   ScrollView scroll=new ScrollView(this);scroll.addView(root);Ui.page(this,scroll);
  }
  private void testApi(){
@@ -133,7 +137,7 @@ public final class AiSettingsActivity extends Activity {
    catch(Exception storage){if(value.isEmpty()){AiPreferences.Config active=AiPreferences.read(this);value=active.provider.equals(p)?active.key:AiPreferences.key(this,p);}if(value.isEmpty()&&!AiPreferences.GOOGLE.equals(p))throw new IllegalArgumentException("لم يُحفظ أو يُقرأ المفتاح. الصقه من جديد؛ الاختبار لا يستطيع استخدام خانة فارغة.");config=new AiPreferences.Config(p,selectedModel,gameName,value,true,faster);}
   }catch(IllegalArgumentException error){API_TEST_RUNNING.set(false);feedback.setText(error.getMessage());return;}catch(Exception error){API_TEST_RUNNING.set(false);feedback.setText("تعذر قراءة التخزين المشفّر. المفتاح لم يُحذف؛ الصقه لإعادة الحفظ والاختبار.");return;}
   final AiPreferences.Config selected=config;final boolean durable=persisted;testButton.setEnabled(false);saveButton.setEnabled(false);CaptureService.suspendForApiTest(true);feedback.setText((durable?"✓ المفتاح محفوظ على الجهاز. ":"⚠ لم يُحفظ المفتاح؛ هذا الاختبار مؤقت فقط. ")+"جارٍ اختبار "+selected.label()+"…");
-  Thread worker=new Thread(()->{String result;try{AiClient.Probe response=AiClient.probe(selected);result=(durable?"✓ المفتاح محفوظ ومقروء بعد الحفظ. ":"⚠ الاتصال يعمل لكن المفتاح لم يُحفظ؛ احتفظ به وأعد الحفظ. ")+"\n"+selected.label()+"\nزمن طلب الاختبار: "+response.ms+" ms\nالنتيجة: "+response.arabic+"\nهذا زمن الطلب فقط؛ لا يشمل قراءة اللعبة أو البث.";}catch(AiClient.Failure failure){result=(durable?"✓ المفتاح محفوظ؛ فشل الاتصال لا يحذفه. ":"⚠ لم يُحفظ المفتاح. ")+"\n"+failure.getMessage();}finally{CaptureService.suspendForApiTest(false);API_TEST_RUNNING.set(false);}String display=result;runOnUiThread(()->{if(isFinishing()||isDestroyed())return;testButton.setEnabled(true);saveButton.setEnabled(true);feedback.setText(display);feedback.requestRectangleOnScreen(new android.graphics.Rect(0,0,feedback.getWidth(),feedback.getHeight()));});},"provider-api-test");worker.setDaemon(true);worker.start();
+  Thread worker=new Thread(()->{String result;try{AiClient.Probe response=AiClient.probe(selected);if(durable)Status.clearEngine(selected.provider);result=(durable?"✓ المفتاح محفوظ ومقروء بعد الحفظ. ":"⚠ الاتصال يعمل لكن المفتاح لم يُحفظ؛ احتفظ به وأعد الحفظ. ")+"\n"+selected.label()+"\nزمن طلب الاختبار: "+response.ms+" ms\nالنتيجة: "+response.arabic+"\nهذا زمن الطلب فقط؛ لا يشمل قراءة اللعبة أو البث.";}catch(AiClient.Failure failure){if(durable)Status.reportEngine(selected.provider,"فشل اختبار الاتصال. راجع نتيجة الاختبار في المترجم.");result=(durable?"✓ المفتاح محفوظ؛ فشل الاتصال لا يحذفه. ":"⚠ لم يُحفظ المفتاح. ")+"\n"+failure.getMessage();}finally{CaptureService.suspendForApiTest(false);API_TEST_RUNNING.set(false);}String display=result;runOnUiThread(()->{if(isFinishing()||isDestroyed())return;testButton.setEnabled(true);saveButton.setEnabled(true);feedback.setText(display);feedback.requestRectangleOnScreen(new android.graphics.Rect(0,0,feedback.getWidth(),feedback.getHeight()));});},"provider-api-test");worker.setDaemon(true);worker.start();
  }
  private ArrayAdapter<String> optionAdapter(String[] values){
   return new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,values){
