@@ -42,6 +42,7 @@ final class HomeDashboard {
   header.addView(mark,iconParams);
   LinearLayout brand = Ui.column(a);
   TextView dex = label(a,"DEX",20,Ui.TEXT,true);
+  dex.setTextDirection(View.TEXT_DIRECTION_LTR);dex.setGravity(Gravity.START);
   brand.addView(dex);
   brand.addView(label(a,"مترجم الألعاب",12,SECONDARY,false));
   header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));

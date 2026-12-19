@@ -31,7 +31,10 @@ final class BottomNavigation {
     new int[]{0x26c8fbe9,0x08112a3d,0x24102338});
   glaze.setCornerRadius(Ui.dp(a,21));glaze.setStroke(Math.max(1,Ui.dp(a,1)),0xff486675);
   Drawable tray=texture==null?glaze:new LayerDrawable(new Drawable[]{texture,glaze});
-  row.setBackground(new InsetDrawable(tray,side,Ui.dp(a,4),side,Ui.dp(a,4)));
+  row.setBackground(new InsetDrawable(tray,side,Ui.dp(a,4),side,Ui.dp(a,4)){
+   @Override public int getMinimumHeight(){return 0;}
+   @Override public int getMinimumWidth(){return 0;}
+  });
   // The inset drawable supplies padding on some Android versions.
   row.setPaddingRelative(side+Ui.dp(a,4),Ui.dp(a,10),side+Ui.dp(a,4),Ui.dp(a,10));
   int selected=(a instanceof ReadingCardsActivity||a instanceof TimingActivity||a instanceof HistoryActivity||a instanceof LocalModelsActivity)?4:0;
