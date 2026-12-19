@@ -42,7 +42,7 @@ git show origin/dex-sync:SYNC.md
 
 ## Phone — Android
 
-- **فرع المتابعة** [work/dex-phone](https://github.com/Tariq-220/ArabicGamesTranslator/tree/work/dex-phone) عند [`cceac63`](https://github.com/Tariq-220/ArabicGamesTranslator/commit/cceac6365add43819f1ca16a676a5aff3b709e9a).
+- **فرع المتابعة** [work/dex-phone](https://github.com/Tariq-220/ArabicGamesTranslator/tree/work/dex-phone) عند [`c13456e`](https://github.com/Tariq-220/ArabicGamesTranslator/commit/c13456e440c5677bfc6b762bffb28de30e4a4790).
 - **آخر إصدار منشور** [Dex Phone Preview 0.5.34](https://github.com/Tariq-220/ArabicGamesTranslator/releases/tag/phone-v0.5.34-preview) من commit الإصدار السابق `e1e0fbd`، وليس من كود العمل الأحدث. يتضمن ذاكرة Dex العامة واتصالًا ببث التحديثات من الخدمة المشتركة. [تحميل APK](https://github.com/Tariq-220/ArabicGamesTranslator/releases/download/phone-v0.5.34-preview/Dex-Phone-0.5.34-Preview-arm64.apk)
 - **آخر قناة مستقرة** [ArabicGames Phone 0.5.2](https://github.com/Tariq-220/ArabicGamesTranslator/releases/download/v0.5.23/ArabicGames-Phone-0.5.2-arm64.apk) ضمن [إصدار المستودع v0.5.23](https://github.com/Tariq-220/ArabicGamesTranslator/releases/tag/v0.5.23).
 - **التحقق** نجح بناء Preview و66 اختبارًا، منها استعادة مشغّل Xbox في الاختبار، وتمييز بطاقة جوال السيارة المستوردة، وفصل تسميات الأزرار. نجح اختبار JavaScript لالتقاط الفيديو ومحاكاة القفل، وتحقق تنزيل APK وبصمته وتطابق توقيعه مع 0.5.31.
@@ -60,6 +60,8 @@ git show origin/dex-sync:SYNC.md
 - **الخريطة والقوائم والحوار.** تجاهل نتائج القراءة القديمة عند تبدّل المشهد، وأعد فحص الخريطة/القائمة بعد أول قراءة سلبية بدل نبض القراءة الثابت البطيء. تبقى البطاقة إذا أكدها الفحص التالي وتختفي إذا لم يتأكد المشهد ضمن المهلة. حوار انتهت صلاحيته لا يبدأ طلب ترجمة بعد انتظاره في الطابور.
 - **ما تحقق:** نجح اختبار JavaScript لمسار التقاط Xbox والقفل والاستعادة. نجحت اختبارات JVM صغيرة لمواعيد الالتقاط وطابور الحوار وتوقيت الخريطة والقائمة. شُغّل Gradle 8.9 بعد التحقق من بصمته، لكنه لم يتمكن من جلب إضافة Android Gradle Plugin 8.7.3 في بيئة البناء، ولم تُشغّل اختبارات Robolectric الجديدة أو تُبنَ APK.
 - **تجربة الجهاز المطلوبة:** على vivo X100 Ultra مع نفس اللعبة والمحرك والقارئ وإعدادات البطاقات، قارن مسار العرض على TV والشاشة مضاءة ثم مطفأة فعليًا بزر التشغيل. كرر تبديل المهمة والقائمة والخروج منهما، وتحقق أن الوصف لا يعود بعد الإغلاق وأنه يبقى بلا وميض عند الوقوف. قارن سرعة أول سطر والتبديل والقفل تحت حمل مماثل، ثم الحرارة والبطارية في جلستين متساويتين. قياس تجهيز السطر الداخلي لا يتضمن زمن بث اللعبة أو الرسم على TV.
+
+- **حزمة Preview يدوية 0.5.35** رقم البناء 62، بُنيت من فرع المتابعة أعلاه مع تجاوز بيانات الإصدار في إعداد البناء المحلي. تحقق تطابق شهادة التوقيع مع APK الإصدار المنشور 0.5.34 ونجح فحص APK واختبار JavaScript لمسار التقاط Xbox. لم يُجرَ تثبيت على جهاز. لم تُرفع الحزمة إلى OTA أو يُنشأ tag للإصدار. بصمة الحزمة SHA-256 هي `b93c07653f83b223779857990ff2d25c1c3ac82c78063c9dc56e59904e87e1a6`.
 
 ## TV — Android TV / Google TV
 
