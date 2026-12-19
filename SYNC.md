@@ -42,7 +42,10 @@ git show origin/dex-sync:SYNC.md
 
 ## Phone — Android
 
-- **فرع المتابعة** [work/dex-phone](https://github.com/Tariq-220/ArabicGamesTranslator/tree/work/dex-phone) عند [`c13456e`](https://github.com/Tariq-220/ArabicGamesTranslator/commit/c13456e440c5677bfc6b762bffb28de30e4a4790).
+- **فرع المتابعة** [work/dex-phone](https://github.com/Tariq-220/ArabicGamesTranslator/tree/work/dex-phone) عند [`8e08179`](https://github.com/Tariq-220/ArabicGamesTranslator/commit/8e08179ce08192f1038d91f37630bd7a383894c1).
+- **دفعة واجهة Android في 19 ديسمبر 2026**: الرئيسية الجديدة، الشريط الزجاجي بخلفية ضبابية ثابتة، تأثير ضغط زر الترجمة، وشعار Dex للترجمة الكحلي بمنصتَي Xbox وPlayStation. لا تغيير لإعدادات القراءة المحفوظة أو توقيع التطبيق أو رقم الإصدار. تُمسح معاينة البث المتوقفة بدل عرض الإطار القديم.
+- **زمن الاستجابة والقوائم**: أولوية قراءة الحوار في PS5 ومشاركة الشاشة، قراءة إعدادات العرض مرةً لكل سطر، إخفاء الترجمة السابقة للقائمة إذا تعذّر عرض البديلة، وتسجيل أوقات انتظار OCR ونقل Xbox وحالة قفل الشاشة دون زيادة معدل الالتقاط.
+- **التحقق الجديد**: نجح بناء موارد وكود الاختبار و31 اختبار Android/JVM مستهدفًا، منها واجهة بعرض 360dp، حفظ الإعدادات، إخفاء القائمة القديمة، المسارات والتشخيص؛ ونجحت محاكاة مشغّل Xbox. لم تصدر APK موقّعة أو OTA. قياس التأخير والحرارة على vivo والتلفزيون لا يزال مطلوبًا.
 - **آخر إصدار منشور** [Dex Phone Preview 0.5.34](https://github.com/Tariq-220/ArabicGamesTranslator/releases/tag/phone-v0.5.34-preview) من commit الإصدار السابق `e1e0fbd`، وليس من كود العمل الأحدث. يتضمن ذاكرة Dex العامة واتصالًا ببث التحديثات من الخدمة المشتركة. [تحميل APK](https://github.com/Tariq-220/ArabicGamesTranslator/releases/download/phone-v0.5.34-preview/Dex-Phone-0.5.34-Preview-arm64.apk)
 - **آخر قناة مستقرة** [ArabicGames Phone 0.5.2](https://github.com/Tariq-220/ArabicGamesTranslator/releases/download/v0.5.23/ArabicGames-Phone-0.5.2-arm64.apk) ضمن [إصدار المستودع v0.5.23](https://github.com/Tariq-220/ArabicGamesTranslator/releases/tag/v0.5.23).
 - **التحقق** نجح بناء Preview و66 اختبارًا، منها استعادة مشغّل Xbox في الاختبار، وتمييز بطاقة جوال السيارة المستوردة، وفصل تسميات الأزرار. نجح اختبار JavaScript لالتقاط الفيديو ومحاكاة القفل، وتحقق تنزيل APK وبصمته وتطابق توقيعه مع 0.5.31.
