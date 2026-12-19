@@ -18,12 +18,14 @@ public class PhoneDashboard076Test {
    assertNotNull(strip);assertEquals(4,strip.getChildCount());
    assertTrue(strip.getContentDescription().toString().contains("على الجوال"));
    assertTrue(strip.getContentDescription().toString().contains("خطأ بالمحرك"));
+   while(Shadows.shadowOf(a).getNextStartedActivity()!=null){} // Ignore first-launch onboarding.
    assertTrue(strip.performClick());
    assertNull(Shadows.shadowOf(a).getNextStartedService());
    AlertDialog panel=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
    Button next=panel.getButton(android.content.DialogInterface.BUTTON_POSITIVE);
    assertEquals("فتح المترجم",next.getText().toString());
    assertTrue(next.performClick());
+   Shadows.shadowOf(Looper.getMainLooper()).idle();
    assertEquals(AiSettingsActivity.class.getName(),Shadows.shadowOf(a).getNextStartedActivity().getComponent().getClassName());
   }finally{Status.clearEngine(null);}
  }
