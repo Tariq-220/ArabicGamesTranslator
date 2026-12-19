@@ -79,6 +79,9 @@ git show origin/dex-sync:SYNC.md
 
 ## Preview signing handoff
 
+- [Isolated Preview build and signing kit](preview-signing/README.md) provides the builder command, unsigned receipt and owner-dispatched private workflow. The production certificate is pinned to 0.5.35; the signing job does not build the app or receive untrusted code. Delivery is an APK and checksum in a private draft. OTA publication is a separate owner-approved operation.
+- A real Android Preview APK (test version 0.5.36, build 63) was built unsigned and signed with a disposable test key. Wrong SHA-256, build number, signing certificate and pre-signed input were rejected. GitHub refused private repository creation with HTTP 403, so the hosted owner workflow has not run. No original key was transferred and no release was published.
+
 - [Preview build, signing, and encrypted recovery](PREVIEW-SIGNING.md) records the verified certificate, the manual 0.5.35 build, and the proposed owner-operated cloud signer. Provisioning and key transfer are pending owner approval. The signed APK remains a manual install.
 
 ## العمل المحفوظ خارج الإصدارات

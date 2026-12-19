@@ -1,5 +1,7 @@
 # Dex Phone Preview build and signing
 
+For the executable build script, private signing workflow template, and exact owner controls, use the [isolated signing kit](preview-signing/README.md).
+
 ## Known release identity
 
 | Item | Value |

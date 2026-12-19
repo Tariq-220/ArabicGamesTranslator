@@ -1,0 +1,175 @@
+name: Sign Dex Phone Preview manually
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "APK version name from the unsigned build receipt"
+        required: true
+        type: string
+      version_code:
+        description: "Android version code from the unsigned build receipt"
+        required: true
+        type: string
+      source_commit:
+        description: "Approved Dex source commit from the unsigned build receipt"
+        required: true
+        type: string
+      unsigned_sha256:
+        description: "Approved unsigned APK SHA-256 from the unsigned build receipt"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dex-preview-signing
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main' && github.actor == vars.DEX_SIGNING_OWNER && github.triggering_actor == vars.DEX_SIGNING_OWNER
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      VERSION: ${{ inputs.version }}
+      VERSION_CODE: ${{ inputs.version_code }}
+      SOURCE_COMMIT: ${{ inputs.source_commit }}
+      UNSIGNED_SHA256: ${{ inputs.unsigned_sha256 }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Read the approved APK from the owner-only intake draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MIN_VERSION_CODE: ${{ vars.DEX_PREVIEW_MIN_VERSION_CODE || '62' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$VERSION_CODE" =~ ^[1-9][0-9]{1,9}$ ]]
+          [[ "$MIN_VERSION_CODE" =~ ^[1-9][0-9]{1,9}$ ]]
+          (( VERSION_CODE > MIN_VERSION_CODE && VERSION_CODE <= 2100000000 ))
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = true
+          [[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$UNSIGNED_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          gh api "repos/Tariq-220/ArabicGamesTranslator/commits/$SOURCE_COMMIT" --jq .sha | grep -Fx "$SOURCE_COMMIT"
+          name="Dex-Phone-$VERSION-Preview-arm64-unsigned.apk"
+          release_id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=50" --jq '.[] | select(.draft and .tag_name=="preview-signing-intake") | .id')
+          [[ "$release_id" =~ ^[0-9]+$ ]]
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id/assets" | jq -r --arg name "$name" '.[] | select(.name==$name and .size>0 and .size<=250000000) | .id')
+          [[ "$id" =~ ^[0-9]+$ ]]
+          mkdir -p "$RUNNER_TEMP/dex-intake"
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$id" > "$RUNNER_TEMP/dex-intake/input.apk"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+          python3 scripts/verify-preview.py "$RUNNER_TEMP/dex-intake/input.apk" "$VERSION" "$VERSION_CODE" "$UNSIGNED_SHA256" \
+            --aapt2 "$ANDROID_HOME/build-tools/35.0.0/aapt2" --unsigned
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: validated-unsigned-apk
+          path: ${{ runner.temp }}/dex-intake/input.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: dex-preview
+    timeout-minutes: 12
+    env:
+      VERSION: ${{ inputs.version }}
+      VERSION_CODE: ${{ inputs.version_code }}
+      SOURCE_COMMIT: ${{ inputs.source_commit }}
+      UNSIGNED_SHA256: ${{ inputs.unsigned_sha256 }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install the signing tools before handling the key
+        shell: bash
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: validated-unsigned-apk
+          path: ${{ runner.temp }}/dex-intake
+      - name: Sign the verified bytes
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.DEX_PREVIEW_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.DEX_PREVIEW_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.DEX_PREVIEW_KEY_PASSWORD }}
+          DEX_SIGNING_ALIAS: ${{ vars.DEX_PREVIEW_KEY_ALIAS }}
+          DEX_EXPECTED_CERT_SHA256: f16efc7c054dae069a124e38929008c6f9c8a535151138f8ba1b945d1e011a45
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${KEYSTORE_B64:?Missing Preview keystore}"
+          : "${STORE_PASSWORD:?Missing Preview store password}"
+          : "${DEX_SIGNING_ALIAS:?Missing Preview key alias}"
+          files=$(mktemp -d "$RUNNER_TEMP/dex-key.XXXXXX")
+          trap 'rm -rf -- "$files"' EXIT
+          export DEX_SIGNING_KEYSTORE="$files/preview.keystore"
+          export DEX_STORE_PASSWORD_FILE="$files/store-password"
+          export DEX_KEY_PASSWORD_FILE="$files/key-password"
+          export BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$DEX_SIGNING_KEYSTORE"
+          printf '%s\n' "$STORE_PASSWORD" > "$DEX_STORE_PASSWORD_FILE"
+          printf '%s\n' "${KEY_PASSWORD:-$STORE_PASSWORD}" > "$DEX_KEY_PASSWORD_FILE"
+          unset KEYSTORE_B64 STORE_PASSWORD KEY_PASSWORD
+          mkdir -p "$RUNNER_TEMP/dex-signed"
+          name="Dex-Phone-$VERSION-Preview-arm64.apk"
+          dest="$RUNNER_TEMP/dex-signed/$name"
+          bash scripts/sign-preview.sh "$RUNNER_TEMP/dex-intake/input.apk" "$VERSION" "$VERSION_CODE" "$UNSIGNED_SHA256" "$dest"
+          printf 'Source commit: %s\nUnsigned SHA-256: %s\nVersion code: %s\n' \
+            "$SOURCE_COMMIT" "$UNSIGNED_SHA256" "$VERSION_CODE" > "$RUNNER_TEMP/dex-signed/signing-receipt.txt"
+          printf 'Signed SHA-256: %s\n' "$(cut -d' ' -f1 "${dest}.sha256")" >> "$RUNNER_TEMP/dex-signed/signing-receipt.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: signed-dex-phone-preview
+          path: ${{ runner.temp }}/dex-signed
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+
+
+  deliver:
+    needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: signed-dex-phone-preview
+          path: ${{ runner.temp }}/dex-signed
+      - name: Attach the signed APK to the private intake draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = true
+          draft=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=50" --jq '.[] | select(.draft and .tag_name=="preview-signing-intake") | .id')
+          [[ "$draft" =~ ^[0-9]+$ ]]
+          release_json=$(gh api "repos/$GITHUB_REPOSITORY/releases/$draft")
+          test "$(jq -r '.draft' <<<"$release_json")" = true
+          name="Dex-Phone-$VERSION-Preview-arm64.apk"
+          cd "$RUNNER_TEMP/dex-signed"
+          sha256sum -c "${name}.sha256"
+          sha=$(cut -d' ' -f1 "${name}.sha256")
+          asset=$(gh api --method POST -H 'Content-Type: application/vnd.android.package-archive' \
+            --input "$name" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$draft/assets?name=$name")
+          test "$(jq -r '.digest' <<<"$asset")" = "sha256:$sha"
+          printf '[Download APK (repository access required)](%s)\n\nSHA-256: `%s`\n\n[Private draft](%s)\n' \
+            "$(jq -r '.browser_download_url' <<<"$asset")" "$sha" "$(jq -r '.html_url' <<<"$release_json")" >> "$GITHUB_STEP_SUMMARY"
