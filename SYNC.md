@@ -87,6 +87,8 @@ git show origin/dex-sync:SYNC.md
 
 ## Preview signing handoff
 
+- Phone Preview 0.5.37 (build 64, source `060b636d4adb87c686b7e4a87e5cd4c5452aaa89`) was signed locally using the original Preview key. Verified the intake ZIP and unsigned APK SHA-256, application ID `dev.arabicgames.phone.preview`, and exact match with the 0.5.35 signing certificate. The signed APK is in the owner’s private 0.5.37 draft and has SHA-256 `82254fd8f1eadb28666bc319af6f6547b59e332f97418fe827e018af757cf816`. Manual installation on the owner’s phone remains to be tested. No build or OTA publication was performed.
+
 - [Production manual signing workflow](https://github.com/Tariq-220/dex-preview-signing/actions/workflows/sign-preview.yml) is installed at private signer commit `c6d0143`, with zero production runs. The [private unsigned intake draft](https://github.com/Tariq-220/dex-preview-signing/releases/tag/untagged-401922d80a86f83d2c3c) holds 0.5.36 build 63, source `c13456e440c5677bfc6b762bffb28de30e4a4790`, unsigned SHA-256 `706d3a5b4bdbe00e04f5cee71842f5b4d47f402ae357d50128c41191db9455cd`. GitHub denied environment and repository variable writes (HTTP 403) for the current integration. The owner must create `dex-preview`, set the documented variables, and provision secrets from their own controlled terminal. No original key transfer or production signing was performed.
 
 - [Isolated Preview build and signing kit](preview-signing/README.md) provides the builder command, unsigned receipt and owner-dispatched private workflow. The production certificate is pinned to 0.5.35; the signing job does not build the app or receive untrusted code. Delivery is an APK and checksum in a private draft. OTA publication is a separate owner-approved operation.
