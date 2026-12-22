@@ -9,3 +9,6 @@
 *.png binary
 *.ttf binary
 *.jar binary
+
+# Canonical public layout is byte-pinned by branding metadata.
+release/approved-reading-layout.json text eol=lf

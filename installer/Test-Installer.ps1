@@ -54,6 +54,7 @@ if(-not (Test-Path -LiteralPath $first.path)){throw 'Previous version deleted'}
 Write-Output 'PASS: reinstall preserves previous version and installs separately'
 Set-Content -LiteralPath (Join-Path $payload 'sample.dll') -Value 'tampered'
 & $script -TestMode
+if($LASTEXITCODE -ne 1){throw 'Tampered payload did not return failure'}
 $after=Get-Content -LiteralPath $current -Raw | ConvertFrom-Json
 if($after.path -ne $second.path){throw 'Corrupt package changed current version'}
 Write-Output 'PASS: checksum failure leaves installed version pointer unchanged'
@@ -66,5 +67,9 @@ Write-Output 'PASS: rollback restores previous pointer and shortcut target'
 @{version='0.5.31';path=$second.path;root=(Join-Path $env:LOCALAPPDATA 'ArabicGamesLauncher')}|ConvertTo-Json|Set-Content -LiteralPath $current -Encoding UTF8
 & $script -TestMode
 $guarded=Get-Content -LiteralPath $current -Raw|ConvertFrom-Json
+if($LASTEXITCODE -ne 1){throw 'Downgrade guard did not return failure'}
 if($guarded.version -ne '0.5.31'){throw 'Old installer downgraded the current version'}
 Write-Output 'PASS: full installer refuses a downgrade'
+
+# Both negative cases above must fail in the installer; the harness itself passed.
+exit 0
