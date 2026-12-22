@@ -46,7 +46,7 @@ public sealed class XboxTestWindow : Window
     private long frameObservedAt;
     private bool hasObservedFrame;
     private string? readCard;
-    private readonly TextBlock status = Label("جاهز — افتح جلسة Xbox Remote Play أولًا.");
+    private readonly TextBlock status = Label("جاهز — افتح مصدر اللعبة أولًا.");
     private readonly TextBlock source = Label("النص الإنجليزي سيظهر هنا.");
     private readonly TextBlock translated = Label("الترجمة العربية ستظهر هنا.", 24);
     private readonly TextBlock timing = Label("لم يُقَس زمن المعالجة بعد.");
@@ -122,16 +122,16 @@ public sealed class XboxTestWindow : Window
         updateButton.Tag="update-primary-action";
         updateChannelLabel.Tag="update-channel-status";
         restoreLabel.Tag="restore-status";
-        updateChannelLabel.Text=controller.PreviewUpdates?"قناة التحديث: Preview التجريبية":"قناة التحديث: المستقرة";
+        updateChannelLabel.Text=controller.PreviewUpdates?"القناة: Preview":"القناة: مستقرة";
         updateButton.Click+=async(_,_)=>{if(checkingUpdate){activeUpdateDownload?.Cancel();return;}if(readyInstaller!=null)InstallReadyUpdate();else await CheckForUpdate();};
-        var automaticUpdates=new CheckBox{Content="فحص وتنزيل التحديث تلقائيًا خارج اللعب",Tag="update-automatic-setting",IsChecked=controller.AutoUpdateEnabled,Margin=new Thickness(4),MinHeight=40};automaticUpdates.Checked+=(_,_)=>controller.AutoUpdateEnabled=true;automaticUpdates.Unchecked+=(_,_)=>controller.AutoUpdateEnabled=false;root.Children.Add(automaticUpdates);
-        var previewUpdates=new CheckBox{Content="تلقي تحديثات Dex التجريبية (Preview)",Tag="update-preview-setting",IsChecked=controller.PreviewUpdates,Margin=new Thickness(4),MinHeight=40};
+        var automaticUpdates=new CheckBox{Content="فحص وتنزيل تلقائي (خارج اللعب)",ToolTip="يفحص التحديث وينزّله تلقائيًا خارج جلسة اللعب؛ التثبيت بقرارك.",Tag="update-automatic-setting",IsChecked=controller.AutoUpdateEnabled,Margin=new Thickness(4),MinHeight=40};automaticUpdates.Checked+=(_,_)=>controller.AutoUpdateEnabled=true;automaticUpdates.Unchecked+=(_,_)=>controller.AutoUpdateEnabled=false;root.Children.Add(automaticUpdates);
+        var previewUpdates=new CheckBox{Content="تحديثات Preview التجريبية",ToolTip="تلقي النسخ التجريبية عند تفعيل قناة Preview.",Tag="update-preview-setting",IsChecked=controller.PreviewUpdates,Margin=new Thickness(4),MinHeight=40};
         void SetUpdateChannel(bool enabled){
             controller.PreviewUpdates=enabled;
             readyInstaller=null;
             activeUpdateDownload?.Cancel();
             updateButton.Content="فحص التحديث";
-            updateChannelLabel.Text=enabled?"قناة التحديث: Preview التجريبية":"قناة التحديث: المستقرة";
+            updateChannelLabel.Text=enabled?"القناة: Preview":"القناة: مستقرة";
             updateLabel.Text="تغيّرت القناة. اضغط فحص التحديث.";
         }
         previewUpdates.Checked+=(_,_)=>SetUpdateChannel(true);
@@ -486,17 +486,19 @@ public sealed class XboxTestWindow : Window
         var updatePage=new StackPanel{Tag="update-page"};
         Border UpdateCard(string heading,Panel body,string tag,bool important=false){
             var content=new StackPanel();
-            content.Children.Add(new TextBlock{Text=heading,FontSize=16,FontWeight=FontWeights.SemiBold,Foreground=important?mint:Brushes.White,Margin=new Thickness(4,1,4,3)});
+            content.Children.Add(new TextBlock{Text=heading,FontSize=15,FontWeight=FontWeights.SemiBold,Foreground=important?mint:Brushes.White,Margin=new Thickness(4,1,4,2)});
             content.Children.Add(body);
-            var card=Surface(content,7);card.Tag=tag;card.Margin=new Thickness(0,0,0,7);
+            var card=Surface(content,6);card.Tag=tag;card.Margin=new Thickness(0,0,0,6);
             if(important){card.Background=Ink(22,47,43);card.BorderBrush=Ink(48,87,75);}
             return card;
         }
         var currentUpdate=new StackPanel();
-        var installedVersion=new TextBlock{Text="Windows  "+ArabicRelease.Version,Tag="update-installed-version",FontSize=21,FontWeight=FontWeights.SemiBold,FlowDirection=FlowDirection.LeftToRight,Margin=new Thickness(4,1,4,3),Foreground=mint,HorizontalAlignment=HorizontalAlignment.Right};
-        currentUpdate.Children.Add(installedVersion);
-        updateChannelLabel.Foreground=muted;updateChannelLabel.Margin=new Thickness(4,1,4,2);currentUpdate.Children.Add(updateChannelLabel);
-        updateLabel.FontSize=13;updateLabel.Margin=new Thickness(4,2,4,5);currentUpdate.Children.Add(updateLabel);
+        var installedVersion=new TextBlock{Text="Windows  "+ArabicRelease.Version,Tag="update-installed-version",FontSize=19,FontWeight=FontWeights.SemiBold,FlowDirection=FlowDirection.LeftToRight,Margin=new Thickness(4,1,4,1),Foreground=mint,VerticalAlignment=VerticalAlignment.Center};
+        var updateInfo=new DockPanel{Tag="update-version-channel-row",Margin=new Thickness(0,1,0,1),LastChildFill=true};
+        DockPanel.SetDock(installedVersion,Dock.Left);updateInfo.Children.Add(installedVersion);
+        updateChannelLabel.Foreground=muted;updateChannelLabel.Margin=new Thickness(4,1,4,1);updateChannelLabel.VerticalAlignment=VerticalAlignment.Center;updateInfo.Children.Add(updateChannelLabel);
+        currentUpdate.Children.Add(updateInfo);
+        updateLabel.FontSize=13;updateLabel.Margin=new Thickness(4,1,4,3);currentUpdate.Children.Add(updateLabel);
         updateButton.Uid="dex-primary";updateButton.Background=mint;updateButton.Foreground=Ink(18,55,37);
         updateButton.MinHeight=42;updateButton.FontSize=14;updateButton.Margin=new Thickness(4,1,4,1);currentUpdate.Children.Add(updateButton);
         updatePage.Children.Add(UpdateCard("الإصدار الحالي والتحديث",currentUpdate,"update-main-card",true));
@@ -506,9 +508,11 @@ public sealed class XboxTestWindow : Window
         var recovery=new StackPanel();
         restoreLabel.Foreground=muted;restoreLabel.Margin=new Thickness(4,1,4,3);
         restoreLabel.Text=preview?"تتوفر عند وجود نسخة سابقة محفوظة.":DescribePreviousWindows();
-        recovery.Children.Add(restoreLabel);
-        rollbackInstalled.FontSize=14;rollbackInstalled.Margin=new Thickness(4,1,4,2);recovery.Children.Add(rollbackInstalled);
-        var keepData=Label("تبقى الإعدادات والسجل والمفاتيح في مكانها.",12);keepData.Foreground=muted;keepData.Margin=new Thickness(4,1,4,4);recovery.Children.Add(keepData);
+        var recoveryInfo=new WrapPanel{Tag="restore-info"};
+        recoveryInfo.Children.Add(restoreLabel);
+        var keepData=Label("الإعدادات والسجل والمفاتيح تبقى محفوظة.",12);keepData.Tag="restore-data-note";keepData.Foreground=muted;keepData.Margin=new Thickness(4,0,4,2);recoveryInfo.Children.Add(keepData);
+        recovery.Children.Add(recoveryInfo);
+        rollbackInstalled.FontSize=14;rollbackInstalled.Margin=new Thickness(4,1,4,1);recovery.Children.Add(rollbackInstalled);
         if(Version.Parse(ArabicRelease.Version)>Windows0532.Version){
             var rollback=new Button{Content="تنزيل النسخة الرسمية 0.5.32 للاستعادة",MinHeight=42,FontSize=13,Margin=new Thickness(4),Tag="rollback-0532"};
             rollback.Click+=async(_,_)=>await RollbackAsync(rollback);
@@ -565,11 +569,11 @@ public sealed class XboxTestWindow : Window
         quickBody.Children.Add(quickGrid);
         var quickInfo=Label("",13);var quickEngineState=Label("",13);var quickTvState=Label("",13);
         var stepReady=Ink(154,241,211);var stepPending=Ink(255,211,151);
-        var sourceKinds=new ComboBox{MinHeight=32,Margin=new Thickness(3),MaxWidth=280,
+        var sourceKinds=new ComboBox{Tag="quick-source-kind",MinHeight=34,FontSize=13,Margin=new Thickness(3),MinWidth=146,MaxWidth=240,Background=Ink(23,38,53),BorderBrush=edge,
             ItemsSource=new[]{"Xbox Remote Play","PS5 Remote Play","نافذة بث خارجية"}};
         var saveSource=controller.Settings.DesktopWindowName??"";
         sourceKinds.SelectedIndex=controller.PreferPlayStation?1:saveSource.Length>0&&!saveSource.Contains("Xbox",StringComparison.OrdinalIgnoreCase)?2:0;
-        var externalBox=new ComboBox{MinHeight=36,MinWidth=170,Margin=new Thickness(4),Tag="quick-external-window",Visibility=Visibility.Collapsed};
+        var externalBox=new ComboBox{MinHeight=34,FontSize=13,MinWidth=170,Margin=new Thickness(3),Background=Ink(23,38,53),BorderBrush=edge,Tag="quick-external-window",Visibility=Visibility.Collapsed};
         void CopyExternal(){
             externalBox.Items.Clear();
             foreach(var row in windows.Items.OfType<ComboBoxItem>())externalBox.Items.Add(new ComboBoxItem{Content=row.Content,Tag=row.Tag});
@@ -583,7 +587,7 @@ public sealed class XboxTestWindow : Window
         }
         sourceKinds.SelectionChanged+=(_,_)=>ChangeSourceUi();
         var openingSource=false;
-        var sourceOpen=Button("افتح نافذة اللعبة",async()=>{
+        var sourceOpen=Button("فتح نافذة اللعبة",async()=>{
             if(openingSource)return;
             if(controller.IsRunning){status.Text="الترجمة تعمل؛ أوقفها قبل تبديل المصدر.";return;}
             openingSource=true;
@@ -597,21 +601,26 @@ public sealed class XboxTestWindow : Window
             finally{openingSource=false;}
         });
         sourceOpen.Tag="quick-open-source";
-        void CompactButton(Button b){b.MinHeight=33;b.FontSize=13;b.Padding=new Thickness(8,3,8,3);b.Margin=new Thickness(3);}
-        CompactButton(sourceOpen);sourceOpen.Uid="dex-primary";sourceOpen.Background=mint;sourceOpen.Foreground=Ink(18,55,37);
+        // All quick-setup secondary actions use the same neutral control
+        // treatment. The translation Start/Stop remains the single mint CTA.
+        void CompactButton(Button b){
+            b.MinHeight=34;b.FontSize=13;b.Padding=new Thickness(8,3,8,3);b.Margin=new Thickness(3);
+            b.Background=Ink(23,38,53);b.BorderBrush=edge;b.Foreground=Brushes.White;
+        }
+        CompactButton(sourceOpen);sourceOpen.MinWidth=146;
         Border QuickRow(string name,TextBlock value,params UIElement[] children){
             var content=new StackPanel();
-            var heading=new TextBlock{Text=name,FontSize=16,FontWeight=FontWeights.SemiBold,Margin=new Thickness(4,1,4,1)};
-            value.Margin=new Thickness(4,0,4,2);value.Foreground=muted;
-            content.Children.Add(heading);content.Children.Add(value);
+            var heading=new TextBlock{Text=name,FontSize=16,FontWeight=FontWeights.SemiBold,Margin=new Thickness(4,1,4,1),VerticalAlignment=VerticalAlignment.Center};
+            value.Margin=new Thickness(4,1,4,1);value.Foreground=muted;value.VerticalAlignment=VerticalAlignment.Center;
+            var header=new WrapPanel{Tag="quick-stage-header"};header.Children.Add(heading);header.Children.Add(value);content.Children.Add(header);
             var row=new WrapPanel();foreach(var child in children)row.Children.Add(child);content.Children.Add(row);
-            var frame=Surface(content,6);frame.Margin=new Thickness(0,0,0,6);quickRows.Add((frame,heading,value));return frame;
+            var frame=Surface(content,6);frame.Tag="quick-stage-card";frame.Margin=new Thickness(0,0,0,6);quickRows.Add((frame,heading,value));return frame;
         }
         var sourceStep=QuickRow("١ · مصدر اللعبة",quickInfo,sourceKinds,sourceOpen,externalBox);
         quickMain.Children.Add(sourceStep);
         ChangeSourceUi();
-        var quickEngineButton=Button("اختبر المحرك",async()=>await SaveKey());quickEngineButton.Tag="quick-engine-test";CompactButton(quickEngineButton);
-        var engineDetails=Button("إعدادات المحرك",()=>tabs.SelectedIndex=1);CompactButton(engineDetails);
+        var quickEngineButton=Button("اختبار المحرك",async()=>await SaveKey());quickEngineButton.Tag="quick-engine-test";CompactButton(quickEngineButton);quickEngineButton.MinWidth=146;
+        var engineDetails=Button("إعدادات المحرك",()=>tabs.SelectedIndex=1);engineDetails.Tag="quick-engine-settings";CompactButton(engineDetails);engineDetails.MinWidth=146;
         var engineStep=QuickRow("٢ · محرك الترجمة",quickEngineState,quickEngineButton,engineDetails);
         quickMain.Children.Add(engineStep);
         var code=new InputBox{MinHeight=35,Width=135,MaxLength=8,FlowDirection=FlowDirection.LeftToRight,Margin=new Thickness(5),Tag="quick-tv-code"};
@@ -633,8 +642,8 @@ public sealed class XboxTestWindow : Window
         });
         CompactButton(confirmPair);codeControls.Children.Add(confirmPair);pairPanel.Children.Add(codeStatus);
         var openInlinePair=Button("ربط الشاشة بالرمز",()=>{pairPanel.Visibility=pairPanel.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;if(pairPanel.IsVisible)code.Focus();});
-        CompactButton(openInlinePair);openInlinePair.Tag="quick-pair-screen";
-        var testInline=Button("اختبر وصول الترجمة للشاشة",()=>quickTest.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)));CompactButton(testInline);testInline.Tag="quick-test-screen";
+        CompactButton(openInlinePair);openInlinePair.MinWidth=146;openInlinePair.Tag="quick-pair-screen";
+        var testInline=Button("اختبار وصول الترجمة",()=>quickTest.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)));CompactButton(testInline);testInline.MinWidth=146;testInline.Tag="quick-test-screen";
         var goTv=Button("ربط LG / Samsung وخيارات الشاشة",()=>tabs.SelectedIndex=3);goTv.Tag="quick-other-tv";CompactButton(goTv);
         var pcToggle=new CheckBox{Content="طبقة الكمبيوتر",Tag="quick-desktop-overlay",IsChecked=show.IsChecked,Margin=new Thickness(5),VerticalAlignment=VerticalAlignment.Center};
         pcToggle.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,new System.Windows.Data.Binding("IsChecked"){Source=show,Mode=System.Windows.Data.BindingMode.TwoWay});
@@ -644,16 +653,19 @@ public sealed class XboxTestWindow : Window
         var secondScreen=Button("الجوال / شاشة ثانية",ShowSecondScreen);CompactButton(secondScreen);
         var tvCard=QuickRow("٣ · مكان عرض الترجمة",quickTvState,openInlinePair,testInline);
         Expander? displayOptions=null;
+        WrapPanel? extraDisplayTools=null;
         if(tvCard.Child is StackPanel tvContent){
             tvContent.Children.Add(pairPanel);
-            var extra=new WrapPanel();extra.Children.Add(onlyPc);extra.Children.Add(pcToggle);extra.Children.Add(secondScreen);extra.Children.Add(goTv);
-            displayOptions=new Expander{Tag="quick-display-options",Header="خيارات الكمبيوتر وLG / Samsung",Content=extra,Margin=new Thickness(3,0,2,0),Foreground=muted};
+            var extra=new WrapPanel{Tag="quick-extra-tools"};extra.Children.Add(onlyPc);extra.Children.Add(pcToggle);extra.Children.Add(secondScreen);extra.Children.Add(goTv);
+            extraDisplayTools=extra;
+            displayOptions=new Expander{Tag="quick-display-options",Header="خيارات إضافية · الكمبيوتر وLG / Samsung",Content=extra,Margin=new Thickness(3,0,2,0),Foreground=muted};
             displayOptions.IsExpanded=controller.DesktopOnly;
             tvContent.Children.Add(displayOptions);
         }
         quickMain.Children.Add(tvCard);
-        var quickStart=Row();quickStart.Children.Add(start);
-        var quickReady=Label("افتح نافذة اللعبة أولًا.",12);quickReady.Foreground=muted;quickStart.Children.Add(quickReady);
+        var quickStart=new DockPanel{Tag="quick-start-row",LastChildFill=true,Margin=new Thickness(0,5,0,5)};
+        DockPanel.SetDock(start,Dock.Left);quickStart.Children.Add(start);
+        var quickReady=Label("افتح نافذة اللعبة أولًا.",12);quickReady.Foreground=muted;quickReady.VerticalAlignment=VerticalAlignment.Center;quickReady.Margin=new Thickness(6,1,6,1);quickStart.Children.Add(quickReady);
         var launchPanel=Surface(quickStart,4);
         launchPanel.Margin=new Thickness(0,0,0,5);launchPanel.Background=Ink(22,47,43);launchPanel.BorderBrush=Ink(48,87,75);
         DockPanel.SetDock(launchPanel,Dock.Top);quickMainHost.Children.Add(launchPanel);
@@ -708,11 +720,11 @@ public sealed class XboxTestWindow : Window
         openLiveGame.Tag="quick-live-game";
         openLiveGame.ToolTip="يفتح نافذة بث Xbox أو PS5 مع عرض الترجمة عليها، أو يفعّل الطبقة لمصدر خارجي. لا يبدأ الترجمة تلقائيًا.";
         quickSide.Children.Add(openLiveGame);
-        CompactButton(sourceShortcut);
-        var moreTools=new WrapPanel();moreTools.Children.Add(sourceShortcut);
-        var sessionTools=new Expander{Header="أدوات إضافية",Foreground=muted,Content=moreTools,Margin=new Thickness(4,0,3,0)};
-        quickMain.Children.Add(sessionTools);
-        var fastDialogue=new CheckBox{Content="حوار أسرع · تجريبي",IsChecked=controller.QuickDialogue,Margin=new Thickness(4,7,4,4),
+        CompactButton(sourceShortcut);sourceShortcut.Tag="quick-source-options";
+        // Keep secondary tools in the existing on-demand display options
+        // rather than adding a second footer-like section to quick setup.
+        extraDisplayTools?.Children.Add(sourceShortcut);
+        var fastDialogue=new CheckBox{Content="حوار أسرع · تجريبي",Tag="quick-fast-dialogue",IsChecked=controller.QuickDialogue,Margin=new Thickness(4,7,4,4),
             ToolTip="يقلّل انتظار ثبات نص الحوار فقط؛ لا يغيّر توقيت بقية البطاقات أو المحرك."};
         fastDialogue.Checked+=(_,_)=>controller.QuickDialogue=true;
         fastDialogue.Unchecked+=(_,_)=>controller.QuickDialogue=false;
@@ -720,7 +732,7 @@ public sealed class XboxTestWindow : Window
             Dispatcher.InvokeAsync(()=>fastDialogue.IsChecked=controller.QuickDialogue);};
         controller.PropertyChanged+=syncFast;
         Closed+=(_,_)=>controller.PropertyChanged-=syncFast;
-        moreTools.Children.Add(fastDialogue);
+        extraDisplayTools?.Children.Add(fastDialogue);
         bool? denseQuick=null;
         quickBody.SizeChanged+=(_,e)=>{
             bool dense=e.NewSize.Height<410||e.NewSize.Width<940;
@@ -733,7 +745,7 @@ public sealed class XboxTestWindow : Window
                 frame.Padding=new Thickness(dense?3:6);
                 frame.Margin=new Thickness(0,0,0,dense?4:6);
                 heading.Margin=dense?new Thickness(4,0,4,0):new Thickness(4,1,4,1);
-                value.Margin=new Thickness(4,0,4,dense?0:2);
+                value.Margin=new Thickness(4,0,4,1);
             }
         };
         var quickPage=new TabItem{Header="التشغيل السريع",Content=quickBody};
@@ -743,16 +755,16 @@ public sealed class XboxTestWindow : Window
             bool screenReady=controller.DesktopOnly||controller.TvClients>0||controller.DesktopOverlayEnabled;
             bool engineReady=engineTestPassed||HasSavedQuickEngine()||controller.Settings.Style.Appearance?.ReviewedOnly==true;
             var engineName=UsesDeepL?"DeepL":(engineChoice.SelectedItem as ComboBoxItem)?.Content?.ToString()?.Split('—')[0].Trim()??"المحرك المحفوظ";
-            string sourceHint=sourceReady?"جاهز · الصورة تصل":hasObservedFrame&&controller.IsRunning?"توقفت الصورة · تحقق من البث":"ناقص · افتح نافذة اللعبة";
+            string sourceHint=sourceReady?"الصورة تصل":hasObservedFrame&&controller.IsRunning?"توقفت الصورة":"بانتظار الصورة";
             bool probeNeedsReview=engineProbe is ProbeState.Rejected or ProbeState.Failed;
-            string engineHint=testingKey?"جارٍ الاختبار":probeNeedsReview?"راجع نتيجة الاختبار فوق":engineReady?"جاهز · يستخدم إعداداتك المحفوظة":"ناقص · اضبط المحرك";
-            string screenHint=controller.DesktopOnly?"جاهز · الكمبيوتر فقط":controller.TvClients>0?"جاهز · الشاشة متصلة":
-                controller.DesktopOverlayEnabled?"جاهز · طبقة الكمبيوتر":controller.Tv is not null?"بانتظار تطبيق Dex على التلفزيون":"ناقص · اربط الشاشة أو اختر الكمبيوتر";
+            string engineHint=testingKey?"جارٍ الاختبار":probeNeedsReview?"راجع الاختبار":engineReady?"جاهز":"بحاجة لضبط";
+            string screenHint=controller.DesktopOnly?"الكمبيوتر فقط":controller.TvClients>0?"الشاشة متصلة":
+                controller.DesktopOverlayEnabled?"طبقة الكمبيوتر":controller.Tv is not null?"بانتظار الشاشة":"لم تُربط شاشة";
             void SetStep(TextBlock line,string value,bool ready){line.Text=(ready?"✓  ":"")+value;line.Foreground=ready?stepReady:stepPending;}
             SetStep(quickInfo,sourceHint,sourceReady);
             SetStep(quickEngineState,engineName+" · "+engineHint,engineReady&&!testingKey&&!probeNeedsReview);
             SetStep(quickTvState,screenHint,screenReady);
-            quickReady.Text=controller.IsRunning?"الترجمة شغّالة":!sourceReady?"افتح نافذة اللعبة أولًا":testingKey?"جارٍ اختبار المحرك":probeNeedsReview?"راجع نتيجة اختبار المحرك فوق":!engineReady?"اضبط محرك الترجمة":!screenReady?screenHint:"جاهز للترجمة";
+            quickReady.Text=controller.IsRunning?"الترجمة شغّالة":!sourceReady?"افتح نافذة اللعبة أولًا":testingKey?"جارٍ اختبار المحرك":probeNeedsReview?"راجع نتيجة اختبار المحرك فوق":!engineReady?"اضبط محرك الترجمة":!screenReady?"اربط الشاشة أو اختر الكمبيوتر":"جاهز للترجمة";
             quickReady.Foreground=controller.IsRunning||sourceReady&&screenReady&&engineReady&&!testingKey&&!probeNeedsReview?stepReady:stepPending;
             quickEngineButton.IsEnabled=!testingKey;
 
@@ -781,12 +793,21 @@ public sealed class XboxTestWindow : Window
         var pages=new (string title,int index,bool appearance)[]{
             (firstRun?"إعداد أول مرة":"تشغيل سريع",5,false),("منطقة القراءة",2,false),("مظهر الترجمة",2,true),("النماذج",1,false),("الاتصال",3,false)};
         var nav=new List<Button>(); bool showingAppearance=false;
+        Button? preferences=null;
+        var railNeutral=Ink(23,38,53);var railSelected=Ink(24,61,49);var railSelectedEdge=Ink(83,147,117);
+        void SetRailSelected(Button item,bool selected){
+            item.Background=selected?railSelected:railNeutral;
+            item.Foreground=selected?mint:muted;
+            item.BorderBrush=selected?railSelectedEdge:edge;
+            System.Windows.Automation.AutomationProperties.SetItemStatus(item,selected?"الصفحة المحددة":"");
+        }
         void PaintNavigation(){
             for(int i=0;i<nav.Count;i++){
                 bool selected=pages[i].index==tabs.SelectedIndex&&(pages[i].index!=2||pages[i].appearance==showingAppearance);
-                nav[i].Background=selected?Ink(24,61,49):surface;nav[i].Foreground=selected?mint:muted;nav[i].BorderBrush=selected?Ink(83,147,117):surface;
+                SetRailSelected(nav[i],selected);
                 if(selected)pageName.Text=pages[i].title;
             }
+            if(preferences is not null)SetRailSelected(preferences,tabs.SelectedIndex==4);
             if(tabs.SelectedIndex==0)pageName.Text="مصدر اللعبة";
             if(tabs.SelectedIndex==4)pageName.Text="إعدادات التطبيق";
             if(readingEditor.IsExpandedPreview)pageName.Text="العرض المباشر";
@@ -808,14 +829,26 @@ public sealed class XboxTestWindow : Window
             flow.Visibility=compact||tabs.SelectedIndex==5?Visibility.Collapsed:Visibility.Visible;
             PaintNavigation();
         }
-        void RailIcon(Button target,string icon){
-            var text=new TextBlock{Text=target.Content?.ToString(),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(5,0,0,0)};
+        void StyleRailRow(Button target,string icon){
+            string title=target.Content?.ToString()??"";
+            var text=new TextBlock{Text=title,VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.NoWrap,
+                TextTrimming=TextTrimming.CharacterEllipsis,Margin=new Thickness(3,0,0,0),TextAlignment=TextAlignment.Right};
             var shape=new System.Windows.Shapes.Path{Data=Geometry.Parse(icon),StrokeThickness=1.4,Width=15,Height=15,
-                Stretch=Stretch.Uniform,VerticalAlignment=VerticalAlignment.Center};
+                Stretch=Stretch.Uniform,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
             shape.SetBinding(System.Windows.Shapes.Shape.StrokeProperty,new System.Windows.Data.Binding("Foreground"){Source=target});
-            var titlePanel=new StackPanel{Orientation=Orientation.Horizontal};titlePanel.Children.Add(shape);titlePanel.Children.Add(text);
-            System.Windows.Automation.AutomationProperties.SetName(target,text.Text);
+            // An identical fixed content grid keeps every leading icon and label
+            // aligned even when wording differs. The shared button template
+            // retains its keyboard-focus and hover affordance.
+            var titlePanel=new Grid{Tag="dex-rail-row-content",Width=116,FlowDirection=FlowDirection.RightToLeft};
+            titlePanel.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(20)});
+            titlePanel.ColumnDefinitions.Add(new ColumnDefinition());
+            titlePanel.Children.Add(shape);Grid.SetColumn(text,1);titlePanel.Children.Add(text);
+            System.Windows.Automation.AutomationProperties.SetName(target,title);
+            target.ToolTip=title;target.Uid="dex-rail-row";
             target.ContentTemplate=null;target.Content=titlePanel;
+            target.FontSize=13;target.Height=36;target.MinHeight=36;target.Padding=new Thickness(5,2,5,2);
+            target.Margin=new Thickness(1,2,1,2);target.BorderThickness=new Thickness(1);
+            SetRailSelected(target,false);
         }
         // The status strip and rail share the same navigation code. A shortcut
         // changes only the visible page, never starts the capture, engine or connection.
@@ -836,23 +869,26 @@ public sealed class XboxTestWindow : Window
         }
         foreach(var page in pages){
             var item=Button(page.title,()=>NavigatePage(page.index,page.appearance));
-            RailIcon(item,page.index switch{
+            StyleRailRow(item,page.index switch{
                 5=>"M6,3 L19,11 6,19 Z",
                 2 when page.appearance=>"M2,4 L20,4 20,16 2,16 Z M8,21 L14,21 M11,16 L11,21",
                 2=>"M3,8 L3,3 8,3 M14,3 L19,3 19,8 M19,14 L19,19 14,19 M8,19 L3,19 3,14 M7,11 L15,11",
                 1=>"M2,7 L11,2 20,7 11,12 Z M2,11 L11,16 20,11 M2,15 L11,20 20,15",
                 _=>"M8,5 L5,5 2,8 2,12 5,15 8,15 M14,5 L17,5 20,8 20,12 17,15 14,15 M7,10 L15,10"});
-            item.FontSize=13;item.MinHeight=37;item.Margin=new Thickness(1,3,1,3);rail.Children.Add(item);nav.Add(item);
+            item.Tag=page.index switch{5=>"dex-nav-quick",2 when page.appearance=>"dex-nav-appearance",2=>"dex-nav-reading",1=>"dex-nav-engine",_=>"dex-nav-connection"};
+            rail.Children.Add(item);nav.Add(item);
         }
-        var historyAction=Button("سجل الترجمات",OpenHistory);historyAction.Tag="dex-history-shortcut";rail.Children.Add(historyAction);
-        var guideAction=Button("الدليل والدعم",ShowActivationSteps);guideAction.Tag="dex-guide-support";rail.Children.Add(guideAction);
+        var historyAction=Button("سجل الترجمات",OpenHistory);historyAction.Tag="dex-history-shortcut";
+        StyleRailRow(historyAction,"M5,3 L19,3 19,21 5,21 Z M8,8 L16,8 M8,12 L16,12 M8,16 L14,16");rail.Children.Add(historyAction);
+        var guideAction=Button("الدليل والدعم",ShowActivationSteps);guideAction.Tag="dex-guide-support";
+        StyleRailRow(guideAction,"M12,2 A10,10 0 1 1 11.99,2 M9,8 C9,4 16,4 16,8 C16,11 12,11 12,14 M12,17 L12,18");rail.Children.Add(guideAction);
         var footer=new StackPanel();
         footer.Children.Add(new Separator{Margin=new Thickness(1,3,1,3),Background=edge});
-        var preferences=Button("الإعدادات",()=>tabs.SelectedIndex=4);
+        preferences=Button("الإعدادات",()=>NavigatePage(4));
         preferences.Tag="dex-settings-shortcut";
+        StyleRailRow(preferences,"M3,6 L21,6 M3,12 L21,12 M3,18 L21,18 M8,3 L8,9 M15,9 L15,15 M10,15 L10,21");
         System.Windows.Automation.AutomationProperties.SetName(preferences,"إعدادات التطبيق");
         footer.Children.Add(preferences);
-        foreach(var action in new[]{historyAction,guideAction,preferences}){action.MinHeight=34;action.FontSize=13;action.Padding=new Thickness(6,2,6,2);action.Margin=new Thickness(1,2,1,2);}
         DockPanel.SetDock(footer,Dock.Bottom);railBody.Children.Add(footer);
         railBody.Children.Add(new ScrollViewer{Content=rail,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
         readingEditor.ExpandedPreviewChanged+=SetCompact;
@@ -860,7 +896,7 @@ public sealed class XboxTestWindow : Window
         tabs.SelectedItem=quickPage;
         PaintNavigation();
         Grid.SetRow(workspace,2);shell.Children.Add(workspace);
-        var live=new StackPanel{Margin=new Thickness(8)};
+        var live=new StackPanel{Margin=new Thickness(4)};
         var states=new System.Windows.Controls.Primitives.UniformGrid{Rows=1,FlowDirection=FlowDirection.RightToLeft};
         var probeDetails=Label("",13);
         var probePopup=new System.Windows.Controls.Primitives.Popup{Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom,
@@ -911,11 +947,25 @@ public sealed class XboxTestWindow : Window
         if(!preview)Loaded+=(_,_)=>{watch.Start();previewWatch.Start();};
         Closed+=(_,_)=>{watch.Stop();previewWatch.Stop();};
         var diagnostics=new DockPanel();
-        var livePreview=new StackPanel();livePreview.Children.Add(timing);livePreview.Children.Add(Card(source));livePreview.Children.Add(Card(translated));
-        var details=new Expander{Header="تفاصيل الجلسة",MaxWidth=480,MinWidth=118,Content=new ScrollViewer{Content=livePreview,MaxHeight=160,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,PanningMode=PanningMode.VerticalOnly},IsExpanded=false,Foreground=Brushes.White};
+        status.FontSize=12;status.Margin=new Thickness(4,2,4,2);status.Tag="session-status-full";
+        // Detailed OCR/pipeline status stays intact, but routine diagnostics no
+        // longer duplicate the fixed top status strip and the quick setup steps.
+        var livePreview=new StackPanel();livePreview.Children.Add(status);livePreview.Children.Add(timing);livePreview.Children.Add(Card(source));livePreview.Children.Add(Card(translated));
+        var details=new Expander{Tag="session-details",Header="تفاصيل الجلسة",MaxWidth=480,MinWidth=118,Content=new ScrollViewer{Content=livePreview,MaxHeight=160,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,PanningMode=PanningMode.VerticalOnly},IsExpanded=false,Foreground=Brushes.White};
         DockPanel.SetDock(details,Dock.Left);diagnostics.Children.Add(details);
-        status.FontSize=12;status.Margin=new Thickness(4,2,4,2);
-        diagnostics.Children.Add(new ScrollViewer{Content=status,MaxHeight=30,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+        var sessionSummary=new TextBlock{Tag="session-status-summary",FontSize=12,TextWrapping=TextWrapping.NoWrap,TextTrimming=TextTrimming.CharacterEllipsis,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(4,1,4,1)};
+        void RefreshSessionSummary(){
+            string text=status.Text;
+            bool routine=string.IsNullOrWhiteSpace(text)||text=="متوقف"||text=="جاهز — افتح مصدر اللعبة أولًا."||
+                (!controller.OcrMissing&&controller.IsRunning&&controller.TranslatorStatus==TranslatorStatus.Ready&&text.StartsWith("الترجمة تعمل — ",StringComparison.Ordinal));
+            sessionSummary.Text=text;sessionSummary.ToolTip=text;
+            sessionSummary.Visibility=routine?Visibility.Collapsed:Visibility.Visible;
+        }
+        var statusDescriptor=DependencyPropertyDescriptor.FromProperty(TextBlock.TextProperty,typeof(TextBlock));
+        EventHandler statusChanged=(_,_)=>RefreshSessionSummary();
+        statusDescriptor.AddValueChanged(status,statusChanged);Closed+=(_,_)=>statusDescriptor.RemoveValueChanged(status,statusChanged);
+        RefreshSessionSummary();
+        diagnostics.Children.Add(sessionSummary);
         live.Children.Add(diagnostics);
         var statusHeader=Surface(states,3);statusHeader.Margin=new Thickness(0,4,0,0);
         topBar.Children.Add(statusHeader);

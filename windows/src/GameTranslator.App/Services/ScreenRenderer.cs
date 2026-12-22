@@ -217,10 +217,52 @@ public static class ScreenRenderer
                     if(!settings.IsVisible||button.Height<30||button.Top<nav.Top||button.Bottom>nav.Bottom-1)
                         throw new InvalidOperationException($"Review case {name}: settings was clipped in the navigation rail.");
                 }
+                if(name is "02-first-run" or "08-quick-compact" or "06-settings" or "17-update-compact"){
+                    var rail=Tagged("dex-navigation-frame");
+                    var rows=LogicalElements(rail).OfType<System.Windows.Controls.Button>().Where(b=>b.Uid=="dex-rail-row").ToArray();
+                    if(rows.Length!=8)throw new InvalidOperationException($"Review case {name}: all page and utility rail rows should share one style.");
+                    var selected=rows.Where(b=>b.Background is SolidColorBrush brush&&brush.Color==Color.FromRgb(24,61,49)).ToArray();
+                    string expected=index==4?"dex-settings-shortcut":"dex-nav-quick";
+                    if(selected.Length!=1||!Equals(selected[0].Tag,expected))
+                        throw new InvalidOperationException($"Review case {name}: only the selected page should use the mint navigation treatment.");
+                    foreach(var row in rows){
+                        if(!row.IsVisible||!row.Focusable||row.Height!=36||row.Padding!=rows[0].Padding||row.Margin!=rows[0].Margin||
+                           row.BorderThickness!=rows[0].BorderThickness||Math.Abs(Bounds(row).Height-36)>2||
+                           string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetName(row)))
+                            throw new InvalidOperationException($"Review case {name}: navigation row {row.Tag} is inconsistent or inaccessible.");
+                        if(row.Content is not System.Windows.Controls.Grid iconGrid||iconGrid.Width!=116||iconGrid.ColumnDefinitions.Count!=2||
+                           iconGrid.Children.OfType<System.Windows.Shapes.Path>().SingleOrDefault() is not { Width:15, Height:15 })
+                            throw new InvalidOperationException($"Review case {name}: navigation icon alignment differs in {row.Tag}.");
+                        if(!ReferenceEquals(row,selected[0])&&
+                           (row.Background is not SolidColorBrush neutral||neutral.Color!=Color.FromRgb(23,38,53)||
+                            row.BorderBrush is not SolidColorBrush border||border.Color!=Color.FromRgb(40,57,73)))
+                            throw new InvalidOperationException($"Review case {name}: utility or inactive page {row.Tag} is styled differently.");
+                    }
+                }
                 var workspaceStatus=Bounds(Tagged("connection-status"));
                 if(workspaceStatus.Bottom>Bounds(tabs).Top+1)
                     throw new InvalidOperationException($"Review case {name}: connection status is not above the workspace.");
                 if(index==5){
+                    var stageCards=LogicalElements(grid).OfType<System.Windows.Controls.Border>().Where(e=>Equals(e.Tag,"quick-stage-card")).ToArray();
+                    if(stageCards.Length!=3||stageCards.Any(card=>card.Padding!=stageCards[0].Padding||card.Margin!=stageCards[0].Margin||
+                        Math.Abs(Bounds(card).Width-Bounds(stageCards[0]).Width)>2))
+                        throw new InvalidOperationException($"Review case {name}: the three setup card surfaces must share spacing and width.");
+                    var setupActions=new[]{"quick-open-source","quick-engine-test","quick-engine-settings","quick-pair-screen","quick-test-screen"}
+                        .Select(tag=>(System.Windows.Controls.Button)Tagged(tag)).ToArray();
+                    foreach(var action in setupActions){
+                        if(action.Uid=="dex-primary"||action.MinHeight!=34||action.MinWidth!=146||action.Margin!=setupActions[0].Margin||
+                           action.Padding!=setupActions[0].Padding||action.Background is not SolidColorBrush fill||fill.Color!=Color.FromRgb(23,38,53))
+                            throw new InvalidOperationException($"Review case {name}: secondary setup control {action.Tag} is inconsistent.");
+                    }
+                    if(Tagged("translation-start").Uid!="dex-primary"||((System.Windows.Controls.ComboBox)Tagged("quick-source-kind")).MinHeight!=34)
+                        throw new InvalidOperationException($"Review case {name}: primary and secondary controls lost their hierarchy.");
+                    var stageHeaders=LogicalElements(grid).Where(e=>Equals(e.Tag,"quick-stage-header")).ToArray();
+                    if(stageHeaders.Length!=3||stageHeaders.Any(e=>!e.IsVisible||Bounds(e).Height>58))
+                        throw new InvalidOperationException($"Review case {name}: the three quick setup stage headers should stay compact.");
+                    var extraTools=Tagged("quick-extra-tools");
+                    foreach(var tag in new[]{"quick-source-options","quick-fast-dialogue","quick-desktop-overlay","quick-other-tv"})
+                        if(!LogicalElements(extraTools).Any(e=>Equals(e.Tag,tag)))
+                            throw new InvalidOperationException($"Review case {name}: extra tool {tag} must remain available under display options.");
                     AssertSeparate("quick-action-column","quick-session-column");
                     var quickPreview=Tagged("quick-preview-well");
                     if(!quickPreview.IsVisible||Bounds(quickPreview).Width<120)
@@ -420,7 +462,25 @@ public static class ScreenRenderer
                     }finally{closeGuide.Stop();}
                     if(!sawSupport||guideFailure is not null)throw new InvalidOperationException("Help support tab did not open correctly.",guideFailure);
                 }
+                if(name is "02-first-run" or "08-quick-compact" or "06-settings" or "17-update-compact"){
+                    var details=(System.Windows.Controls.Expander)Tagged("session-details");
+                    var fullStatus=(System.Windows.Controls.TextBlock)Tagged("session-status-full");
+                    var summary=(System.Windows.Controls.TextBlock)Tagged("session-status-summary");
+                    var originalText=fullStatus.Text;
+                    fullStatus.Text="متوقف";window.UpdateLayout();
+                    if(details.IsExpanded||summary.Visibility!=Visibility.Collapsed)
+                        throw new InvalidOperationException("Idle session text should not crowd the collapsed details bar.");
+                    const string sampleWarning="أوقف الترجمة قبل تغيير المصدر.";
+                    fullStatus.Text=sampleWarning;window.UpdateLayout();
+                    if(!summary.IsVisible||summary.Text!=sampleWarning||!Equals(summary.ToolTip,sampleWarning))
+                        throw new InvalidOperationException("Actionable session messages must remain visible and accessible.");
+                    details.IsExpanded=true;window.UpdateLayout();
+                    if(!fullStatus.IsVisible||fullStatus.Text!=sampleWarning)
+                        throw new InvalidOperationException("Full session diagnostics must remain accessible on demand.");
+                    details.IsExpanded=false;fullStatus.Text=originalText;window.UpdateLayout();
+                }
                 if(name is "06-settings" or "17-update-compact"){
+                    AssertSeparate("update-installed-version","update-channel-status");
                     AssertSeparate("update-main-card","update-options-card");
                     AssertSeparate("update-options-card","update-recovery-card");
                     var version=(System.Windows.Controls.TextBlock)Tagged("update-installed-version");
@@ -432,6 +492,16 @@ public static class ScreenRenderer
                         ancestor=VisualTreeHelper.GetParent(ancestor);
                     if(ancestor is not System.Windows.Controls.ScrollViewer scroll)
                         throw new InvalidOperationException("Update actions must be accessible in a scrollable page.");
+                    if(!((System.Windows.Controls.TextBlock)Tagged("restore-data-note")).Text.Contains("المفاتيح",StringComparison.Ordinal))
+                        throw new InvalidOperationException("Restore must retain the user-data safety explanation.");
+                    if(name=="06-settings"){
+                        var viewport=Bounds(scroll);
+                        foreach(var tag in new[]{"restore-data-note","restore-previous-action"}){
+                            var pos=Bounds(Tagged(tag));
+                            if(pos.Top<viewport.Top-2||pos.Bottom>viewport.Bottom+2)
+                                throw new InvalidOperationException("Primary recovery information should fit without scrolling on the normal update page.");
+                        }
+                    }
                     void AssertReachable(string tag){
                         var action=Tagged(tag);
                         action.BringIntoView();window.UpdateLayout();
@@ -703,13 +773,23 @@ public static class ScreenRenderer
         window.Close();
     }
 
+    // Screenshot fixtures only. RFC 5737 TEST-NET-1 addresses are reserved for
+    // documentation, not real devices. These services return fabricated records
+    // without authenticating, pairing, opening a stream or using device data.
+    private const string DemoConsoleAddress="192.0.2.20";
+    private const string DemoConsoleName="DEMO-PS5";
+    private const string DemoTvAddress="192.0.2.30";
+    private const string DemoTvName="[LG] DEMO webOS TV";
+    private const string DemoAuthPlaceholder="DEMO-ONLY-NOT-A-CREDENTIAL";
+
     private sealed class DemoServices : IAppServices
     {
         public ITranslationModel Translation { get; } = new DemoTranslation();
-        public Task<IReadOnlyList<ConsoleInfo>> DiscoverConsolesAsync() => Task.FromResult<IReadOnlyList<ConsoleInfo>>([new("192.168.1.20", "PS5-123", true)]);
+        public Task<IReadOnlyList<ConsoleInfo>> DiscoverConsolesAsync() => Task.FromResult<IReadOnlyList<ConsoleInfo>>([new(DemoConsoleAddress, DemoConsoleName, true)]);
+        // Zero-filled bytes represent an inert account-shaped fixture, not an actual account.
         public Task<byte[]> AccountIdFromRedirectAsync(Uri redirect) => Task.FromResult(new byte[8]);
         public Task<RegisteredConsole> RegisterAsync(string host, byte[] accountId, uint pin) => throw new NotSupportedException();
-        public Task<IReadOnlyList<LgTv>> DiscoverTvsAsync() => Task.FromResult<IReadOnlyList<LgTv>>([new("[LG] webOS TV", "192.168.1.30")]);
+        public Task<IReadOnlyList<LgTv>> DiscoverTvsAsync() => Task.FromResult<IReadOnlyList<LgTv>>([new(DemoTvName, DemoTvAddress)]);
         public Task<TvPairing> PairTvAsync(LgTv tv, string? key, string server) => throw new NotSupportedException();
         public IStreamSession MakeStream(RegisteredConsole? console, byte[]? accountId, UserSettings? settings = null) => throw new NotSupportedException();
         public IKeeper MakeKeeper(LgTv tv, string? key, IReadOnlyDictionary<string, string> parameters, Func<bool> appConnected, Action<LgTv> onMoved) => throw new NotSupportedException();
@@ -739,7 +819,16 @@ public static class ScreenRenderer
     private sealed class DemoStore : IAppStore
     {
         private readonly Dictionary<string,object?> values=new();
-        public DemoStore(bool ready){if(!ready)return;values[StoreKeys.AccountId]=new byte[8];values[StoreKeys.Console]=new RegisteredConsole("192.168.1.20","PS5-123",new byte[16],new byte[16]);values[StoreKeys.Tv]=new LgTv("[LG] webOS TV","192.168.1.30");values[StoreKeys.TvKey]="key";}
+        public DemoStore(bool ready)
+        {
+            if(!ready)return;
+            // Shape-only, all-zero byte arrays and a plainly inert placeholder
+            // let the fixture display saved-device UI; no real credentials exist.
+            values[StoreKeys.AccountId]=new byte[8];
+            values[StoreKeys.Console]=new RegisteredConsole(DemoConsoleAddress,DemoConsoleName,new byte[16],new byte[16]);
+            values[StoreKeys.Tv]=new LgTv(DemoTvName,DemoTvAddress);
+            values[StoreKeys.TvKey]=DemoAuthPlaceholder;
+        }
         public void Save<T>(string key,T value)=>values[key]=value;
         public T? Load<T>(string key)=>values.TryGetValue(key,out var value)?(T?)value:default;
         public void Remove(string key)=>values.Remove(key);
