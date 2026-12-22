@@ -1,6 +1,6 @@
 {
   "format": "arabic-games-reviewed-v1",
-  "revision": 14,
+  "revision": 15,
   "source": "en",
   "target": "ar",
   "entries": [
@@ -2635,6 +2635,2022 @@
       "arabic": "الحارس: لقد وصلت بعيدًا يا صديقي!",
       "reviewed": true,
       "reason": "Reviewed from the 0.5.22 comparison logs or the map screenshot."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "PHOTO STUDIO",
+      "arabic": "استوديو التصوير",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Okay, pull over and stay there asshole!",
+      "arabic": "لوسيا: حسنًا، توقّف على جانب الطريق وابقَ هناك، أيها الأحمق!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Move! Some of us know where we're going!",
+      "arabic": "لوسيا: ابتعد عن الطريق! هناك من يعرف إلى أين يذهب!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Hey, over here!",
+      "arabic": "لوسيا: مهلاً، هنا!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Yo, learn to drive!",
+      "arabic": "لوسيا: يا هذا، تعلّم القيادة!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: You good?",
+      "arabic": "جيسون: كل شيء بخير؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Local: Uh-huh!",
+      "arabic": "أحد السكان: أجل!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Local: What the hell was that?",
+      "arabic": "أحد السكان: ما هذا بحق الجحيم؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Locals: Whatever! No brunch for you, then.",
+      "arabic": "السكان: كما تشاء! لا فطور متأخر لك إذًا.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Locals: You're a model, right? You ever do real estate listings? Seeing you would make someone drop ten mil easy.",
+      "arabic": "السكان: أنتِ عارضة أزياء، أليس كذلك؟ هل سبق أن ظهرتِ في إعلانات عقارية؟ يكفي أن يراكِ أحدهم لينفق عشرة ملايين بكل سهولة.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Hey, you guys!",
+      "arabic": "لوسيا: مرحبًا يا جماعة!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Oop, accident!",
+      "arabic": "لوسيا: أوه، حادث!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: So what? What you wanna do?",
+      "arabic": "لوسيا: وماذا في ذلك؟ ماذا تريد أن تفعل؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: That thing still go? Shit.",
+      "arabic": "لوسيا: أما زال هذا الشيء يتحرّك؟ تبًّا.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: What the fuck are you driving?",
+      "arabic": "لوسيا: ما هذه المركبة اللعينة التي تقودها؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: You two get it.",
+      "arabic": "لوسيا: أنتما تفهمان قصدي.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bartender: What do you want, babe?",
+      "arabic": "النادل: ماذا أقدّم لك، يا عسل؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Local: Fuck!",
+      "arabic": "أحد السكان: تبًّا!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Locals: Yes, hi, over here gorgeous!",
+      "arabic": "السكان: أجل، مرحبًا! من هنا، أيتها الجميلة!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "BACK",
+      "arabic": "رجوع",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "MODS",
+      "arabic": "التعديلات",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "EXIT",
+      "arabic": "خروج",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "CLOSE MENU",
+      "arabic": "إغلاق القائمة",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "You can't enter Pegassi Residences while wanted. Come back when it's safe.",
+      "arabic": "لا يمكنك دخول مساكن بيغاسي وأنت مطلوب للشرطة. عُد عندما يصبح الوضع آمنًا.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "MEET WITH ABE Head to Abe's office to finalize the details of your legal deal. Once you sign, there's no going back.",
+      "arabic": "لقاء آيب — توجّه إلى مكتبه لوضع اللمسات الأخيرة على اتفاقك القانوني. بعد التوقيع، لن يكون هناك مجال للتراجع.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "You can't enter Pegassi Residences with a disturbance nearby. Come back when it's safe.",
+      "arabic": "لا يمكنك دخول مساكن بيغاسي في ظلّ الاضطراب القريب. عُد عندما يصبح الوضع آمنًا.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Hang on",
+      "arabic": "لحظة، انتظر.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: Alright, human sibling. Lemme tell you 'bout the first time I ever saw an alien.",
+      "arabic": "باد: حسنًا، يا شقيقي البشري. دعني أخبرك عن المرة الأولى التي رأيت فيها كائنًا فضائيًا.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Hey, yo, that put me to sleep hard, bro.",
+      "arabic": "لوسيا: يا رجل، غلبني النوم تمامًا بسبب ذلك.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Just enjoyin the view from our penthouse. wyd?",
+      "arabic": "أستمتع بمنظر شقتنا الفاخرة. ماذا تفعل؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Messages",
+      "arabic": "الرسائل",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Moses is after a few specific vehicles and will pay extra for them",
+      "arabic": "يريد موسى مركبات محددة، وسيدفع مبلغًا إضافيًا مقابلها.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Almost there!",
+      "arabic": "أوشكت على الوصول!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia only",
+      "arabic": "لوسيا فقط",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: People don't talk to each other anymore.",
+      "arabic": "لوسيا: لم يعد الناس يتحدّثون مع بعضهم.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Almost there",
+      "arabic": "أوشكت على الوصول.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Body Armor",
+      "arabic": "الدرع الواقي",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: Alright, back on it!",
+      "arabic": "باد: حسنًا، لنعد إلى ما كنّا عليه!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: I'd be a pet. To one of them, I mean.",
+      "arabic": "باد: سأقبل أن أكون حيوانًا أليفًا. أقصد لدى أحدهم.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: Like, if they just want something low commitment until they take full physical form?",
+      "arabic": "باد: مثلاً، لو أرادوا رفيقًا لا يتطلب التزامًا كبيرًا إلى أن يتجسّدوا بالكامل؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: Oh well, see you around then.",
+      "arabic": "باد: حسنًا، إلى اللقاء إذًا.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: Yeah... But then? I was young. Inexperienced.",
+      "arabic": "باد: أجل... لكنني كنت صغير السن، قليل الخبرة وقتها.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "COMPLETED",
+      "arabic": "مكتمل",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: So... What ya doing out here?",
+      "arabic": "لوسيا: إذًا... ما الذي أتى بك إلى هنا؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "No Fall Damage",
+      "arabic": "بلا ضرر من السقوط",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "On that fateful day, our very own Hannah Garcia reported live from the scene.",
+      "arabic": "في ذلك اليوم المشؤوم، نقلت مراسلتنا هانا غارسيا الأحداث مباشرة من الموقع.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "PHOTO",
+      "arabic": "صورة",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Parachute",
+      "arabic": "مظلّة",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Raise Heat Level",
+      "arabic": "رفع مستوى الملاحقة",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Raise Wanted Level",
+      "arabic": "رفع مستوى المطلوبية",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "STEAL VEHICLES FOR MOSES Moses is after a few specific vehicles and will pay extra for them",
+      "arabic": "اسرق مركبات لموسى — يريد مركبات محدّدة، وسيدفع مبلغًا إضافيًا مقابلها.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Sup? You good?",
+      "arabic": "ما الأخبار؟ كل شيء بخير؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Tommy ran out in the rain",
+      "arabic": "اندفع تومي إلى الخارج تحت المطر.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Unlimited Focus",
+      "arabic": "تركيز غير محدود",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "VICE CITY POLICE",
+      "arabic": "شرطة فايس سيتي",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "ADD MARKER",
+      "arabic": "إضافة علامة",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Head to Abe's office to finalize the details of your legal deal. Once you sign there's no going back.",
+      "arabic": "توجّه إلى مكتب آيب لوضع اللمسات الأخيرة على اتفاقك القانوني. بعد التوقيع، لن يكون هناك مجال للتراجع.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "MEET WITH THE DODOS CONTACT",
+      "arabic": "لقاء جهة الاتصال التابعة للدودوس",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Repair Vehicle",
+      "arabic": "إصلاح المركبة",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "SET DESTINATION",
+      "arabic": "تحديد الوجهة",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "SPEAK TO YASMANI FOR WORK",
+      "arabic": "التحدّث إلى ياسماني بشأن عمل",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Cop: Oh damn! Hey! Stop! You can't do that!",
+      "arabic": "الشرطي: تبًّا! يا هذا! توقّف! لا يمكنك فعل ذلك!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Cops: You lost 'em? Fucking dumbasses!",
+      "arabic": "رجال الشرطة: هل فقدتم أثرهم؟ أيها الأغبياء اللعينون!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Alright, I'm done.",
+      "arabic": "جيسون: حسنًا، لقد اكتفيت.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: This your first time driving!?",
+      "arabic": "جيسون: أهذه أول مرة تقود فيها؟!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Yo.",
+      "arabic": "جيسون: مرحبًا.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Local: Agh, shit! You fucked up for real!",
+      "arabic": "أحد السكان: آه، تبًّا! لقد أوقعت نفسك في ورطة حقيقية!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Local: Piece of shit.",
+      "arabic": "أحد السكان: يا لك من حثالة.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Local: What's wrong wit'chu, lady? Your fuckin' brain fried?",
+      "arabic": "أحد السكان: ما خطبكِ يا سيدتي؟ هل فقدتِ عقلكِ؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Local: Why me! Leave me alone!",
+      "arabic": "أحد السكان: لماذا أنا؟! اتركوني وشأني!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Local: You tryin' to throw down? I'm so fuckin' fast! Let's go!",
+      "arabic": "أحد السكان: هل تبحث عن شجار؟ أنا سريع للغاية! هيا!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia only The Dodos need your help on their biggest mission yet.Meet a contact at Emerald Springs.",
+      "arabic": "لوسيا فقط — يحتاج الدودوس إلى مساعدتك في أكبر مهماتهم حتى الآن. التَقِ بجهة اتصال في إيميرالد سبرينغز.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Don't try to play it cool. You're not cool.",
+      "arabic": "لوسيا: لا تتظاهر بالروعة. أنت لست كذلك.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Hey!",
+      "arabic": "لوسيا: مهلاً!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Hey, don't go!",
+      "arabic": "لوسيا: مهلاً، لا تذهب!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Hey, you.",
+      "arabic": "لوسيا: يا هذا.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Shut your mouth.",
+      "arabic": "لوسيا: اصمت.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "MEET WITH THE DODOS CONTACT Lucia only The Dodos need your help on their biggest mission yet. Meet a contact at Emerald Springs.",
+      "arabic": "لقاء جهة اتصال الدودوس — لوسيا فقط. يحتاج الدودوس إلى مساعدتك في أكبر مهماتهم حتى الآن. التَقِ بجهة اتصال في إيميرالد سبرينغز.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Not Much",
+      "arabic": "لا شيء يُذكر.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "RAISE WANTED LEVEL Raises your wanted level across the map. To unlock: Lose a 3-star wanted level 50 times.",
+      "arabic": "رفع مستوى المطلوبية — يزيد مستوى مطاردتك في جميع أنحاء الخريطة. لفتح الميزة، أفلت من مطاردة بثلاث نجوم 50 مرة.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Shit. I'm ready for that. Glad you both made it Out safe",
+      "arabic": "تبًّا، أنا مستعد لذلك. يسعدني أنكما خرجتما سالمَين.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Suggested",
+      "arabic": "مقترح",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Tourists: Beautiful, beautiful, beautiful.. Is that your name? Can I call you that? I think I'm going to call you that.",
+      "arabic": "السياح: جميلة، جميلة، جميلة... أهذا اسمكِ؟ هل أناديكِ بذلك؟ أظن أنني سأفعل.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Tourists: Don't touch me, I ain't scared of you!",
+      "arabic": "السياح: لا تلمسني، فأنا لا أخاف منك!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Tourists: Should've known you were a tease. You're just like my wife.",
+      "arabic": "السياح: كان عليّ أن أعرف أنكِ تتلاعبين بالمشاعر. أنتِ مثل زوجتي تمامًا.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Tourists: Well, I'm not sticking around for the cops to show up. They're on my ass for some light fraud.",
+      "arabic": "السياح: لن أبقى حتى تصل الشرطة. إنهم يلاحقونني بسبب احتيال بسيط.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Tourists: Whoa, can you watch the hell out?",
+      "arabic": "السياح: مهلاً، انتبه لما تفعله بحق الجحيم!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "ZOOM",
+      "arabic": "تكبير وتصغير",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bartender: What can I get started for you?",
+      "arabic": "النادل: ماذا أقدّم لك؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: Appreciate the company.",
+      "arabic": "باد: أشكرك على صحبتك.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: But what bouts you? You're plugged into the vibrations.",
+      "arabic": "باد: وماذا عنك؟ أنت أيضًا على اتصال بهذه الذبذبات.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: Don't even get me started. But out here's just as crazy as that place.",
+      "arabic": "باد: لا تفتح هذا الموضوع، لكن الجنون هنا لا يقلّ عما في ذلك المكان.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: Fine. Friends with intergalactic benefits? Fine. I'm down.",
+      "arabic": "باد: حسنًا. صداقة بمزايا بين المجرات؟ اتفقنا، أنا موافق.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: Fuckin', sign me up!",
+      "arabic": "باد: تبًّا، احسبوني معكم!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: Get my collar on! Get me in my crate!",
+      "arabic": "باد: ضعوا الطوق حول عنقي! وأدخلوني إلى قفصي!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: Goes to show, that's the kinda powers these beings possess.",
+      "arabic": "باد: وهذا يوضح مدى قدرات تلك الكائنات.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: Guess nothing ain't gonna happen tonight.",
+      "arabic": "باد: يبدو أن شيئًا لن يحدث الليلة.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: Guess they ain't coming tonight. Maybe next time.",
+      "arabic": "باد: يبدو أنهم لن يأتوا الليلة. ربما في المرة القادمة.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: Hey, them beers in the cooler are all yours.",
+      "arabic": "باد: اسمع، كل البيرة الموجودة في صندوق التبريد لك.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: I bet you seen some weird shit too, huh?",
+      "arabic": "باد: أراهن أنك رأيت أشياء غريبة أيضًا، أليس كذلك؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: I was right over there, right there!",
+      "arabic": "باد: كنت هناك بالضبط، هناك!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: I'm just gonna hang here, let em speak to me if they wanna. Appreciate the company though.",
+      "arabic": "باد: سأبقى هنا، وأدعهم يتواصلون معي إن أرادوا. أشكرك على صحبتك على أيّ حال.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: I've been constipated ever since.",
+      "arabic": "باد: وأنا أعاني من الإمساك منذ ذلك الحين.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: Just droppin' a dook, and suddenly there it is in front of me.",
+      "arabic": "باد: كنت أقضي حاجتي، وفجأة ظهر أمامي.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: Then you know, friend. You know. You know! That's the way to live.",
+      "arabic": "باد: إذًا أنت تدرك ذلك يا صديقي. تدركه حقًّا! هكذا ينبغي أن نعيش.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: Would you be a pet?",
+      "arabic": "باد: هل تقبل أن تكون حيوانًا أليفًا؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: Yeah... Yeah that's it for tonight, I reckon! Let's pack it up!",
+      "arabic": "باد: أجل... أجل، أظن أن هذا يكفي الليلة! لننهِ الأمر.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: You know what I mean, human sibling?",
+      "arabic": "باد: أتفهم ما أعنيه، يا شقيقي البشري؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: You know?",
+      "arabic": "باد: أتفهمني؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: kinda lonely, so interspacial relationships is all good by me.",
+      "arabic": "باد: أشعر بالوحدة بعض الشيء، لذا لا أمانع إقامة علاقات عبر الفضاء.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "BACK SELECT",
+      "arabic": "رجوع · اختيار",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "SELECT BACK",
+      "arabic": "اختيار · رجوع",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "2D VIEW ADD MARKER SET DESTINATION CLOSE MENU",
+      "arabic": "عرض ثنائي الأبعاد · إضافة علامة · تحديد الوجهة · إغلاق القائمة",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "2D VIEW ADD MARKER SET DESTINATION EXIT",
+      "arabic": "عرض ثنائي الأبعاد · إضافة علامة · تحديد الوجهة · خروج",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "SCROLL SEND BACK",
+      "arabic": "تمرير · إرسال · رجوع",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "2D VIEW ADD MARKER CLOSE MENU",
+      "arabic": "عرض ثنائي الأبعاد · إضافة علامة · إغلاق القائمة",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "BOBARU",
+      "arabic": "تكبير وتصغير · خروج",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "SELECT EXIT",
+      "arabic": "اختيار · خروج",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "EXIT SELECT",
+      "arabic": "خروج · اختيار",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "SET DESTINATION CLOSE MENU",
+      "arabic": "تحديد الوجهة · إغلاق القائمة",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "BACK SELECT PHOTO STUDIO",
+      "arabic": "رجوع · اختيار · استوديو التصوير",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "SCROLL SEND EXIT",
+      "arabic": "تمرير · إرسال · خروج",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "ADD MARKER SET DESTINATION CLOSE MENU",
+      "arabic": "إضافة علامة · تحديد الوجهة · إغلاق القائمة",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "ADD MARKER CLOSE MENU",
+      "arabic": "إضافة علامة · إغلاق القائمة",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "ADD MARKER SET DESTINATION EXIT",
+      "arabic": "إضافة علامة · تحديد الوجهة · خروج",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "2D VIEW ADD MARKER SET DESTINATION",
+      "arabic": "عرض ثنائي الأبعاد · إضافة علامة · تحديد الوجهة",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "SCROLL BACK",
+      "arabic": "تمرير · رجوع",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "SCROLL EXIT",
+      "arabic": "تمرير · خروج",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "2D VIEW ADD MARKER EXIT",
+      "arabic": "عرض ثنائي الأبعاد · إضافة علامة · خروج",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "SEND BACK",
+      "arabic": "إرسال · رجوع",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "SET DESTINATION EXIT",
+      "arabic": "تحديد الوجهة · خروج",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "ADD MARKER EXIT",
+      "arabic": "إضافة علامة · خروج",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "SELECT BACK PHOTO STUDIO",
+      "arabic": "اختيار · رجوع · استوديو التصوير",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "2D VIEW SET DESTINATION EXIT",
+      "arabic": "عرض ثنائي الأبعاد · تحديد الوجهة · خروج",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "ADD MARKER SET DESTINATION",
+      "arabic": "إضافة علامة · تحديد الوجهة",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "SELL VALUE COST TO REGISTER",
+      "arabic": "قيمة البيع · تكلفة التسجيل",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "TRACKER SELL VALUE COST TO REGISTER",
+      "arabic": "جهاز التتبّع · قيمة البيع · تكلفة التسجيل",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: they could be anywhere.",
+      "arabic": "باد: قد يكونون في أي مكان.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: they could be anywhere..",
+      "arabic": "باد: قد يكونون في أي مكان...",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "CANCEL",
+      "arabic": "إلغاء",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Check In",
+      "arabic": "تسجيل الوصول",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Driver: We're here!",
+      "arabic": "السائق: وصلنا!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Alright. Now what?",
+      "arabic": "جيسون: حسنًا، وماذا الآن؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Appreciate it.",
+      "arabic": "جيسون: أشكرك.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Mm...",
+      "arabic": "جيسون: هممم...",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Mornin'.",
+      "arabic": "جيسون: صباح الخير.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Yeah, for sure.",
+      "arabic": "جيسون: أجل، بالتأكيد.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Yo, mami, you wanna hang out?",
+      "arabic": "جيسون: مرحبًا يا جميلة، هل تودّين الخروج معي؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Yo, you better be drunk.",
+      "arabic": "جيسون: يا هذا، آمل أنك ثمل فعلًا.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Yup.",
+      "arabic": "جيسون: أجل.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Local: Come on, move!",
+      "arabic": "أحد السكان: هيا، تحرّك!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Local: There's actually a procedure you can get where they put a brain in your fucking head. Sign up for it.",
+      "arabic": "أحد السكان: على فكرة، هناك عملية يزرعون فيها دماغًا في رأسك اللعين. احجز موعدًا لها.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Local: What it do, baby boo?",
+      "arabic": "أحد السكان: ما الأخبار، يا عسل؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Local: Which one of y'all ordered a RydeMe?",
+      "arabic": "أحد السكان: أيّكم طلب سيارة من رايد مي؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Locals: Fuck you!",
+      "arabic": "السكان: تبًّا لك!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Locals: Leave us alone! We're good people!",
+      "arabic": "السكان: دعونا وشأننا! نحن أناس طيبون!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Locals: Ooh! Hey, mamacita!",
+      "arabic": "السكان: أوه! مرحبًا، يا جميلة!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Locals: Stop! Now!",
+      "arabic": "السكان: توقّف! حالًا!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Locals: Uh, hey.",
+      "arabic": "السكان: آه، مرحبًا.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: 'Kay, bye..",
+      "arabic": "لوسيا: حسنًا، إلى اللقاء...",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Area 69, huh? Like in San Andreas? Yeah. You uh, you believe in all that stuff?",
+      "arabic": "لوسيا: المنطقة 69، أليس كذلك؟ كما في سان أندرياس؟ أجل. هل تصدّق كل تلك الأمور؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Cool.",
+      "arabic": "لوسيا: رائع.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Hey, what's good?",
+      "arabic": "لوسيا: مرحبًا، ما الأخبار؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: I'm gonna give this a try.",
+      "arabic": "لوسيا: سأجرّب هذا.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Man, I've seen a load of weird shit...",
+      "arabic": "لوسيا: يا رجل، رأيت الكثير من الأمور الغريبة...",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Might as well be friendly, huh?",
+      "arabic": "لوسيا: لا ضرر في أن نكون ودودين، أليس كذلك؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: My God..",
+      "arabic": "لوسيا: يا إلهي...",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Okay.",
+      "arabic": "لوسيا: حسنًا.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Ugh, so gray out there today.",
+      "arabic": "لوسيا: أفّ، السماء ملبّدة بالغيوم اليوم.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Uh, yeah. I'm down. Swing by, pick me up.",
+      "arabic": "لوسيا: أجل، أنا موافقة. مرّ عليّ واصطحبني.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Wanna grab a drink?",
+      "arabic": "لوسيا: هل تودّ أن نذهب لاحتساء مشروب؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: Yeah.. totally.",
+      "arabic": "لوسيا: أجل... بالتأكيد.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: You calling it quits?",
+      "arabic": "لوسيا: هل ستكتفي بهذا القدر؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Lucia: You pick.",
+      "arabic": "لوسيا: اختر أنت.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Moses is after a few specific vehicles and will pay extra for them.",
+      "arabic": "يريد موسى مركبات محددة، وسيدفع مبلغًا إضافيًا مقابلها.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "RANDY'S WISH LIST",
+      "arabic": "قائمة أمنيات راندي",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "STEAL VEHICLES FOR MOSES",
+      "arabic": "اسرق مركبات لموسى",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "STEAL VEHICLES FOR MOSES Moses is after a few specific vehicles and will pay extra for them.",
+      "arabic": "اسرق مركبات لموسى — يريد مركبات محددة، وسيدفع مبلغًا إضافيًا مقابلها.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Security Guard: Don't move!",
+      "arabic": "حارس الأمن: لا تتحرّك!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Staff Member: Okay.",
+      "arabic": "الموظف: حسنًا.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Stranger: 'Cause if they fin' to come down, we fin' to party! Yeah!",
+      "arabic": "الغريب: لأنهم إذا نزلوا إلينا فسنقيم حفلة! أجل!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Stranger: Hey. Look. I'm just happy someone's here to appreciate all this. Share it, y'know?",
+      "arabic": "الغريب: اسمع، يسعدني فقط أن يكون هنا من يقدّر كل هذا ويشاركني فيه، أتفهمني؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Stranger: Oh, hey, human sibling! How's it goin', miss?",
+      "arabic": "الغريب: أوه، مرحبًا أيتها الأخت البشرية! كيف حالكِ يا آنسة؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Stranger: Ol' buddy boy..",
+      "arabic": "الغريب: يا صديقي القديم...",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Stranger: Whoa, human sibling, that is a... you know, a big question.",
+      "arabic": "الغريب: واو، يا شقيقي البشري، هذا... سؤال كبير، أتفهمني؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Stranger: Yeah, grab somethin' if you want it. Got some beers back, little bud.",
+      "arabic": "الغريب: أجل، خذ ما يعجبك. هناك بعض البيرة في الخلف، يا صديقي الصغير.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Tourists: Happens to me all the time..",
+      "arabic": "السياح: يحدث لي هذا طوال الوقت...",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Tourists: What's up.",
+      "arabic": "السياح: ما الأخبار؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "What's up? I'm here.",
+      "arabic": "ما الأخبار؟ أنا هنا.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "2D VIEW ADD MARKER",
+      "arabic": "عرض ثنائي الأبعاد · إضافة علامة",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "2D VIEW EXIT",
+      "arabic": "عرض ثنائي الأبعاد · خروج",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "2D VIEW SET DESTINATION CLOSE MENU",
+      "arabic": "عرض ثنائي الأبعاد · تحديد الوجهة · إغلاق القائمة",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Abe: And congratulations, guys, y'know?",
+      "arabic": "آيب: وتهانينا يا جماعة، كما تعلمون.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Ah I gotta do that",
+      "arabic": "آه، لا بد أن أفعل ذلك.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "At Status Auto, we make your car dreams come true",
+      "arabic": "في ستاتوس أوتو، نحقّق أحلامك بالسيارة التي تريدها.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "BACK PHOTO STUDIO SELECT",
+      "arabic": "رجوع · استوديو التصوير · اختيار",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "BEST SCORE CLASS",
+      "arabic": "أفضل نتيجة · الفئة",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bartender: Enjoy!",
+      "arabic": "النادل: بالهناء!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bartender: So, you want something or what?",
+      "arabic": "النادل: إذًا، هل ستطلب شيئًا أم لا؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bartender: So.. what can I get you?",
+      "arabic": "النادل: إذًا... ماذا أقدّم لك؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bartender: Stop or cops will be kicking down that door.",
+      "arabic": "النادل: توقّفوا وإلا ستقتحم الشرطة هذا الباب.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Because... Oh, shit!",
+      "arabic": "لأن... أوه، تبًّا!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bigness",
+      "arabic": "بيغنس",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Cal: Alright guys, gang's all here.",
+      "arabic": "كال: حسنًا يا جماعة، اكتمل الشمل.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Congratulations, VC, you've covered yourself in glory once more.",
+      "arabic": "تهانينا يا فايس سيتي، لقد سطّرتِ «مجدًا» جديدًا كعادتك.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Cop: Hey! Hey!",
+      "arabic": "الشرطي: مهلاً! مهلاً!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Cop: We seriously just lose 'em?",
+      "arabic": "الشرطي: هل فقدنا أثرهم حقًا؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Cop: What... am I looking at?",
+      "arabic": "الشرطي: ما... ما الذي أراه؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Cops: Do not resist!",
+      "arabic": "رجال الشرطة: لا تقاوم!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Cops: Don't you fucking move!",
+      "arabic": "رجال الشرطة: إياك أن تتحرّك!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Cops: Freeze right there!",
+      "arabic": "رجال الشرطة: اثبت مكانك!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Cops: Got someone that fits description. dispatch.",
+      "arabic": "رجال الشرطة: وجدنا شخصًا يطابق الأوصاف، إلى غرفة العمليات.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Cops: Hands behind your back!",
+      "arabic": "رجال الشرطة: ضع يديك خلف ظهرك!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Cops: I can see 'em!",
+      "arabic": "رجال الشرطة: أراهم!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Cops: If we don't find 'em. we're fucked!",
+      "arabic": "رجال الشرطة: إن لم نجدهم فسنقع في ورطة!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Cops: No fucking way we lost 'em already!",
+      "arabic": "رجال الشرطة: مستحيل أن نكون قد فقدنا أثرهم بهذه السرعة!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Cops: Searching for suspect!",
+      "arabic": "رجال الشرطة: جارٍ البحث عن المشتبه به!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Cops: Stop now, right now!",
+      "arabic": "رجال الشرطة: توقّف الآن، حالًا!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Cops: Stop the vehicle!",
+      "arabic": "رجال الشرطة: أوقف المركبة!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Cops: Stop! Stop!",
+      "arabic": "رجال الشرطة: توقّف! توقّف!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Cops: That way! That way!",
+      "arabic": "رجال الشرطة: من ذلك الاتجاه! من ذلك الاتجاه!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Cops: What the hell are you doing?",
+      "arabic": "رجال الشرطة: ماذا تفعل بحق الجحيم؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: I ain't done a real shit in fourteen years.",
+      "arabic": "باد: لم أتغوّط بشكل طبيعي منذ أربعة عشر عامًا.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: I sucked that dookie straight back up and ran.",
+      "arabic": "باد: حبستُ البراز مجددًا وهربت.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: I'm talking psychic attachment, just woosh! Straight into the brain. Brrzp! Brrzp! Like that.",
+      "arabic": "باد: أعني اتصالًا ذهنيًا، هكذا، فشّ! مباشرةً إلى الدماغ. بزّ! بزّ! بهذه الطريقة.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Bud: Incorporeal as fuck.",
+      "arabic": "باد: بلا أيّ جسد مادي، تمامًا.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Cops: Where are they, come on? One of you has something, right?",
+      "arabic": "رجال الشرطة: هيا، أين هم؟ لا بد أن أحدكم يعرف شيئًا، أليس كذلك؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Cops: Yeah fucking right! Try it!",
+      "arabic": "رجال الشرطة: أجل، طبعًا! جرّب إن كنت تجرؤ!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "DE'LUGE SWIMWEAR",
+      "arabic": "ملابس سباحة دي لوج",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Don't screw it up",
+      "arabic": "لا تفسد الأمر.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Don't talk to my boyfriend like that.",
+      "arabic": "لا تخاطب حبيبي بهذه الطريقة.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Driver: Fine... fine.",
+      "arabic": "السائق: حسنًا... حسنًا.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Driver: Hmmm? You say somethin'?",
+      "arabic": "السائق: هممم؟ هل قلت شيئًا؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Driver: I! Hate! You!",
+      "arabic": "السائق: أنا! أكرهك!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Driver: In Spanish: Such an asshole.",
+      "arabic": "السائق: بالإسبانية: يا له من أحمق.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Driver: Oh, very nice! Anything else you want to share?",
+      "arabic": "السائق: أوه، جميل جدًا! هل لديك شيء آخر تودّ مشاركته؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Driver: There a problem, papi? Huh? Huh?",
+      "arabic": "السائق: هل هناك مشكلة يا صاح؟ هاه؟ هاه؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Drunk",
+      "arabic": "ثمل",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Emerald Springs.",
+      "arabic": "إيميرالد سبرينغز.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Final Chapter: Go home! Your crack pipe misses you!",
+      "arabic": "فاينل تشابتر: عُد إلى بيتك! غليون الكراك يفتقدك!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Final Chapter: Heh. We got all your exits, what you gonna do?",
+      "arabic": "فاينل تشابتر: هه، أحكمنا السيطرة على كل مخارجكم، فماذا ستفعلون؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Final Chapter: No, see, you're not getting it. You need to leave.",
+      "arabic": "فاينل تشابتر: لا، أنت لا تستوعب الأمر. عليك أن تغادر.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Giorgio: Good? We are more than good.",
+      "arabic": "جورجيو: بخير؟ نحن بأحسن حال.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Giorgio: Hey! Watch it, you fucking gorilla!",
+      "arabic": "جورجيو: يا هذا! انتبه، أيها الغوريلا اللعين!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Giorgio: Just you, I want to talk to Lucia about this deal you guys made with me.",
+      "arabic": "جورجيو: أنت وحدك. أريد أن أتحدّث مع لوسيا بشأن الاتفاق الذي عقدتماه معي.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Good follow through.",
+      "arabic": "أحسنت تنفيذ ما بدأته.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Ha I'll try not to",
+      "arabic": "ها، سأحاول ألّا أفعل ذلك.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Hahaha I'm sure you did",
+      "arabic": "هاهاها! أنا واثق أنك فعلت.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Head to Abe's office to finalize the details of your legal deal. Once you sign there's no going back",
+      "arabic": "توجّه إلى مكتب آيب لوضع اللمسات الأخيرة على اتفاقك القانوني. بعد التوقيع، لن يكون هناك مجال للتراجع.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Heading on over to the penthouse How about you?",
+      "arabic": "في طريقي إلى الشقة الفاخرة، وماذا عنك؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Heading on over to the penthouse. How about you?",
+      "arabic": "في طريقي إلى الشقة الفاخرة. وماذا عنك؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "I can't believe how different everything looked. Hannah's hair, for one thing!",
+      "arabic": "لا أصدّق مدى اختلاف كل شيء. لنأخذ شعر هانا مثالًا!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "I'm Jerry Turner for Weazel News.",
+      "arabic": "معكم جيري تيرنر من ويزل نيوز.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "In Spanish: Do you dare mock José Luis de Ramos?",
+      "arabic": "بالإسبانية: أتجرؤ على السخرية من خوسيه لويس دي راموس؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "In Spanish: I also speak Spanish.",
+      "arabic": "بالإسبانية: أنا أيضًا أتحدّث الإسبانية.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "In Spanish: Or is it that, one day, all this will be mine?",
+      "arabic": "بالإسبانية: أم أن كل هذا سيصبح ملكي ذات يوم؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "In Spanish: You are a danger, José Luis Antonio, son of Don Antonio...",
+      "arabic": "بالإسبانية: أنت خطر، يا خوسيه لويس أنطونيو، ابن دون أنطونيو...",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "In Spanish: Your laughter, Teresa, is that of a drunken parrot.",
+      "arabic": "بالإسبانية: ضحكتكِ، يا تيريزا، أشبه بضحكة ببغاء ثمل.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "In Spanish: there are men far bolder than I am.",
+      "arabic": "بالإسبانية: هناك رجال أشجع مني بكثير.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Alrighty, now you have my attention!",
+      "arabic": "جيسون: حسنًا، لقد لفتّ انتباهي الآن!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: C'mon!",
+      "arabic": "جيسون: هيا!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: C'mon. We're better than this.",
+      "arabic": "جيسون: هيا، نستطيع أن نفعل أفضل من ذلك.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Get Out the way!",
+      "arabic": "جيسون: ابتعدوا عن الطريق!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Hell yeah, I'm down.",
+      "arabic": "جيسون: أجل، بالتأكيد، أنا معك.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Hey don't do drugs!",
+      "arabic": "جيسون: اسمع، لا تتعاطَ المخدرات!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Hey! Kiss my ass!",
+      "arabic": "جيسون: يا هذا! اذهب إلى الجحيم!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Hey, that's a cool dog.",
+      "arabic": "جيسون: مرحبًا، كلبك رائع.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Hey.",
+      "arabic": "جيسون: مرحبًا.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: I got you.",
+      "arabic": "جيسون: أنا معك.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Oh yeah? Fuck your mom!",
+      "arabic": "جيسون: حقًا؟ تبًّا لأمك!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Oh, you obsessed with me or something?",
+      "arabic": "جيسون: أوه، هل أنت مهووس بي أم ماذا؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Out of the fucking way!",
+      "arabic": "جيسون: ابتعدوا عن طريقي، بحق الجحيم!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Really? I'll be the judge of that.",
+      "arabic": "جيسون: حقًا؟ سأحكم على ذلك بنفسي.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Shit!",
+      "arabic": "جيسون: تبًّا!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Shit. Shit.",
+      "arabic": "جيسون: تبًّا. تبًّا.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Uh... what's up?",
+      "arabic": "جيسون: آه... ما الأخبار؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: We gotta move.",
+      "arabic": "جيسون: علينا أن نتحرّك.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Well take it easy, man.",
+      "arabic": "جيسون: على مهلك يا رجل.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Well you're just a ray of sunshine, huh?",
+      "arabic": "جيسون: يا لك من شخص مبتهج، أليس كذلك؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Well, have a good one.",
+      "arabic": "جيسون: حسنًا، أتمنى لك يومًا طيبًا.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: What about this elevator?",
+      "arabic": "جيسون: وماذا عن هذا المصعد؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: What's goin' on?",
+      "arabic": "جيسون: ما الذي يجري؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Yo, eat a dick!",
+      "arabic": "جيسون: يا هذا، اذهب إلى الجحيم!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: Yo, fuckface!",
+      "arabic": "جيسون: يا حقير!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Jason: You two good?",
+      "arabic": "جيسون: هل أنتما بخير؟",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Just checkin in",
+      "arabic": "أطمئن فقط.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Justice is pain with payback.",
+      "arabic": "العدالة ألمٌ يُردّ على صاحبه.",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
+    },
+    {
+      "game": "Grand Theft Auto VI",
+      "source": "Local: 'Ey! Don't fuckin' ignore me!",
+      "arabic": "أحد السكان: يا هذا! إياك أن تتجاهلني!",
+      "reviewed": true,
+      "reason": "Exact game text; Arabic linguistically reviewed by assistant; no automatic approval of raw log."
     }
   ],
   "ignored_sources": [
