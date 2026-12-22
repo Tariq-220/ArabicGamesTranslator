@@ -48,6 +48,7 @@ public sealed class PhonePanelTracker
     private static double Shift(TextBox a,TextBox b)=>Math.Max(Math.Max(Math.Abs(a.Left-b.Left),Math.Abs(a.Top-b.Top)),Math.Max(Math.Abs(a.Right-b.Right),Math.Abs(a.Bottom-b.Bottom)));
     private static bool Overlap(TextBox a,TextBox b)=>Math.Min(a.Right,b.Right)-Math.Max(a.Left,b.Left)>.05&&Math.Min(a.Bottom,b.Bottom)-Math.Max(a.Top,b.Top)>.008;
     private static bool SameBubble(TextBox a,TextBox b)=>Math.Abs(a.Top-b.Top)<.035&&Math.Min(a.Right,b.Right)-Math.Max(a.Left,b.Left)>Math.Min(a.Right-a.Left,b.Right-b.Left)*.65&&(Math.Abs(a.Left-b.Left)<.06||Math.Abs(a.Right-b.Right)<.06);
+    internal bool AwaitingPageConfirmation=>pending is not null;
     public bool MatchesCurrentPage(PanelLayout next)=>current is not null&&next.Cells.Any(n=>Body(n)&&current.Cells.Any(p=>Body(p)&&(Same(p,n)&&Shift(p.Box,n.Box)<.06||SameBubble(p.Box,n.Box)&&PartialReread(n.Source,p.Source,true))));
     public PanelLayout? Observe(PanelLayout next,long at)
     {

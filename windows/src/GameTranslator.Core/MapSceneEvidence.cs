@@ -8,9 +8,25 @@ public static class MapSceneEvidence
 {
     public static bool Required(string? game)=>Regex.IsMatch(game?.Trim()??"",@"^(?:GTA\s*(?:6|VI)|Grand Theft Auto VI)$",RegexOptions.IgnoreCase);
     private static string SidebarKey(TextLine line)=>Regex.Replace(line.Text.Trim().ToUpperInvariant(),@"[^A-Z]+", " ").Trim();
-    public static IEnumerable<TextLine> Anchors(Reading reading)=>reading.Lines.Where(line=>
-        Regex.IsMatch(line.Text,@"\b(?:MAP|BRIEF|PROGRESS)\b",RegexOptions.IgnoreCase)
-        ||SidebarKey(line) is "STORY" or "OPTIONAL" or "VCIA TAKEDOWN" or "JASON ONLY" or "LUCIA ONLY");
+    private static string RobberyKey(TextLine line)=>SidebarKey(line) is "ROB BERIES" ? "ROBBERIES" : SidebarKey(line);
+    private static bool RobberyMarker(TextLine line)=>RobberyKey(line) is "ROBBERIES" or "TARGETS" or "SPEAK TO YASMANI FOR WORK"
+        or "RANDY S WISH LIST" or "DUNK S ROBBERY TIPS" or "TAKE OUT KITTY LITTER" or "ILLEGAL OPERATIONS"
+        or "BANK JOBS" or "BIG BANK JOBS" or "PAYDAY LOANS" or "TOWABLE ATMS";
+    private static bool RobberySidebarLine(TextLine line)=>line.Box is {Left:<.17,Right:<.40,Bottom:<.98}&&RobberyMarker(line);
+    internal static bool RobberySidebar(Reading reading)
+    {
+        var lines=reading.Lines.Where(RobberySidebarLine).ToArray();
+        return lines.Any(l=>l.Box!.Value.Top<.30&&RobberyKey(l)=="ROBBERIES")
+            &&lines.Select(RobberyKey).Distinct().Count()>=3
+            &&lines.Max(l=>l.Box!.Value.Left)-lines.Min(l=>l.Box!.Value.Left)<.12;
+    }
+    public static IEnumerable<TextLine> Anchors(Reading reading)
+    {
+        bool robberies=RobberySidebar(reading);
+        return reading.Lines.Where(line=>robberies&&RobberySidebarLine(line)||
+            Regex.IsMatch(line.Text,@"\b(?:MAP|BRIEF|PROGRESS)\b",RegexOptions.IgnoreCase)
+            ||SidebarKey(line) is "STORY" or "OPTIONAL" or "VCIA TAKEDOWN" or "JASON ONLY" or "LUCIA ONLY");
+    }
     public static IEnumerable<TextLine> ControlAnchors(Reading reading)=>reading.Lines.Where(l=>Regex.IsMatch(l.Text.Trim(),@"^(?:RECENTER|2D VIEW|ADD MARKER|SET DESTINATION|CLOSE MENU)(?:\s+(?:[ABXY]|[LR][123TB]?|[LR]S))?$",RegexOptions.IgnoreCase));
     public static bool ControlsPresent(Reading reading)
     {
@@ -49,6 +65,7 @@ public static class MapSceneEvidence
 
     public static bool Present(Reading header)
     {
+        if(RobberySidebar(header))return true;
         var tabs=header.Lines.Where(l=>!Regex.IsMatch(Regex.Replace(l.Text,@"\b(?:Jason\s*&\s*Lucia|MAP|BRIEF|PROGRESS|LB|RB|L1|R1)\b","",RegexOptions.IgnoreCase),@"[A-Za-z]"));
         foreach(var map in tabs.Where(l=>Regex.IsMatch(l.Text,@"\bMAP\b",RegexOptions.IgnoreCase)))
             foreach(var tab in tabs.Where(l=>Regex.IsMatch(l.Text,@"\b(?:BRIEF|PROGRESS)\b",RegexOptions.IgnoreCase)))

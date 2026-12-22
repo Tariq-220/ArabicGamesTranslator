@@ -397,6 +397,12 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                     after = Restore(action.Text!, box);
                     break;
             }
+            // A queued reply can stay unchanged for seconds, so Enqueue may
+            // never run again when the older provider request crosses its
+            // existing display deadline. Reclaim only a now-unshowable slot.
+            if (inFlight is { } active && this.waiting.Any(reply =>
+                reply.Session == session && !reply.Superseded && !IsExpired(reply, now())))
+                CancelUnshowableRequest(active);
         }
         // Olaylar kilidin dışında çağrılır.
         flushed?.Invoke();
@@ -602,23 +608,28 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             }
             // Süren çeviri bu cümlenin yarım okumasınınsa (daktilo efekti) beklenmez: bırakılır, tamamı hemen çevrilir.
             // İptal en sonda: sıra iptalle aynı iş parçacığında ilerleyebilir, yeni satır o zaman sırada olmalı.
-            if (!current.Superseded && current.Session == session)
-            {
-                var grew = TextMatch.IsGrowth(source,current.Source);
-                // Saved/pack hits bypass the provider and can advance lastShown while
-                // older inference is running. A real new request should not wait
-                // behind output the render guard would reject anyway.
-                var unshowable = current.Number <= lastShown ||
-                    current.LeftAt is { } left && now() - left > LateResultMs;
-                if(grew||unshowable)
-                {
-                    Write(current,grew?$"bırakıldı: uzamış okuması geldi (#{request.Number})":$"bırakıldı: artık gösterilemeyecek satır yeni isteği geciktirmesin (#{request.Number})");
-                    current.Superseded = true;
-                    inFlightCancel?.Cancel();
-                }
-            }
+            CancelUnshowableRequest(current, request);
         }
         return missed is null ? null : () => missed(source);
+    }
+
+    private static bool IsExpired(Request request, long at) =>
+        request.LeftAt is { } left && at - left > LateResultMs;
+
+    private void CancelUnshowableRequest(Request current, Request? next = null)
+    {
+        if (current.Superseded || current.Session != session) return;
+        // A saved/pack hit can advance lastShown while the provider is still
+        // busy. A partial reading can also be replaced before its reply arrives.
+        var grew = next is not null && TextMatch.IsGrowth(next.Source, current.Source);
+        var alreadyShown = current.Number <= lastShown;
+        var expired = IsExpired(current, now());
+        if (!grew && !alreadyShown && !expired) return;
+        var reason = grew ? "superseded_reading" : alreadyShown ? "newer_line_already_shown" : "expired_in_flight";
+        current.Superseded = true;
+        Write(current, $"atıldı: {reason}");
+        inFlightCancel?.Cancel();
+        LineDiscarded?.Invoke(current.Source, reason);
     }
 
     /// <summary>Satır az önce gösterilenin uzamış ya da düzelmiş okuması mı (TV yerine koyar, üstüne yığmaz).</summary>

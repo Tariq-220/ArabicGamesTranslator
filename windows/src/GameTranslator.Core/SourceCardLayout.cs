@@ -6,7 +6,7 @@ public static class SourceCardLayout
 {
  private static bool KnownMissionHeading(string source)=>source.Trim().ToUpperInvariant() is
      "TAKE OUT KITTY LITTER" or "ROCKRIDGE LAB" or "SABER SHIPPING FACILITY" or "MEET WITH ABE" or
-     "RANDY'S WISH LIST" or "DUNK'S ROBBERY TIPS";
+     "RANDY'S WISH LIST" or "DUNK'S ROBBERY TIPS" or "STEAL VEHICLES FOR MOSES" or "SPEAK TO YASMANI FOR WORK";
  internal static bool MapHeading(string text)=>KnownMissionHeading(text)||
      text.Any(char.IsLetter)&&text.Where(char.IsLetter).All(char.IsUpper);
  internal static bool VerifiedNamedHeading(string text)=>KnownMissionHeading(text);
