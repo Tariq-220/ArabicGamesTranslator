@@ -43,4 +43,19 @@ public class SignedWindowsOtaTests
       Assert.Throws<InvalidDataException>(()=>WindowsOtaManifest.Verify(signed,Item,key.ExportSubjectPublicKeyInfo(),new(0,5,50)));
       Assert.Throws<InvalidDataException>(()=>WindowsOtaManifest.Verify(signed,Item,key.ExportSubjectPublicKeyInfo(),new(0,5,51)));
     }
+    [Fact] public void ProductionTrustRootMatchesOwnerProvisionedFingerprint()
+    {
+      using var stream=typeof(SignedGitHubUpdateClient).Assembly.GetManifestResourceStream("Dex.Windows.Ota.PublicKey.spki");
+      Assert.NotNull(stream);
+      using var bytes=new MemoryStream();
+      stream!.CopyTo(bytes);
+      var pin=bytes.ToArray();
+      Assert.Equal(91,pin.Length);
+      Assert.Equal("c3147038b6c158d4ebd6615abebc166c29a1d8aa860a610f3616fac2ce57d6c6",Convert.ToHexString(SHA256.HashData(pin)).ToLowerInvariant());
+      using var key=ECDsa.Create();
+      key.ImportSubjectPublicKeyInfo(pin,out int used);
+      Assert.Equal(pin.Length,used);
+      Assert.Equal(256,key.KeySize);
+      Assert.Equal("1.2.840.10045.3.1.7",key.ExportParameters(false).Curve.Oid.Value);
+    }
 }
