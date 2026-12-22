@@ -4,6 +4,12 @@ on:
     branches: [work/dex-windows, work/dex-windows-next]
     paths:
       - 'windows/**'
+      - 'community/reviewed-dialogue.json'
+      - 'community/packs/ArabicGames-GTA6-Reviewed-Pack.json'
+      - 'android/phone/src/main/assets/reviewed-dialogue.json'
+      - 'scripts/test-community-review.py'
+      - 'scripts/approve-community-feedback.py'
+      - '.github/workflows/arabic-release.yml'
       - 'design/**'
       - 'tv/**'
       - 'scripts/test-webos-*.js'
@@ -39,6 +45,8 @@ jobs:
             node "scripts/$script"
             if($LASTEXITCODE -ne 0){throw "$script failed"}
           }
+          python scripts/test-community-review.py
+          if($LASTEXITCODE -ne 0){throw 'Reviewed translation pack parity or safety check failed'}
           python scripts/test-branding-icons.py --hash-only
           if($LASTEXITCODE -ne 0){throw 'Branding identity check failed'}
           python scripts/test-support-links.py
