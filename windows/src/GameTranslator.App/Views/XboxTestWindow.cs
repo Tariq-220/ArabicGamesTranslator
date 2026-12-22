@@ -187,8 +187,8 @@ public sealed class XboxTestWindow : Window
         root.Children.Add(Label("لريد ديد 2: ابدأ من 62% إلى 97%، ثم ارفع البداية لتقليل مساحة القراءة إذا كانت الترجمة واضحة."));
         var controls = Row(); controls.Children.Add(start); controls.Children.Add(Button("اختبار الحروف العربية", () => controller.SendTestSubtitle()));
         var show = new CheckBox { Content = "إظهار العربية على الكمبيوتر — اتركه مطفأً عند اللعب على التلفزيون", Tag="desktop-overlay", IsChecked = controller.DesktopOverlayEnabled, Margin = new Thickness(10), VerticalAlignment = VerticalAlignment.Center };
-        show.Checked += (_, _) => {controller.DesktopOverlayEnabled=true;DesktopSubtitleOverlay.IsOverlayEnabled = true;};
-        show.Unchecked += (_, _) => {AreaOverlayWindow.ClearAll();controller.DesktopOverlayEnabled=false;DesktopSubtitleOverlay.IsOverlayEnabled = false;};
+        show.Checked += (_, _) => {controller.DesktopOverlayEnabled=true;DesktopSubtitleOverlay.IsOverlayEnabled = true;if(playStationPlayer is {} player)player.CaptionsEnabled=true;};
+        show.Unchecked += (_, _) => {AreaOverlayWindow.ClearAll();controller.DesktopOverlayEnabled=false;DesktopSubtitleOverlay.IsOverlayEnabled = false;if(playStationPlayer is {} player)player.CaptionsEnabled=false;};
         root.Children.Insert(root.Children.IndexOf(pick)+1,show);
         var recover=Button("إصلاح القراءة — استعادة الحوار واستبعاد الأزرار",()=>{controller.ResetDialogueReading();show.IsChecked=false;top.Value=70;readLeft.Value=12;readRight.Value=78;ApplyCrop();source.Text="";translated.Text="";DesktopSubtitleOverlay.Clear();status.Text="استُعيدت قراءة الحوار. اختر نافذة اللعبة ثم اضغط بدء الترجمة؛ مفاتيحك ونماذجك محفوظة.";});recover.Tag="reading-recovery";
         root.Children.Insert(root.Children.IndexOf(pick)+2,recover);root.Children.Add(controls);
@@ -224,11 +224,33 @@ public sealed class XboxTestWindow : Window
         root.Children.Add(credentialPanel);testEngine.Click+=async(_,_)=>await SaveKey();root.Children.Add(testEngine);RefreshCloudModels();
         
         root.Children.Add(Label("المفتاح يُحفظ بتشفير Windows؛ الخانة الفارغة لا تعني حذفه. الاختبار يرسل جملة قصيرة وقد يحتسبها المزوّد ضمن حصتك."));
-        root.Children.Add(Label("3 · ربط الشاشة — من تطبيق Android / Google TV اختر اكتشاف الجوال أو الكمبيوتر وحدد هذا اللابتوب. لا تحتاج كتابة العنوان؛ اللابتوب يبقى يعمل."));
+        root.Children.Add(Label("3 · ربط الشاشة — اختر نظام التلفزيون. يجب أن تكون الشاشة والكمبيوتر على الشبكة المحلية نفسها."));
         connectionInfo.Text=$"عنوان الكمبيوتر: {controller.ComputerAddress ?? "غير متصل"} | المنفذ: {controller.ServerPort}";
-        root.Children.Add(connectionInfo);root.Children.Add(Button("نسخ عنوان الكمبيوتر",()=>Clipboard.SetText(controller.ComputerAddress??"")));
-        root.Children.Add(Button("ربط شاشة Android / Google TV برمز الشاشة",ShowTvCodePairing));
-        root.Children.Add(Button("اكتشاف الشاشات وربط LG webOS",ShowTvConnections));
+        root.Children.Add(connectionInfo);
+        var copyTvAddress=Button("نسخ عنوان الكمبيوتر",()=>Clipboard.SetText(controller.ComputerAddress??""));
+        root.Children.Add(copyTvAddress);
+        var platformOptions=new StackPanel{Tag="connection-platforms",Margin=new Thickness(0,4,0,4)};
+        platformOptions.Children.Add(Label("اختر نظام الشاشة",16));
+        var platformRow=new System.Windows.Controls.Primitives.UniformGrid{Columns=3,Tag="connection-platform-row"};
+        var androidPair=Button("Android / Google TV\nربط بالرمز",ShowTvCodePairing);
+        androidPair.Tag="connection-android-tv";
+        androidPair.ToolTip="افتح رمز الشاشة من تطبيق Dex أو استخدم اكتشاف الكمبيوتر / العنوان اليدوي على التلفزيون.";
+        var lgPair=Button("LG webOS\nاكتشاف وربط",()=>ShowTvConnections(TvBrand.Lg));
+        lgPair.Tag="connection-lg-tv";
+        lgPair.ToolTip="ربط تجريبي لشاشة LG مثبت عليها تطبيق Dex. يحتاج Developer Mode للتثبيت.";
+        var samsungPair=Button("Samsung Tizen\nاكتشاف وربط",()=>ShowTvConnections(TvBrand.Samsung));
+        samsungPair.Tag="connection-samsung-tv";
+        samsungPair.ToolTip="ربط تجريبي لشاشة Samsung مثبت عليها نسخة المطوّر الموقّعة.";
+        foreach(var item in new[]{androidPair,lgPair,samsungPair}){
+            item.FontSize=14;item.MinHeight=55;item.Margin=new Thickness(2);item.Padding=new Thickness(4);
+            platformRow.Children.Add(item);
+        }
+        platformOptions.Children.Add(platformRow);
+        var platformHint=Label("Android: الرمز أو اكتشاف الكمبيوتر من Dex على الشاشة. LG وSamsung: ربط تجريبي؛ لم يُتحقق منه على تلفزيون فعلي.",12);
+        platformHint.Foreground=Brushes.LightSteelBlue;platformHint.Margin=new Thickness(4,1,4,1);
+        platformOptions.Children.Add(platformHint);
+        root.Children.Add(platformOptions);
+        root.Children.Add(Button("تحميل تطبيق Android / Google TV (APK الشاشة)",()=>OpenUrl($"https://github.com/Tariq-220/ArabicGamesTranslator/releases/download/preview-{ArabicRelease.Version}/ArabicGames-TV-{ArabicRelease.TvVersion}.apk")));
         root.Children.Add(Button("Monitor / شاشة ثانية — QR للجوال والتابلت",ShowSecondScreen));
         root.Children.Add(Button("Monitor — إظهار العربية على شاشة الكمبيوتر",()=>{show.IsChecked=true;DesktopSubtitleOverlay.IsOverlayEnabled=true;status.Text="الترجمة ستظهر فوق نافذة اللعب على اللابتوب. للشاشة المنفصلة امسح QR من الجوال أو التابلت.";}));
         root.Children.Add(Label("4 · شكل النص على اللابتوب — إعدادات شاشة TCL تعدل من ريموت الشاشة"));
@@ -295,6 +317,12 @@ public sealed class XboxTestWindow : Window
         presenter.SetValue(ContentPresenter.ContentSourceProperty,"SelectedContent");
         tabs.Template=new ControlTemplate(typeof(TabControl)){VisualTree=presenter};
         void UpdateDesktopTarget(){
+            // Native PS5 draws the same captions into its own live player. Suppress
+            // the desktop overlay path for that source (including renewal events).
+            if(controller.Settings.VideoSource==VideoSourceType.RemotePlay&&playStationPlayer is not null){
+                DesktopSubtitleOverlay.PlayerTarget=()=>null;
+                return;
+            }
             bool xbox=controller.Settings.DesktopWindowName?.Contains(XboxPlayerWindow.PlayerTitle,StringComparison.OrdinalIgnoreCase)==true;
             DesktopSubtitleOverlay.PlayerTarget=xbox&&xboxPlayer is {} player ? player.CaptionTarget : null;
         }
@@ -314,7 +342,8 @@ public sealed class XboxTestWindow : Window
                 var element=items[n];
                 bool daily=sourceTab?ReferenceEquals(element,consoleActions)||ReferenceEquals(element,sourceInstruction)||ReferenceEquals(element,pick)||ReferenceEquals(element,show)
                     :title.StartsWith("②")?ReferenceEquals(element,gameName)||ReferenceEquals(element,gamePresets)||ReferenceEquals(element,engineRow)||ReferenceEquals(element,cloudModel)||ReferenceEquals(element,deepLMode)||ReferenceEquals(element,engineHint)||ReferenceEquals(element,credentialPanel)
-                    :ReferenceEquals(element,connectionInfo)||element is Button button&&(button.Content?.ToString()?.Contains("برمز الشاشة")==true||button.Content?.ToString()?.Contains("اختبار وصول")==true);
+                    :ReferenceEquals(element,connectionInfo)||ReferenceEquals(element,platformOptions)||ReferenceEquals(element,copyTvAddress)||
+                        element is Button button&&(button.Content?.ToString()?.Contains("اختبار وصول")==true);
                 if(sourceTab&&element is Button previewAction&&previewAction.Content?.ToString()?.StartsWith("معاينة المصدر")==true)daily=true;
                 (daily?content:advanced).Children.Add(element);
             }
@@ -559,20 +588,21 @@ public sealed class XboxTestWindow : Window
         var openInlinePair=Button("ربط الشاشة بالرمز",()=>{pairPanel.Visibility=pairPanel.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;if(pairPanel.IsVisible)code.Focus();});
         CompactButton(openInlinePair);openInlinePair.Tag="quick-pair-screen";
         var testInline=Button("اختبر وصول الترجمة للشاشة",()=>quickTest.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)));CompactButton(testInline);testInline.Tag="quick-test-screen";
-        var goTv=Button("خيارات العرض والربط الأخرى",()=>tabs.SelectedIndex=3);CompactButton(goTv);
-        var pcToggle=new CheckBox{Content="طبقة الكمبيوتر",IsChecked=show.IsChecked,Margin=new Thickness(5),VerticalAlignment=VerticalAlignment.Center};
+        var goTv=Button("ربط LG / Samsung وخيارات الشاشة",()=>tabs.SelectedIndex=3);goTv.Tag="quick-other-tv";CompactButton(goTv);
+        var pcToggle=new CheckBox{Content="طبقة الكمبيوتر",Tag="quick-desktop-overlay",IsChecked=show.IsChecked,Margin=new Thickness(5),VerticalAlignment=VerticalAlignment.Center};
         pcToggle.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,new System.Windows.Data.Binding("IsChecked"){Source=show,Mode=System.Windows.Data.BindingMode.TwoWay});
         var onlyPc=new CheckBox{Content="الكمبيوتر فقط",IsChecked=controller.DesktopOnly,Margin=new Thickness(6),VerticalAlignment=VerticalAlignment.Center};
         onlyPc.Checked+=(_,_)=>{controller.DesktopOnly=true;show.IsChecked=true;UpdateDesktopTarget();};
         onlyPc.Unchecked+=(_,_)=>controller.DesktopOnly=false;
         var secondScreen=Button("الجوال / شاشة ثانية",ShowSecondScreen);CompactButton(secondScreen);
         var tvCard=QuickRow("٣ · مكان عرض الترجمة",quickTvState,openInlinePair,testInline);
+        Expander? displayOptions=null;
         if(tvCard.Child is StackPanel tvContent){
             tvContent.Children.Add(pairPanel);
             var extra=new WrapPanel();extra.Children.Add(onlyPc);extra.Children.Add(pcToggle);extra.Children.Add(secondScreen);extra.Children.Add(goTv);
-            var options=new Expander{Header="خيارات عرض إضافية",Content=extra,Margin=new Thickness(3,0,2,0),Foreground=muted};
-            options.IsExpanded=controller.DesktopOnly;
-            tvContent.Children.Add(options);
+            displayOptions=new Expander{Tag="quick-display-options",Header="خيارات الكمبيوتر وLG / Samsung",Content=extra,Margin=new Thickness(3,0,2,0),Foreground=muted};
+            displayOptions.IsExpanded=controller.DesktopOnly;
+            tvContent.Children.Add(displayOptions);
         }
         quickMain.Children.Add(tvCard);
         var quickStart=Row();quickStart.Children.Add(start);
@@ -590,6 +620,47 @@ public sealed class XboxTestWindow : Window
         GameTranslator.Core.Frame? previewFrame=null;
         var quickReadingButton=Button("تعديل مناطق القراءة",()=>tabs.SelectedItem=readingTab);CompactButton(quickReadingButton);quickSide.Children.Add(quickReadingButton);
         CompactButton(largePreview);quickSide.Children.Add(largePreview);
+        var openLiveGame=Button("عرض اللعبة مع الترجمة على الكمبيوتر",()=>{
+            // Explicit action only. Do not stop a running translation or start one
+            // simply because the user wants to see the game player.
+            bool busy=controller.IsRunning||controller.IsStarting;
+            if(preview)return; // The screenshot fixture must never launch a real console session.
+            if(sourceKinds.SelectedIndex==0){
+                bool currentXbox=controller.Settings.VideoSource==VideoSourceType.DesktopScreen&&
+                    controller.Settings.DesktopWindowName?.Contains(XboxPlayerWindow.PlayerTitle,StringComparison.OrdinalIgnoreCase)==true;
+                if(xboxPlayer is {} player&&currentXbox){
+                    player.WindowState=WindowState.Normal;player.Activate();
+                }else{
+                    if(busy){status.Text="أوقف ترجمة المصدر الحالي أولًا لفتح بث Xbox.";return;}
+                    OpenXboxPlayer();
+                }
+                if(xboxPlayer is null)return;
+            }else if(sourceKinds.SelectedIndex==1){
+                if(playStationPlayer is {} player&&controller.Settings.VideoSource==VideoSourceType.RemotePlay){
+                    player.WindowState=WindowState.Normal;player.Activate();
+                }else{
+                    if(busy){status.Text="أوقف ترجمة المصدر الحالي أولًا لفتح بث PS5.";return;}
+                    OpenPlayStationPlayer();
+                }
+                if(playStationPlayer is null)return;
+            }else{
+                // External streaming already uses the desktop overlay rather than
+                // the internal Xbox / PS5 player; don't silently switch its capture.
+                if(controller.Settings.VideoSource!=VideoSourceType.DesktopScreen||
+                    string.IsNullOrWhiteSpace(controller.Settings.DesktopWindowName)){
+                    status.Text="اختر نافذة البث الخارجية واضبط المعاينة من مصدر اللعبة أولًا.";return;
+                }
+            }
+            UpdateDesktopTarget();
+            show.IsChecked=true;
+            if(playStationPlayer is {} nativePlayer&&controller.Settings.VideoSource==VideoSourceType.RemotePlay)
+                nativePlayer.CaptionsEnabled=true;
+            status.Text=controller.IsRunning?"نافذة اللعبة تعرض الترجمة على الكمبيوتر.":"نافذة اللعبة جاهزة؛ ابدأ الترجمة عندما تريد.";
+        });
+        CompactButton(openLiveGame);
+        openLiveGame.Tag="quick-live-game";
+        openLiveGame.ToolTip="يفتح نافذة بث Xbox أو PS5 مع عرض الترجمة عليها، أو يفعّل الطبقة لمصدر خارجي. لا يبدأ الترجمة تلقائيًا.";
+        quickSide.Children.Add(openLiveGame);
         CompactButton(sourceShortcut);
         var moreTools=new WrapPanel();moreTools.Children.Add(sourceShortcut);
         var sessionTools=new Expander{Header="أدوات إضافية",Foreground=muted,Content=moreTools,Margin=new Thickness(4,0,3,0)};
@@ -699,12 +770,25 @@ public sealed class XboxTestWindow : Window
             System.Windows.Automation.AutomationProperties.SetName(target,text.Text);
             target.ContentTemplate=null;target.Content=titlePanel;
         }
+        // The status strip and rail share the same navigation code. A shortcut
+        // changes only the visible page, never starts the capture, engine or connection.
+        void NavigatePage(int index,bool appearance=false){
+            if(readingEditor.IsExpandedPreview)readingEditor.SetExpandedPreview(false);
+            showingAppearance=appearance;
+            tabs.SelectedIndex=index;
+            readingEditor.SetAppearancePage(showingAppearance);
+            PaintNavigation();
+        }
+        void ShowDesktopOptions(){
+            NavigatePage(5);
+            if(displayOptions is null)return;
+            displayOptions.IsExpanded=true;
+            tabs.UpdateLayout();
+            pcToggle.BringIntoView();
+            pcToggle.Focus();
+        }
         foreach(var page in pages){
-            var item=Button(page.title,()=>{
-                if(readingEditor.IsExpandedPreview)readingEditor.SetExpandedPreview(false);
-                showingAppearance=page.appearance;
-                tabs.SelectedIndex=page.index;readingEditor.SetAppearancePage(showingAppearance);PaintNavigation();
-            });
+            var item=Button(page.title,()=>NavigatePage(page.index,page.appearance));
             RailIcon(item,page.index switch{
                 5=>"M6,3 L19,11 6,19 Z",
                 2 when page.appearance=>"M2,4 L20,4 20,16 2,16 Z M8,21 L14,21 M11,16 L11,21",
@@ -738,24 +822,39 @@ public sealed class XboxTestWindow : Window
         probeSheet.Children.Add(Label("تفاصيل اختبار المحرك",16));probeSheet.Children.Add(probeDetails);
         probeSheet.Children.Add(Button("إغلاق",()=>probePopup.IsOpen=false));
         probePopup.Child=Surface(probeSheet,10);
-        foreach(var state in new[]{sourceState,targetState,overlayState,connectionBar,readState,probeChip}){
-            var chipBody=new DockPanel{Margin=new Thickness(6,1,6,1)};
-            var point=new System.Windows.Shapes.Ellipse{Width=6,Height=6,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,5,0)};
+        // Real buttons provide familiar hover, focus and keyboard activation.
+        // Each status still uses its original TextBlock so updates remain visible.
+        var destinations=new (TextBlock State,string Tag,string Hint,Action Open)[]
+        {
+            (sourceState,"status-open-source","فتح إعدادات مصدر اللعبة",()=>NavigatePage(0)),
+            (targetState,"status-open-screen","فتح إعدادات ربط الشاشة",()=>NavigatePage(3)),
+            (overlayState,"status-open-desktop","فتح خيارات طبقة الكمبيوتر",ShowDesktopOptions),
+            (connectionBar,"status-open-engine","فتح إعدادات محرك الترجمة",()=>NavigatePage(1)),
+            (readState,"status-open-reading","فتح مناطق القراءة",()=>NavigatePage(2)),
+            (probeChip,"engine-check-result","تفاصيل اختبار المحرك",()=>{probeDetails.Text=lastEngineCheck;probePopup.IsOpen=true;})
+        };
+        foreach(var (state,tag,hint,open) in destinations){
+            var chipBody=new DockPanel{Margin=new Thickness(2,0,2,0)};
+            var point=new System.Windows.Shapes.Ellipse{Width=6,Height=6,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(2,0,1,0)};
             point.SetBinding(System.Windows.Shapes.Shape.FillProperty,new System.Windows.Data.Binding("Foreground"){Source=state});
-            DockPanel.SetDock(point,Dock.Left);chipBody.Children.Add(point);chipBody.Children.Add(state);
-            var chip=new Border{Child=chipBody,CornerRadius=new CornerRadius(7),BorderThickness=new Thickness(1),BorderBrush=edge,Margin=new Thickness(3,0,3,0)};
-            chip.SetBinding(Border.BackgroundProperty,new System.Windows.Data.Binding("Background"){Source=state});
-            if(ReferenceEquals(state,probeChip)){
-                var probeButton=Button("",()=>{probeDetails.Text=lastEngineCheck;probePopup.IsOpen=true;});
-                probeButton.Tag="engine-check-result";probeButton.MinHeight=0;probeButton.Margin=new Thickness(3,0,3,0);probeButton.Padding=new Thickness(1,0,1,0);
-                chipBody.Children.Remove(state);
-                probeButton.ContentTemplate=null;probeButton.Content=state;
-                probeButton.SetBinding(Control.BackgroundProperty,new System.Windows.Data.Binding("Background"){Source=state});
-                probeButton.SetBinding(Control.ForegroundProperty,new System.Windows.Data.Binding("Foreground"){Source=state});
-                probeButton.SetBinding(System.Windows.Automation.AutomationProperties.NameProperty,new System.Windows.Data.Binding("Text"){Source=state});
-                chipBody.Children.Clear();chip.Child=null;probePopup.PlacementTarget=probeButton;
-                states.Children.Add(probeButton);
-            }else states.Children.Add(chip);
+            DockPanel.SetDock(point,Dock.Left);chipBody.Children.Add(point);
+            var chevron=new TextBlock{Text="‹",FontSize=14,Margin=new Thickness(1,0,1,0),VerticalAlignment=VerticalAlignment.Center};
+            chevron.SetBinding(TextBlock.ForegroundProperty,new System.Windows.Data.Binding("Foreground"){Source=state});
+            DockPanel.SetDock(chevron,Dock.Right);chipBody.Children.Add(chevron);
+            state.Margin=new Thickness(2,1,2,1);
+            state.VerticalAlignment=VerticalAlignment.Center;
+            chipBody.Children.Add(state);
+            var button=Button("",open);
+            button.Tag=tag;button.MinHeight=38;button.FontSize=13;button.Margin=new Thickness(3,0,3,0);
+            button.Padding=new Thickness(3,0,3,0);button.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+            button.BorderBrush=edge;button.Cursor=System.Windows.Input.Cursors.Hand;button.ToolTip=hint;
+            button.ContentTemplate=null;button.Content=chipBody;
+            button.SetBinding(Control.BackgroundProperty,new System.Windows.Data.Binding("Background"){Source=state});
+            button.SetBinding(Control.ForegroundProperty,new System.Windows.Data.Binding("Foreground"){Source=state});
+            button.SetBinding(System.Windows.Automation.AutomationProperties.NameProperty,new System.Windows.Data.Binding("Text"){Source=state});
+            System.Windows.Automation.AutomationProperties.SetHelpText(button,hint);
+            if(ReferenceEquals(state,probeChip))probePopup.PlacementTarget=button;
+            states.Children.Add(button);
         }
 
         var watch=new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background){Interval=TimeSpan.FromMilliseconds(750)};
@@ -1000,7 +1099,7 @@ public sealed class XboxTestWindow : Window
         if(!controller.HasAccount||controller.Console is null||!controller.NativePlayStationEnabled)ConfigurePlayStation();
         if(!controller.HasAccount||controller.Console is null||!controller.NativePlayStationEnabled)return;
         controller.PreferPlayStation=true;controller.Settings=controller.Settings with{VideoSource=VideoSourceType.RemotePlay};
-        try{if(!controller.IsRunning)controller.StartSourcePreview();if(playStationPlayer is null){playStationPlayer=new PlayStationPlayerWindow(controller,()=>{WindowState=WindowState.Normal;Activate();}){Owner=this};playStationPlayer.Closed+=(_,_)=>playStationPlayer=null;playStationPlayer.Show();}else{playStationPlayer.WindowState=WindowState.Normal;playStationPlayer.Activate();}UpdateConsoleHelp();}
+        try{if(!controller.IsRunning)controller.StartSourcePreview();if(playStationPlayer is null){playStationPlayer=new PlayStationPlayerWindow(controller,()=>{WindowState=WindowState.Normal;Activate();}){Owner=this,CaptionsEnabled=controller.DesktopOverlayEnabled};playStationPlayer.Closed+=(_,_)=>playStationPlayer=null;playStationPlayer.Show();}else{playStationPlayer.WindowState=WindowState.Normal;playStationPlayer.Activate();}UpdateConsoleHelp();}
         catch{status.Text="تعذر بدء فيديو PS5؛ تحقق من الاقتران والاتصال من زر PS5 المباشر.";}
     }
     private void OpenXboxPlayer()
@@ -1255,7 +1354,7 @@ public sealed class XboxTestWindow : Window
         text.Text=value;
         text.Foreground=new SolidColorBrush(foreground);
         text.Background=new SolidColorBrush(background);
-        text.Padding=new Thickness(8,4,8,4);
+        text.Padding=new Thickness(1,3,1,3);
         text.MaxWidth=260;
         text.FontWeight=FontWeights.SemiBold;
         text.ToolTip=value;
@@ -1459,27 +1558,36 @@ public sealed class XboxTestWindow : Window
         pair=Button("ربط بهذه الشاشة",async()=>{pair!.IsEnabled=false;message.Text="جارٍ التحقق من رمز الشاشة…";try{var host=await controller.PairScreenCodeAsync(code.Text);message.Text=host is null?"لم يكتمل الربط. افتح رمزًا جديدًا وتأكد من نفس الشبكة وإذن جدار الحماية، أو استخدم الاكتشاف / العنوان اليدوي.":"✓ تم الربط بالشاشة "+host;}catch(ArgumentException error){message.Text=error.Message;}catch{message.Text="تعذر الربط بالكود؛ الاكتشاف والربط اليدوي متاحان.";}finally{pair.IsEnabled=true;}});panel.Children.Add(pair);
         var window=new Window{Title="رمز الشاشة",Owner=this,Width=540,Height=360,Content=panel,Background=Background,Foreground=Foreground,FlowDirection=FlowDirection.RightToLeft};window.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("/GameTranslator;component/Theme/ArabicTestStyles.xaml",UriKind.Relative)});window.Show();
     }
-    private async void ShowTvConnections()
+    private async void ShowTvConnections(TvBrand brand)
     {
+        // Brand-specific discovery uses the existing TV control implementation.
+        // Opening this sheet only discovers; the user must select a receiver to pair.
+        bool lg=brand==TvBrand.Lg;
+        string platform=lg?"LG webOS":"Samsung Tizen";
         var panel=new StackPanel{Margin=new Thickness(20)};
-        var info=Label("جارٍ البحث عن LG وSamsung على الشبكة المحلية…");panel.Children.Add(info);
+        panel.Children.Add(Label(platform+" · الربط التجريبي",20));
+        panel.Children.Add(Label(lg
+            ?"ثبّت حزمة Dex للشاشة عبر Developer Mode أولًا، ثم اختر التلفزيون ووافق على طلب الاقتران إن ظهر."
+            :"تحتاج نسخة Tizen للمطوّر موقّعة بشهادة مناسبة للتلفزيون. ثبّت الحزمة أولًا، ثم اختر التلفزيون ووافق على طلب الاقتران إن ظهر.",14));
+        panel.Children.Add(Button(lg?"حزمة LG webOS وتعليمات التثبيت":"حزمة Samsung Tizen وتعليمات التوقيع والتثبيت",
+            ()=>OpenUrl(lg?"https://github.com/Tariq-220/ArabicGamesTranslator/releases/latest":"https://github.com/Tariq-220/ArabicGamesTranslator/releases")));
+        panel.Children.Add(Label("اكتشاف التلفزيون لا يثبّت التطبيق ولا يؤكد استقبال الترجمة. لم نختبر هذا المسار على شاشة فعلية.",12));
+        var info=Label("جارٍ البحث عن "+platform+" على الشبكة المحلية…");panel.Children.Add(info);
         var found=new StackPanel();panel.Children.Add(found);
-        panel.Children.Add(Label("LG webOS: ثبّت حزمة الشاشة مرة واحدة عبر Developer Mode، ثم وافق على طلب الاقتران الذي يظهر على التلفزيون. اكتشاف الجهاز وحده لا يثبت التطبيق."));
-        panel.Children.Add(Button("تحميل حزمة LG webOS وتعليمات التثبيت",()=>OpenUrl("https://github.com/Tariq-220/ArabicGamesTranslator/releases/latest")));
-        panel.Children.Add(Button("تحميل تطبيق Google TV / Android TV — APK الشاشة",()=>OpenUrl($"https://github.com/Tariq-220/ArabicGamesTranslator/releases/download/preview-{ArabicRelease.Version}/ArabicGames-TV-{ArabicRelease.TvVersion}.apk")));
-        panel.Children.Add(Button("Samsung Tizen — نسخة مطوّر تحتاج توقيعًا وخطوات التثبيت",()=>OpenUrl("https://github.com/Tariq-220/ArabicGamesTranslator/releases")));
-        panel.Children.Add(Label("TCL / Google TV: حدّث تطبيق الشاشة ثم اختر اكتشاف الكمبيوتر. إذا وُجد أكثر من كمبيوتر تختار واحدًا؛ لن نربط جهازًا عشوائيًا."));
-        panel.Children.Add(Button("Monitor / شاشة غير مدعومة: عرض باركود الشاشة الثانية",ShowSecondScreen));
-        var window=new Window{Title="ربط الشاشات",Owner=this,Width=650,Height=590,Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},Background=Background,Foreground=Foreground,FlowDirection=FlowDirection.RightToLeft};
+        panel.Children.Add(Button("بديل · عرض الترجمة في متصفح شاشة ثانية (QR)",ShowSecondScreen));
+        var window=new Window{Title="ربط "+platform,Owner=this,Width=650,Height=590,Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},Background=Background,Foreground=Foreground,FlowDirection=FlowDirection.RightToLeft};
         window.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("/GameTranslator;component/Theme/ArabicTestStyles.xaml",UriKind.Relative)});
         window.Show();
         try {
-            var tvs=await controller.DiscoverTvsAsync();
+            var tvs=(await controller.DiscoverTvsAsync()).Where(tv=>tv.Brand==brand).ToArray();
             if(!window.IsVisible)return;
-            info.Text=tvs.Count==0?"لم نجد شاشة LG أو Samsung. تأكد من الشبكة وشغّل الشاشة؛ قد يمنع الراوتر الاكتشاف.":"اختر الشاشة ثم وافق على طلب التلفزيون إن ظهر.";
-            foreach(var tv in tvs)found.Children.Add(Button(tv.Name+" — "+tv.Brand,async()=>{
+            info.Text=tvs.Length==0?"لم نجد شاشة "+platform+". تأكد من الشبكة وشغّل الشاشة؛ قد يمنع الراوتر الاكتشاف.":"اختر الشاشة ثم وافق على طلب التلفزيون إن ظهر.";
+            foreach(var tv in tvs)found.Children.Add(Button(tv.Name+" — "+tv.Host,async()=>{
                 info.Text="جارٍ الاقتران؛ راقب طلب السماح على التلفزيون…";
-                try{await controller.PairAsync(tv);info.Text="تم حفظ الشاشة. افتح تطبيق الترجمة عليها واضغط اختبار العربية. استقبال السطور: "+controller.TvClients;}
+                try{
+                    await controller.PairAsync(tv);
+                    info.Text="حُفظ اختيار الشاشة. افتح تطبيق Dex عليها واختبر وصول العربية؛ الحفظ وحده لا يؤكد الاتصال.";
+                }
                 catch{info.Text="تعذر الاقتران. تحقق من إذن الشاشة وتثبيت تطبيقها والشبكة.";}
             }));
         }catch{info.Text="تعذر البحث عن الشاشات؛ تحقق من الشبكة الخاصة وإذن جدار الحماية.";}

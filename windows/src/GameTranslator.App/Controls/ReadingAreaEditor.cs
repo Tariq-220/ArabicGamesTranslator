@@ -20,7 +20,7 @@ namespace GameTranslator.App.Controls;
 public sealed class ReadingAreaEditor : UserControl
 {
     private readonly AppController controller;private readonly List<ReadingArea> areas;
-    private readonly TextBlock selectedTitle=new(){FontSize=16,FontWeight=FontWeights.SemiBold,Foreground=Brushes.White,TextTrimming=TextTrimming.CharacterEllipsis,Margin=new Thickness(6)};
+    private readonly TextBlock selectedTitle=new(){FontSize=16,FontWeight=FontWeights.SemiBold,Foreground=Brushes.White,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(3,1,3,3)};
     private readonly WrapPanel shortcuts=new(){Margin=new Thickness(0,0,0,6)};
     public bool IsExpandedPreview {get;private set;}
     public event Action<bool>? ExpandedPreviewChanged;
@@ -45,15 +45,15 @@ public sealed class ReadingAreaEditor : UserControl
     private readonly ComboBox font=Choice(["Noto Sans Arabic · متوسط مثل اللعبة","Tajawal · واضح","Cairo","Changa","Lalezar"]),back=Choice(["بدون خلفية","مربع اللعبة · مستطيل","مربع مستدير","مربع مستطيل","ألوان القائمة الأصلية"]),align=Choice(["وسط","يمين","يسار"]),vertical=Choice(["أسفل","وسط","أعلى"]),placement=Choice(["موضع مخصص · مربع الإخراج","فوق نص اللعبة","يغطي نص اللعبة","تحت نص اللعبة"]),palette=Choice(["تلقائي · حسب الشخصية","تركوازي","وردي","أصفر","أبيض"]);
     private readonly StackPanel phoneOptions=new(){Tag="phone-style-options"},mapOptions=new(),outputOptions=new(),timingOptions=new(),notificationOptions=new();
     private readonly StackPanel cardIdentity=new();
-    private readonly TextBlock sourcePositionNote=new(){Text="موضع الترجمة يتبع النص المقروء في هذا الأسلوب.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(4)};
-    private readonly TextBlock cardPauseNote=new(){Text="وضع الحوارات فقط مفعّل. تبقى إعدادات هذه البطاقة محفوظة وتتوقف قراءتها مؤقتًا.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(4)};
+    private readonly TextBlock sourcePositionNote=new(){TextWrapping=TextWrapping.Wrap,FontSize=12,Foreground=Brushes.LightSteelBlue,Margin=new Thickness(4,1,4,7)};
+    private readonly TextBlock cardPauseNote=new(){Text="إعدادات البطاقة محفوظة.",TextWrapping=TextWrapping.Wrap,FontSize=12,Foreground=Brushes.LightSteelBlue,Margin=new Thickness(3,1,3,3)};
     private readonly Button editOutput;
     private readonly StackPanel dialoguePresets=new(){Tag="dialogue-style-templates"};
     private readonly CheckBox quickDialogue=Check("استجابة أسرع للحوار · تجريبي");
     private readonly Slider accentOpacity=Slide(0,100),accentStrength=Slide(0,100);
     private readonly Slider size=Slide(14,48),opacity=Slide(0,100),duration=Slide(1200,30000),fade=Slide(0,300),interval=Slide(16,2000),notificationHold=Slide(0,5000);
-    private readonly TextBlock areaState=new(){TextWrapping=TextWrapping.Wrap,Foreground=Brushes.LightCyan,FontSize=12,MaxHeight=40,Margin=new Thickness(3)};
-    private readonly Border selectionCard=new(){CornerRadius=new CornerRadius(8),BorderThickness=new Thickness(2),Padding=new Thickness(6),Margin=new Thickness(2)};
+    private readonly TextBlock areaState=new(){TextWrapping=TextWrapping.Wrap,Foreground=Brushes.LightCyan,FontSize=12,Margin=new Thickness(3,2,3,3),Tag="reading-area-status"};
+    private readonly Border selectionCard=new(){CornerRadius=new CornerRadius(8),BorderThickness=new Thickness(1),Padding=new Thickness(7),Margin=new Thickness(2,0,2,4),Background=new SolidColorBrush(Color.FromRgb(22,34,47)),Tag="reading-selection-card"};
     private static readonly Brush[] CardColors=[Brushes.Turquoise,Brushes.HotPink,Brushes.Gold,Brushes.LightGreen,Brushes.Coral,Brushes.Violet,Brushes.SkyBlue,Brushes.Khaki,Brushes.Salmon];
     private Brush CardColor(ReadingArea a)=>CardColors[Math.Max(0,areas.IndexOf(a))%CardColors.Length];
     private readonly Dictionary<string,InputBox[]> coordinates=new();private readonly TextBlock note=new(){TextWrapping=TextWrapping.Wrap,Margin=new Thickness(5)};
@@ -123,7 +123,7 @@ public sealed class ReadingAreaEditor : UserControl
                 SelectSection(idx);
                 scrollToInspectorTop?.Invoke();
             });
-            item.FontSize=12;item.Padding=new Thickness(2);item.MinHeight=30;item.Margin=new Thickness(2);
+            item.FontSize=13;item.Padding=new Thickness(4,2,4,2);item.MinHeight=34;item.Margin=new Thickness(2);
             // The standard text-only template would stringify a TextBlock.
             var label=(string)item.Content;
             item.ContentTemplate=null;
@@ -131,7 +131,7 @@ public sealed class ReadingAreaEditor : UserControl
             System.Windows.Automation.AutomationProperties.SetName(item,label);
             sectionTabs.Children.Add(item);sectionButtons.Add(item);
         }
-        TextBlock headingForCards()=>new(){Text="تعديل البطاقة",Foreground=new SolidColorBrush(Color.FromRgb(175,202,220)),FontSize=16,Margin=new Thickness(3,2,3,7)};
+        TextBlock headingForCards()=>new(){Text="تعديل البطاقة",Foreground=new SolidColorBrush(Color.FromRgb(175,202,220)),FontSize=13,Margin=new Thickness(3,0,3,5)};
         var scroll=new ScrollViewer{Content=settings,Tag="setup-scroll",FlowDirection=FlowDirection.LeftToRight,VerticalScrollBarVisibility=ScrollBarVisibility.Visible,
             HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,PanningMode=PanningMode.VerticalOnly};
         scrollToInspectorTop=scroll.ScrollToTop;
@@ -149,7 +149,8 @@ public sealed class ReadingAreaEditor : UserControl
         editorSurface.Tag="reading-inspector";body.Children.Add(editorSurface);
         void ResizeEditor(){
             editorColumn.Width=new GridLength(IsExpandedPreview?0:Math.Clamp(body.ActualWidth*.29,205,324));
-            sectionTabs.Rows=editorColumn.Width.Value<275?2:1;
+            // Keep headings and hit targets full width: the inspector is narrow even on a large display.
+            sectionTabs.Rows=2;
             UpdateShortcutDensity(body.ActualWidth);
         }
         body.SizeChanged+=(_,_)=>ResizeEditor();
@@ -201,11 +202,13 @@ public sealed class ReadingAreaEditor : UserControl
         var selection=new StackPanel();
         AddField(cardIdentity,"اسم البطاقة",name);
         enabled.MinHeight=28;
-        enabled.Margin=new Thickness(5,0,5,1);
+        enabled.Margin=new Thickness(3,0,3,2);
+        enabled.FontSize=13;
+        enabled.ToolTip="تشغيل قراءة وترجمة هذه البطاقة أو إيقافها فقط.";
         enabled.Tag="area-enabled";
         selection.Children.Add(selectedTitle);
         selection.Children.Add(enabled);
-        selection.Children.Add(areaState);
+        selection.Children.Add(new Border{Child=areaState,CornerRadius=new CornerRadius(5),Padding=new Thickness(3,1,3,1),Background=new SolidColorBrush(Color.FromRgb(15,25,36))});
         selection.Children.Add(cardPauseNote);
         selectionCard.Child=selection;
         settings.Children.Add(selectionCard);
@@ -245,9 +248,16 @@ public sealed class ReadingAreaEditor : UserControl
         Unloaded+=(_,_)=>controller.PropertyChanged-=syncQuick;
 
 
-        var actionsRow=new UniformGrid{Columns=2};
-        actionsRow.Children.Add(Action("تعديل مربع القراءة",()=>{draw=false;dragOutput=false;note.Text="اسحب مربع القراءة أو مقابضه.";Render();}));
-        editOutput=Action("تعديل مربع الترجمة",()=>{draw=false;dragOutput=true;note.Text="اسحب مربع الترجمة أو مقابضه.";Render();});
+        readingSettings.Children.Add(new TextBlock{Text="تعديل المربعات",FontSize=13,FontWeight=FontWeights.SemiBold,Foreground=Brushes.LightSteelBlue,Margin=new Thickness(4,4,4,1)});
+        var actionsRow=new UniformGrid{Columns=2,Tag="reading-edit-buttons"};
+        var editSource=Action("مربع القراءة",()=>{draw=false;dragOutput=false;note.Text="اسحب مربع القراءة أو مقابضه.";Render();});
+        editSource.ToolTip="تعديل مكان قراءة النص (الأزرق)";
+        editSource.Tag="reading-edit-source";
+        actionsRow.Children.Add(editSource);
+        editOutput=Action("مربع الترجمة",()=>{draw=false;dragOutput=true;note.Text="اسحب مربع الترجمة أو مقابضه.";Render();});
+        editOutput.ToolTip="تعديل مكان ظهور الترجمة (البنفسجي)";
+        editOutput.Tag="reading-edit-output";
+        foreach(var item in new[]{editSource,editOutput}){item.FontSize=13;item.MinHeight=40;item.Padding=new Thickness(3,2,3,2);}
         actionsRow.Children.Add(editOutput);
         readingSettings.Children.Add(actionsRow);
         readingSettings.Children.Add(sourcePositionNote);
@@ -472,7 +482,8 @@ public sealed class ReadingAreaEditor : UserControl
     private void Rebuild(int index){updating=true;list.Items.Clear();foreach(var a in areas)list.Items.Add(new ComboBoxItem{Content=a.Name,Foreground=CardColor(a)});updating=false;list.SelectedIndex=index;LoadSelection();}
     private void UpdateSelectionVisual(ReadingArea area)
     {
-        selectedTitle.Text="تعدّل الآن: "+area.Name;
+        selectedTitle.Text=area.Name;
+        selectedTitle.ToolTip="البطاقة المحددة: "+area.Name;
         shortcuts.Children.Clear();
         shortcuts.Children.Add(list);
         shortcuts.ToolTip="هذه اختصارات البطاقات الأولى؛ القائمة أعلى منها تعرض كل البطاقات.";
@@ -518,14 +529,15 @@ public sealed class ReadingAreaEditor : UserControl
         speakerOptions.Visibility=a.Kind==ReadingAreaKind.Dialogue?Visibility.Visible:Visibility.Collapsed;
         outline.Visibility=a.UsesMapOverlay||a.UsesSpatialLabels&&a.SpatialStyle=="cover"?Visibility.Collapsed:Visibility.Visible;
         editOutput.Visibility=Visibility.Visible;
-        sourcePositionNote.Text="مربع الظهور المحفوظ لا يغيّر القراءة. تعديله يفعّل الظهور اليدوي، مع بقاء إعداد التلقائي.";
+        sourcePositionNote.Text="تعديل الظهور لا يغيّر القراءة. يمكنك العودة للوضع التلقائي.";
+        sourcePositionNote.ToolTip="مربع الظهور المحفوظ لا يغيّر القراءة. تعديله يفعّل الظهور اليدوي، مع بقاء إعداد التلقائي.";
         sourcePositionNote.Visibility=followsSource?Visibility.Visible:Visibility.Collapsed;
         cardIdentity.Visibility=a.Kind==ReadingAreaKind.Dialogue?Visibility.Collapsed:Visibility.Visible;
 
         foreach(var option in new[]{coverMin,early,stack,ride,centerOnly})option.Visibility=a.Kind==ReadingAreaKind.Dialogue?Visibility.Visible:Visibility.Collapsed;
         structured.Visibility=a.Id!="dialogue"&&a.Kind!=ReadingAreaKind.Controls&&!followsSource?Visibility.Visible:Visibility.Collapsed;
         autoDetect.Visibility=a.Kind is ReadingAreaKind.Phone or ReadingAreaKind.Notification or ReadingAreaKind.Menu?Visibility.Visible:Visibility.Collapsed;
-        selectionCard.BorderBrush=CardColor(a);areaState.Foreground=CardColor(a);name.Text=a.Name;name.IsEnabled=a.Id!="dialogue";enabled.IsChecked=a.Enabled;enabled.IsEnabled=a.Id!="dialogue";size.Value=a.FontSize;notificationHold.Value=a.Appearance?.NotificationHoldMs??1200;notificationHold.IsEnabled=a.Kind==ReadingAreaKind.Notification;opacity.Value=a.Background;duration.Value=a.DurationMs;duration.IsEnabled=a.Id!="dialogue";interval.Value=a.IntervalMs;interval.IsEnabled=a.Id!="dialogue";structured.IsEnabled=a.Id!="dialogue"&&a.Kind!=ReadingAreaKind.Controls;structured.IsChecked=a.Structured;autoDetect.IsChecked=a.AutoDetect;autoDetect.IsEnabled=a.Kind is ReadingAreaKind.Phone or ReadingAreaKind.Notification or ReadingAreaKind.Menu;var s=a.Appearance??new();phoneStyle.IsEnabled=a.Kind==ReadingAreaKind.Phone;phoneStyle.SelectedIndex=s.PhoneStyle=="floating"?1:0;font.SelectedIndex=Array.IndexOf(CaptionAppearance.Fonts,s.Font);back.SelectedIndex=Array.IndexOf(CaptionAppearance.Backdrops,s.Backdrop);align.SelectedIndex=Array.IndexOf(H,s.Align);vertical.SelectedIndex=Array.IndexOf(V,s.Vertical);placement.SelectedIndex=Array.IndexOf(CaptionAppearance.Positions,s.Position);palette.SelectedIndex=Array.IndexOf(Colors,s.SpeakerColor);match.IsChecked=s.MatchSize;outline.IsChecked=s.Outline;speaker.IsChecked=s.SpeakerColors;fade.Value=s.FadeMs;accent.IsChecked=s.Accent;accentOpacity.Value=s.AccentOpacity;accentStrength.Value=s.AccentStrength;coverMin.IsChecked=s.CoverMinimum;early.IsChecked=s.CoverEarly;stack.IsChecked=s.StackUp;ride.IsChecked=s.Ride;reviewed.IsChecked=s.ReviewedOnly;centerOnly.IsChecked=s.CenterOnly;foreach(var option in new[]{coverMin,early,stack,ride,centerOnly})option.IsEnabled=a.Kind==ReadingAreaKind.Dialogue;reviewed.IsEnabled=true;
+        selectionCard.BorderBrush=CardColor(a);areaState.Foreground=Brushes.LightSteelBlue;name.Text=a.Name;name.IsEnabled=a.Id!="dialogue";enabled.IsChecked=a.Enabled;enabled.IsEnabled=a.Id!="dialogue";size.Value=a.FontSize;notificationHold.Value=a.Appearance?.NotificationHoldMs??1200;notificationHold.IsEnabled=a.Kind==ReadingAreaKind.Notification;opacity.Value=a.Background;duration.Value=a.DurationMs;duration.IsEnabled=a.Id!="dialogue";interval.Value=a.IntervalMs;interval.IsEnabled=a.Id!="dialogue";structured.IsEnabled=a.Id!="dialogue"&&a.Kind!=ReadingAreaKind.Controls;structured.IsChecked=a.Structured;autoDetect.IsChecked=a.AutoDetect;autoDetect.IsEnabled=a.Kind is ReadingAreaKind.Phone or ReadingAreaKind.Notification or ReadingAreaKind.Menu;var s=a.Appearance??new();phoneStyle.IsEnabled=a.Kind==ReadingAreaKind.Phone;phoneStyle.SelectedIndex=s.PhoneStyle=="floating"?1:0;font.SelectedIndex=Array.IndexOf(CaptionAppearance.Fonts,s.Font);back.SelectedIndex=Array.IndexOf(CaptionAppearance.Backdrops,s.Backdrop);align.SelectedIndex=Array.IndexOf(H,s.Align);vertical.SelectedIndex=Array.IndexOf(V,s.Vertical);placement.SelectedIndex=Array.IndexOf(CaptionAppearance.Positions,s.Position);palette.SelectedIndex=Array.IndexOf(Colors,s.SpeakerColor);match.IsChecked=s.MatchSize;outline.IsChecked=s.Outline;speaker.IsChecked=s.SpeakerColors;fade.Value=s.FadeMs;accent.IsChecked=s.Accent;accentOpacity.Value=s.AccentOpacity;accentStrength.Value=s.AccentStrength;coverMin.IsChecked=s.CoverMinimum;early.IsChecked=s.CoverEarly;stack.IsChecked=s.StackUp;ride.IsChecked=s.Ride;reviewed.IsChecked=s.ReviewedOnly;centerOnly.IsChecked=s.CenterOnly;foreach(var option in new[]{coverMin,early,stack,ride,centerOnly})option.IsEnabled=a.Kind==ReadingAreaKind.Dialogue;reviewed.IsEnabled=true;
         updating=false;
         refreshDialoguePreviewControls?.Invoke();
         UpdateEnabled();
@@ -535,8 +547,8 @@ public sealed class ReadingAreaEditor : UserControl
     private void UpdateEnabled()
     {
         if(Selected is not {} area)return;
-        enabled.Content=area.Enabled?"تفعيل المنطقة · مفعّلة":"تفعيل المنطقة · موقوفة";
-        enabled.Foreground=area.Enabled?CardColor(area):Brushes.LightGray;
+        enabled.Content=area.Enabled?"القراءة مفعّلة":"القراءة موقوفة";
+        enabled.Foreground=area.Enabled?Brushes.PaleGreen:Brushes.LightGray;
         enabled.IsEnabled=area.Kind!=ReadingAreaKind.Dialogue;
         cardPauseNote.Visibility=area.Kind!=ReadingAreaKind.Dialogue&&controller.DialogueCardsOnly
             ?Visibility.Visible:Visibility.Collapsed;

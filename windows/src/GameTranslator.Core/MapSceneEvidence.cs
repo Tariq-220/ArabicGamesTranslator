@@ -41,6 +41,25 @@ public static class MapSceneEvidence
             line.Text.Split(' ',StringSplitOptions.RemoveEmptyEntries).Length>=5&&
             line.Text.Any(char.IsLower)&&SpatialText.Sample(frame,body).Max()<145));
         return prose&&(named||labels.Length>=2||title&&reading.Lines.Any(line=>Regex.IsMatch(line.Text.Trim(),@"^\$?\s*NO VEHICLE TO SELL$",RegexOptions.IgnoreCase))||mission||title&&eligibility||title&&labels.Contains("GOAL")&&reading.Lines.Any(l=>MapFieldText.NumericToken(l.Text)));}
+    // Only use against a recently, independently verified map card. Exact
+    // heading + prose and nearby dark text boxes tolerate animation behind
+    // the card without making arbitrary dark phone prose map evidence.
+    internal static bool SameProvenCard(Frame frame,Reading previous,Reading current)
+    {
+        static string Key(string value)=>TextMatch.Normalize(MapTextPieces.CleanRow(value));
+        static bool Heading(TextLine line)=>SourceCardLayout.MapHeading(line.Text)&&
+            line.Text.Count(char.IsLetter)>=8&&line.Text.Split(' ',StringSplitOptions.RemoveEmptyEntries).Length>=2;
+        static bool Prose(TextLine line)=>Key(line.Text).Length>=24&&
+            line.Text.Any(char.IsLower)&&line.Text.Split(' ',StringSplitOptions.RemoveEmptyEntries).Length>=5;
+        static bool Nearby(TextBox a,TextBox b)=>Math.Abs(a.Left-b.Left)<.09&&Math.Abs(a.Top-b.Top)<.09;
+        var oldTitle=previous.Lines.FirstOrDefault(Heading);
+        var newTitle=current.Lines.FirstOrDefault(Heading);
+        if(oldTitle?.Box is not {} a||newTitle?.Box is not {} b||Key(oldTitle.Text)!=Key(newTitle.Text)||
+            !Nearby(a,b)||SpatialText.Sample(frame,b).Max()>=155)return false;
+        return current.Lines.Any(line=>Prose(line)&&line.Box is {} box&&box.Top>=b.Bottom-.005&&
+            SpatialText.Sample(frame,box).Max()<145&&previous.Lines.Any(old=>Prose(old)&&old.Box is {} oldBox&&
+                Nearby(oldBox,box)&&Key(old.Text)==Key(line.Text)));
+    }
     internal static (CropRegion Bounds,Reading Reading)? FindCard(Frame frame,Reading input)
     {
         var dark=input.Lines.Where(line=>line.Box is {} box&&SpatialText.Sample(frame,box).Max()<180)

@@ -174,7 +174,7 @@ public static class ScreenRenderer
                 ("01-quick",5,1366,750,false),("02-first-run",5,1366,750,true),
                 ("03-cards",2,1366,750,false),("04-engines",1,1366,750,false),
                 ("05-connection",3,1366,750,false),("06-settings",4,1366,750,false),
-                ("07-cards-compact",2,1090,650,false),("08-quick-compact",5,1090,650,false),("09-caption-style",2,1366,750,false),("10-live",2,1366,750,false),("11-memory",4,1366,750,false),("12-log-settings",4,1366,750,false),("13-edit-card",2,1090,650,false)}){
+                ("07-cards-compact",2,1090,650,false),("08-quick-compact",5,1090,650,false),("09-caption-style",2,1366,750,false),("10-live",2,1366,750,false),("11-memory",4,1366,750,false),("12-log-settings",4,1366,750,false),("13-edit-card",2,1090,650,false),("14-connection-compact",3,1090,650,false)}){
                 XboxTestWindow? window=null;
                 try{
                 var controller=Demo(OnboardingStep.Done);
@@ -225,7 +225,7 @@ public static class ScreenRenderer
                     var result=Tagged("engine-check-result");
                     if(!result.IsVisible||Bounds(result).Bottom>Bounds(tabs).Top+1)
                         throw new InvalidOperationException($"Review case {name}: engine test feedback must be in the fixed status header.");
-                    foreach(var tag in new[]{"quick-open-source","translation-start"}){
+                    foreach(var tag in new[]{"quick-open-source","translation-start","quick-live-game"}){
                         var button=Tagged(tag);var pos=Bounds(button);
                         if(!button.IsVisible||pos.Width<40||pos.Height<20||pos.Left<0||pos.Right>grid.ActualWidth||pos.Top<0||pos.Bottom>grid.ActualHeight)
                             throw new InvalidOperationException($"Review case {name}: essential button {tag} is clipped or hidden.");
@@ -240,6 +240,19 @@ public static class ScreenRenderer
                             throw new InvalidOperationException($"Review case {name}: screen action {tag} is clipped by the scroll viewport.");
                     }
                 }
+                if(index==3){
+                    var android=Tagged("connection-android-tv");
+                    var lg=Tagged("connection-lg-tv");
+                    var samsung=Tagged("connection-samsung-tv");
+                    AssertSeparate("connection-android-tv","connection-lg-tv");
+                    AssertSeparate("connection-lg-tv","connection-samsung-tv");
+                    foreach(var choice in new[]{android,lg,samsung}){
+                        if(choice is not System.Windows.Controls.Button button||!button.IsVisible||!button.Focusable||Bounds(button).Height<40)
+                            throw new InvalidOperationException($"Review case {name}: platform pairing choice is clipped or not accessible.");
+                    }
+                    if(!original.Areas.SequenceEqual(controller.CaptureReadingLayout().Areas))
+                        throw new InvalidOperationException("Connection platform controls changed reading geometry.");
+                }
                 if(index==2&&name!="10-live"){
                     AssertSeparate("reading-video-panel","reading-inspector");
                     var bounds=Bounds(Tagged("reading-video-panel"));
@@ -251,6 +264,12 @@ public static class ScreenRenderer
                         var toggle=Tagged("area-enabled");
                         if(!toggle.IsVisible||Bounds(toggle).Bottom>Bounds(Tagged("reading-sections")).Top+1)
                             throw new InvalidOperationException("Card activation must be shown before editing tabs.");
+                        var selection=Bounds(Tagged("reading-selection-card"));var state=Bounds(Tagged("reading-area-status"));
+                        if(state.Top<selection.Top||state.Bottom>selection.Bottom||state.Height<14)
+                            throw new InvalidOperationException("Reading status must fit inside its own card.");
+                        AssertSeparate("reading-edit-source","reading-edit-output");
+                        if(Bounds(Tagged("reading-edit-buttons")).Top<Bounds(Tagged("reading-sections")).Bottom)
+                            throw new InvalidOperationException("Reading rectangle editing overlaps the section tabs.");
                     }
                     if(name=="07-cards-compact"){
                         var preview=(System.Windows.Controls.Viewbox)Tagged("reading-preview-image");
@@ -272,6 +291,39 @@ public static class ScreenRenderer
                     var editor=(GameTranslator.App.Controls.ReadingAreaEditor)((System.Windows.Controls.TabItem)tabs.Items[2]).Content;
                     if(name=="10-live")editor.SetExpandedPreview(true);
                     else editor.SetAppearancePage(true);
+                    window.UpdateLayout();
+                }
+                if(name=="01-quick"||name=="08-quick-compact"){
+                    var settingsBefore=controller.Settings;
+                    bool overlayBefore=controller.DesktopOverlayEnabled,desktopOnlyBefore=controller.DesktopOnly,runningBefore=controller.IsRunning;
+                    var cardsBefore=controller.CaptureReadingLayout().Areas;
+                    var editor=(GameTranslator.App.Controls.ReadingAreaEditor)((System.Windows.Controls.TabItem)tabs.Items[2]).Content;
+                    void ClickStatus(string tag,int target){
+                        var button=(System.Windows.Controls.Button)Tagged(tag);
+                        if(!button.IsVisible||!button.Focusable||Bounds(button).Height<30)
+                            throw new InvalidOperationException($"Status shortcut {tag} is not an accessible visible button.");
+                        button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                        window.UpdateLayout();
+                        if(tabs.SelectedIndex!=target)throw new InvalidOperationException($"Status shortcut {tag} did not open page {target}.");
+                    }
+                    ClickStatus("status-open-source",0);
+                    ClickStatus("status-open-screen",3);
+                    ClickStatus("status-open-engine",1);
+                    ClickStatus("status-open-desktop",5);
+                    var desktopOptions=(System.Windows.Controls.Expander)Tagged("quick-display-options");
+                    if(!desktopOptions.IsExpanded||!Tagged("quick-desktop-overlay").IsVisible)
+                        throw new InvalidOperationException("Computer shortcut did not reveal its overlay toggle.");
+                    ClickStatus("status-open-reading",2);
+                    editor.SetExpandedPreview(true);
+                    ClickStatus("status-open-screen",3);
+                    if(editor.IsExpandedPreview)throw new InvalidOperationException("Status shortcut left the workspace in expanded preview.");
+                    if(!Equals(settingsBefore,controller.Settings)||overlayBefore!=controller.DesktopOverlayEnabled||
+                        desktopOnlyBefore!=controller.DesktopOnly||runningBefore!=controller.IsRunning||
+                        !cardsBefore.SequenceEqual(controller.CaptureReadingLayout().Areas))
+                        throw new InvalidOperationException("Status navigation changed saved settings, translation, or reading geometry.");
+                    desktopOptions.IsExpanded=desktopOnlyBefore;
+                    tabs.SelectedIndex=5;
+                    ((System.Windows.Controls.ScrollViewer)Tagged("quick-rows")).ScrollToTop();
                     window.UpdateLayout();
                 }
                 if(name is "11-memory" or "12-log-settings"){

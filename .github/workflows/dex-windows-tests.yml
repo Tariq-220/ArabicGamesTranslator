@@ -70,6 +70,21 @@ jobs:
           if ($problems.Count -gt 0) { throw ($problems -join '; ') }
       - name: Compile the Windows application (no package or release)
         run: dotnet build windows/src/GameTranslator.App/GameTranslator.App.csproj -c Release
+      - name: Render and validate Dex Windows navigation (demo fixtures only)
+        shell: pwsh
+        run: |
+          $exe=Resolve-Path windows/src/GameTranslator.App/bin/Release/net10.0-windows10.0.19041.0/win-x64/GameTranslator.exe
+          $folder=Join-Path $env:RUNNER_TEMP 'dex-windows-ui-review'
+          $p=Start-Process $exe -ArgumentList '--render-dex-review',$folder -PassThru
+          if(-not $p.WaitForExit(120000)){Stop-Process -Id $p.Id -Force;throw 'Dex UI review timed out'}
+          if($p.ExitCode -ne 0){Get-Content (Join-Path $folder 'errors.txt') -ErrorAction SilentlyContinue;throw 'Dex UI review failed'}
+          if((Get-ChildItem $folder -Filter '*.png').Count -ne 14){throw 'Missing Dex UI previews'}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: dex-windows-ui-review
+          path: ${{ runner.temp }}/dex-windows-ui-review
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
