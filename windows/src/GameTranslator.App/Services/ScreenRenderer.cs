@@ -696,7 +696,23 @@ public static class ScreenRenderer
                     var control=LogicalElements(grid).Single(x=>Equals(x.Tag,tag));var bounds=control.TransformToAncestor(grid).TransformBounds(new Rect(control.RenderSize));
                     if(!control.IsVisible||bounds.Top<0||bounds.Bottom>grid.ActualHeight)throw new InvalidOperationException("Fixed connection control is hidden: "+tag);
                 }
-                if(!LogicalElements(grid).OfType<System.Windows.Controls.ScrollViewer>().Any(x=>Equals(x.Tag,"setup-scroll")&&x.IsVisible&&x.VerticalScrollBarVisibility==System.Windows.Controls.ScrollBarVisibility.Visible))throw new InvalidOperationException("Setup scrollbar is hidden");
+                if(selected==4){
+                    // Preferences now uses a separate scrollable pane per category. Validate the
+                    // actually visible pane and its scrolling behavior, not the old setup-scroll tag.
+                    var preferencePage=(DependencyObject)tabs.SelectedContent;
+                    for(int section=0;section<3;section++){
+                        var select=LogicalElements(preferencePage).OfType<System.Windows.Controls.Button>().Single(x=>Equals(x.Tag,"settings-section-"+section));
+                        if(!select.IsVisible||!select.IsEnabled)throw new InvalidOperationException($"Settings category {section} is inaccessible at variant {variant}.");
+                        select.BringIntoView();select.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));window.UpdateLayout();
+                        var panes=LogicalElements(preferencePage).OfType<System.Windows.Controls.ScrollViewer>().Where(x=>x.IsVisible).ToArray();
+                        if(panes.Length!=1||panes[0].ActualHeight<=0||panes[0].VerticalScrollBarVisibility is System.Windows.Controls.ScrollBarVisibility.Disabled or System.Windows.Controls.ScrollBarVisibility.Hidden)
+                            throw new InvalidOperationException($"Settings category {section} has no usable scrolling pane at variant {variant}.");
+                        var pane=panes[0];double max=pane.ScrollableHeight,prior=pane.VerticalOffset;
+                        if(max>1){pane.ScrollToBottom();window.UpdateLayout();if(pane.VerticalOffset<max-2)throw new InvalidOperationException($"Settings category {section} cannot reach bottom at variant {variant}.");pane.ScrollToVerticalOffset(prior);window.UpdateLayout();}
+                    }
+                    LogicalElements(preferencePage).OfType<System.Windows.Controls.Button>().Single(x=>Equals(x.Tag,"settings-section-0")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));window.UpdateLayout();
+                }else if(!LogicalElements(grid).OfType<System.Windows.Controls.ScrollViewer>().Any(x=>Equals(x.Tag,"setup-scroll")&&x.IsVisible&&x.VerticalScrollBarVisibility==System.Windows.Controls.ScrollBarVisibility.Visible))
+                    throw new InvalidOperationException($"Setup scrollbar is hidden at selected page {selected}, variant {variant}.");
                 var visual=(FrameworkElement)window;
                 var bitmap=new RenderTargetBitmap((int)visual.ActualWidth,(int)visual.ActualHeight,96,96,PixelFormats.Pbgra32);
                 bitmap.Render(visual);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));
