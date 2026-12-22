@@ -20,7 +20,7 @@ public sealed class ReadingAreaSession : IDisposable
         public bool PrioritizeMapRead;
         public Frame? ProvenMapCrop;
         public (CropRegion Search,CropRegion Card,Frame Frame,Reading Reading)? RecoveredMap;
-        public long PhoneFallbackAt=long.MinValue/2,FullPhoneUntil=long.MinValue/2,NotificationFallbackAt=long.MinValue/2,NoticeRecoveryAt=long.MinValue/2;
+        public long PhoneFallbackAt=long.MinValue/2,FullPhoneUntil=long.MinValue/2,NotificationFallbackAt=long.MinValue/2,NoticeRecoveryAt=long.MinValue/2,PhoneRecoveryAt=long.MinValue/2;
         public CancellationTokenSource? ActiveTranslation;
         public long MapEvidenceAt=long.MinValue/2,MapProofAt=long.MinValue/2;public int Misses;public long MissingSince;public bool Busy, Visible,ConfirmNotification,ConfirmPhone,StrongPhone;public long RetryAt;public int Failures;
         public CropRegion? Output;public PanelLayout? Panel,LastPanel,LastSourcePanel;public Frame? PanelFrame;public long LastEmit;public string LastRejected="";
@@ -173,6 +173,28 @@ public sealed class ReadingAreaSession : IDisposable
                 if(fullEvidence){reading=complete;crop=fullPhone;actualSource=selectedSource;s.FullPhoneUntil=now()+1500;}
             }
             if(fullPhone is not null&&crop==fullPhone&&PhoneReadingEvidence.Accepts(crop,reading,source,false,false))s.FullPhoneUntil=now()+1500;
+            // Retry a bounded handset ROI at higher resolution when OCR sees
+            // several message-like rows but missed the header/bubble evidence.
+            // Keep the same verification (on original pixels) and ownership checks.
+            if(s.Area.Kind==ReadingAreaKind.Phone&&s.Area.Structured&&
+                (source.Right-source.Left)*(source.Bottom-source.Top)<=.45&&reading.Lines.Count>=2&&
+                reading.Text.Count(char.IsLetter)>=20&&!PhoneReadingEvidence.Incompatible(reading,true)&&
+                !PhoneReadingEvidence.Accepts(crop,reading,new(actualSource.Top,actualSource.Bottom,actualSource.Left,actualSource.Right),locatedPhone,false)&&
+                now()-s.PhoneRecoveryAt>=1000){
+                var handset=fullPhone??crop;
+                if(handset.Height>=handset.Width*.95&&Math.Max(handset.Width,handset.Height)<=850&&
+                    (locatedPhone||SpatialText.PhoneSurfacePresent(handset,new(0,1,0,1))||reading.Lines.Any(l=>ArabicGameNames.Speaker(l.Text.Trim()) is not null))){
+                    s.PhoneRecoveryAt=now();
+                    var retry=s.Reader.ReadSpatial(handset.Scaled(2).Fit(1440));
+                    if(PhoneReadingEvidence.VerifiedConversation(handset,retry,source)&&
+                        (!requireMapScene||!MapSceneEvidence.CardPresent(handset,retry))){
+                        reading=retry;crop=handset;actualSource=selectedSource;unchanged=false;
+                        s.FullPhoneUntil=now()+1500;locatedPhone=true;
+                        Trace?.Invoke(new(s.Area.Id,s.Area.Name,"","","phone_ocr_recovered"));
+                    }
+                }
+            }
+
             // A header-only read is not evidence that the message body is absent.
             // Retry once in the selected card ROI, never the full screen, and
             // validate the recovered spatial text against the original pixels.
@@ -372,7 +394,7 @@ public sealed class ReadingAreaSession : IDisposable
                 else ReportReadState(s,0);
                 return;
             }
-            bool selectionChanged=false;
+            bool selectionChanged=false,firstVerifiedMap=false;
             if(mapProof&&s.Area.Kind==ReadingAreaKind.MapCard){
                 // Plain/classic text mode can have no spatial panel. Its verified
                 // title still belongs to the selection, not the previous request.
@@ -380,6 +402,7 @@ public sealed class ReadingAreaSession : IDisposable
                 lock(gate){
                     selectionChanged=ConfirmedMapSelectionChange(s.LastSourcePanel??s.Panel,panel)||
                         title is not null&&s.ConfirmedMapTitle is {} previousTitle&&!TextMatch.IsSimilar(previousTitle,title,.78);
+                    firstVerifiedMap=title is not null&&s.Candidate.Length==0;
                     if(!selectionChanged&&title is not null)s.ConfirmedMapTitle=title;
                 }
                 if(selectionChanged){
@@ -387,7 +410,7 @@ public sealed class ReadingAreaSession : IDisposable
                     lock(gate){s.MapEvidenceAt=s.MapProofAt=now();s.SourceReading=reading;s.ProvenMapCrop=crop;s.PrioritizeMapRead=true;s.ConfirmedMapTitle=title;}
                 }
             }
-            Observe(s,panel is {Cells.Count:>0}?string.Join("\n",panel.Cells.Select(c=>c.Source)):reading.Text.Trim(),!s.Area.Structured&&panel?.Kind!="map"&&s.Area.Kind!=ReadingAreaKind.Controls||panel is {Cells.Count:0}?null:panel,crop,selectionChanged,
+            Observe(s,panel is {Cells.Count:>0}?string.Join("\n",panel.Cells.Select(c=>c.Source)):reading.Text.Trim(),!s.Area.Structured&&panel?.Kind!="map"&&s.Area.Kind!=ReadingAreaKind.Controls||panel is {Cells.Count:0}?null:panel,crop,selectionChanged||firstVerifiedMap,
                 verifiedNotice&&s.Area.AutoDetect&&locatedNotification,
                 s.Area.Kind==ReadingAreaKind.Menu&&s.Area.AutoDetect&&MenuReading.IsCheats(reading));
             if(!earlyPhoneRead&&verifiedPhone&&s.Area.Kind==ReadingAreaKind.Phone){
@@ -929,7 +952,7 @@ public sealed class ReadingAreaSession : IDisposable
             bool restart=false;
             lock(gate){
                 s.Busy=false;s.ActiveTranslation=null;
-                if(!disposed&&states.Contains(s)&&s.Area.Kind==ReadingAreaKind.Notification&&s.Generation!=generation&&s.Misses==0&&s.Candidate.Length>0&&now()-s.Seen<=650){s.Busy=true;restart=true;}
+                if(!disposed&&states.Contains(s)&&s.Area.Kind is ReadingAreaKind.Notification or ReadingAreaKind.MapCard&&s.Generation!=generation&&s.Misses==0&&s.Candidate.Length>0&&now()-s.Seen<=650){s.Busy=true;restart=true;}
             }
             if(restart)_=Task.Run(()=>Translate(s));
         }

@@ -6,6 +6,7 @@ public static class NotificationReadingEvidence
 {
     private static readonly Regex ControlWords=new(@"\b(?:SELECT|SELEC|BACK|BICK|EXIT|CLOSE MENU|ADD MARKER|SET DESTINATION|TURN OFF|SCROLL|SEND|GREET|TAUNT|DEFUSE|PROVOKE)\b",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
     private static readonly Regex ButtonToken=new(@"(?:^|\s)(?:[O0XABY]|LB|RB|LT|RT)(?:\s|$)",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    private static bool ShortReply(string text)=>Regex.IsMatch(text.Trim(),@"^(?:Hi|Hey|Hello|OK|Okay|Yes|No|Sure|Fine|Sorry|Agreed|Maybe|Wait|Done|Thanks)[.!?]?$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
     internal static bool IsBody(string source)
     {
         var text=source.Trim();
@@ -17,7 +18,7 @@ public static class NotificationReadingEvidence
         // The recorded OCR "iTUDlO O SELECT O BACK O" is controller chrome,
         // even when a bright scene patch looks like a rectangular card.
         if(ControlWords.Matches(text).Count>=2&&ButtonToken.IsMatch(text))return false;
-        if(Regex.IsMatch(clean,@"^(?:Hi|Hey|Hello|OK|Okay|Yes|No|Sure|Fine|Sorry|Agreed|Maybe|Wait|Done|Thanks)$",RegexOptions.IgnoreCase))return true;
+        if(ShortReply(clean))return true;
         return clean.Split(' ',StringSplitOptions.RemoveEmptyEntries).Length>=2&&
             (!Regex.IsMatch(clean,@"^[A-Z][a-z]+(?: [A-Z][a-z]+){0,2}$")||clean.IndexOfAny(['!','?','.'])>=0);
     }
@@ -39,6 +40,10 @@ public static class NotificationReadingEvidence
         if(rows.Skip(1).Any()&&knownAuthor&&rows[0].Box!.Value.Top<.48&&Dark(rows[0])&&rows.Skip(1).All(Dark)
             &&rows.Skip(1).Any(l=>!PhoneReadingEvidence.IsDialogue(l.Text)&&!AuxiliaryReadingEvidence.IsControl(l.Text)))return true;
         if(rows.Where((line,index)=>!(index==0&&headerBadge)).Any(l=>!Bright(l)))return false;
+        // A short reply such as "OK" is real content when the known
+        // sender and the reply are independently measured on the card.
+        if(knownAuthor&&rows.Length==2&&rows[0].Box!.Value.Top<.30&&
+            rows[1].Box!.Value.Top>rows[0].Box!.Value.Bottom&&ShortReply(rows[1].Text)&&Bright(rows[1]))return true;
         if(rows.Length>1&&author&&!Regex.IsMatch(title,@"^(?:Hey|Hi|Hello|Okay|OK|Yes|No|Wait|Done|Thanks|Sorry|New messages?)$",RegexOptions.IgnoreCase)
             &&rows.Skip(1).Any(l=>l.Text.Split(' ',StringSplitOptions.RemoveEmptyEntries).Length>=3))return true;
         // Missing sender OCR must not hide a measured incoming card's readable

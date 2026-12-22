@@ -12,6 +12,7 @@ public static class AuxiliaryReadingEvidence
     public static bool IsControl(string text)
     {
         if(ButtonPrompts.IsPrompt(text))return true;
+        if(Regex.IsMatch(text.Trim(),@"^INVITE\s*(?:JASON|LUCIA)\s*[O0XABY]$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant))return true;
         var plain=string.Concat(text.Normalize(NormalizationForm.FormD).Where(c=>CharUnicodeInfo.GetUnicodeCategory(c)!=UnicodeCategory.NonSpacingMark));
         plain=Regex.Replace(plain,@"[^A-Za-z0-9()]+"," ").Trim();
         if(Regex.IsMatch(plain,@"^PHOTO\s+STUD(?:IO?)?\s*\(?$|^(?:DECAL|STYLE|STYL)\s*\(?\s*\d*\s*\)?$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant))return true;

@@ -50,6 +50,7 @@ public static class SpatialText
                     &&(overlap>Math.Min(last.Right-last.Left,b.Right-b.Left)*.45
                         ||kind==ReadingAreaKind.Phone&&Math.Abs(last.Left-b.Left)*frame.Width<=Math.Max(h,last.Bottom-last.Top)*frame.Height*.85)
                     &&ColorDistance(Sample(frame,last),Sample(frame,b))<42
+                    &&(kind!=ReadingAreaKind.Phone||!VisibleGapBetweenBubbles(frame,last,b))
                     // Short menu entries remain separate; wrapped paragraphs and bubbles stay together.
                     &&(phoneLike||g[^1].Text.Length>36);
             });
@@ -74,6 +75,23 @@ public static class SpatialText
         var image=kind==ReadingAreaKind.Notification&&clean is not null?Png(clean):null;
         return new(frame.Width,frame.Height,kind==ReadingAreaKind.Phone?"phone":kind==ReadingAreaKind.Notification?"notification":plainMenu?"menu":kind==ReadingAreaKind.Menu?"settings":"spatial",image,cells);
     }
+    // Consecutive bubbles can use the same colour. A stripe of contrasting
+    // wallpaper between them is physical separation, not a wrapped line.
+    private static bool VisibleGapBetweenBubbles(Frame frame,TextBox upper,TextBox lower)
+    {
+        var gap=(lower.Top-upper.Bottom)*frame.Height;
+        var left=Math.Max(upper.Left,lower.Left);var right=Math.Min(upper.Right,lower.Right);
+        if(gap<3||right-left<.025)return false;
+        var a=Sample(frame,upper);var b=Sample(frame,lower);
+        int different=0,total=0;
+        for(int row=1;row<=3;row++)for(int col=1;col<=7;col++){
+            var c=Pixel(frame,(int)((left+(right-left)*col/8)*frame.Width),(int)((upper.Bottom+(lower.Top-upper.Bottom)*row/4)*frame.Height));
+            if(ColorDistance(c,a)>48&&ColorDistance(c,b)>48)different++;
+            total++;
+        }
+        return different>=total*.75;
+    }
+
     public static PanelLayout ReflowPhone(PanelLayout panel,double? manualFont=null)
     {
         if(panel.Kind!="phone"||panel.Cells.Count==0)return panel;

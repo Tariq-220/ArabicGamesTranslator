@@ -107,6 +107,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     private StabilizerNote? lastNote;
     /// <summary>Son gerçek okumanın süresi (ms); kare değişmediği için yeniden okunmayınca bu kullanılır.</summary>
     private int? lastReadMs;
+    private long lastDialogueRecoveryAt=long.MinValue/2;
     /// <summary>Son işlenen karenin okuma bilgisi; o karede doğrulanan satırın isteğine eklenir (ölçümler için).</summary>
     private ReadInfo? currentRead;
     private string firstObservedSource="";
@@ -226,6 +227,15 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                 }
                 var readStarted = now();
                 var read = reader.ReadLines(area, plan.Deep);
+                var bounds=new TextBox(region.Left,region.Top,region.Right,region.Bottom);
+                // OCR may return only moving HUD text, not an empty image. Give
+                // the actual dialogue one bounded second chance in that case.
+                if(DialogueBlockOnly&&GuardDamagedRereads&&region.Bottom-region.Top<=.65&&
+                    area.Width>=80&&area.Height>=40&&DialogueReadRecovery.NeedsRecovery(read,bounds)&&now()-lastDialogueRecoveryAt>=220){
+                    lastDialogueRecoveryAt=now();
+                    var recovered=DialogueReadRecovery.ReadFocused(reader,area,bounds);
+                    if(DialogueReadRecovery.Credible(recovered,bounds))read=recovered;
+                }
                 var readMs = (int)Math.Clamp(now() - readStarted, 0, int.MaxValue);
                 lock (gate)
                 {
@@ -246,6 +256,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         // Classify ownership on all OCR rows before a game profile picks the winning
         // dialogue block. Otherwise a named phone row can win and hide genuine dialogue.
         var filtered=DialogueBlockOnly ? DialoguePlateEvidence.WithoutPlates(raw,frame,area) : raw;
+        if(DialogueBlockOnly&&GuardDamagedRereads)filtered=DialogueReadRecovery.Prune(filtered,area);
         if(OwnedTextFilter is {} ownerFilter){
             var before=filtered;filtered=ownerFilter(filtered,area);
             var excluded=before.Lines.Where(l=>!filtered.Lines.Contains(l)).Select(l=>TextMatch.Normalize(l.Text)).Where(s=>s.Length>=6).ToHashSet(StringComparer.Ordinal);
@@ -940,7 +951,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             lastReadMs = null;
             currentRead = null;
             firstObservedSource="";firstObservedAt=lastObservedAt=0;
-            schedule.Reset();rereadGuard.Reset();speakerContinuity.Reset();observed=Reading.Empty;
+            schedule.Reset();lastDialogueRecoveryAt=long.MinValue/2;rereadGuard.Reset();speakerContinuity.Reset();observed=Reading.Empty;
             if (stabilizer.Reset() == StabilizerAction.Clear||DisplayText.Length>0) ClearCaption();
         }
     }

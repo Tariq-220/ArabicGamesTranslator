@@ -6,7 +6,7 @@ namespace GameTranslator.Core;
 /// Keep visual wraps inside their paragraph; one rejected title must not hide the description.</summary>
 public static class MapTextPieces
 {
-    public static string CleanRow(string row)=>Regex.Replace(row.Trim(),@"^[JL]\s+(?<name>Jason|Lucia) only$","${name} only",RegexOptions.IgnoreCase);
+    public static string CleanRow(string row)=>Regex.Replace(row.Trim(),@"^[JL]\s*(?<name>Jason|Lucia) only$","${name} only",RegexOptions.IgnoreCase);
     public static string[] Split(string source)
     {
         var result=new List<string>();var paragraph=new List<string>();
