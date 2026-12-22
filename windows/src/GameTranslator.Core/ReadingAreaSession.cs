@@ -191,7 +191,7 @@ public sealed class ReadingAreaSession : IDisposable
             lock(gate){if(disposed||!states.Contains(s))return;}
             if(ReuseIdenticalFrames&&!unchanged){s.CachedReading=reading;s.CachedAt=now();s.CachedFrame=crop;}
             if(s.Area.Kind==ReadingAreaKind.Notification&&!NotificationReadingEvidence.HasBody(reading)){
-                var rejected=Key(reading.Text);if(rejected.Length>0&&s.LastRejected!=rejected){s.LastRejected=rejected;Trace?.Invoke(new(s.Area.Id,s.Area.Name,reading.Text,"","ignored_notice_no_body"));}
+                var rejected=Key(reading.Text);if(rejected.Length>0&&s.LastRejected!=rejected){s.LastRejected=rejected;Trace?.Invoke(new(s.Area.Id,s.Area.Name,reading.Text,"",verifyNotification?"ignored_unverified_notification":"ignored_notice_no_body",Error:"NoBody"));}
                 Observe(s,"",null,crop);return;
             }
             if(verifyNotification&&!NotificationReadingEvidence.Accepts(crop,reading,(text,b)=>dialogue?.Invoke(text,b.PlacedIn(actualSource))??false,boundedCard:locatedNotification||boundedNotice)){
