@@ -36,6 +36,20 @@ public class ComparisonLogTests
         } finally {if(Directory.Exists(folder))Directory.Delete(folder,true);}
     }
     [Fact]
+    public async Task OptInLogRedactsSensitiveScreenTextAndProviderDetailsBeforeWriting()
+    {
+        var folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));var path=Path.Combine(folder,"log");
+        try{
+            await using(var log=new ComparisonLog(path)){
+                log.Add(new(DateTimeOffset.UtcNow,"1","game","engine","fixture@example.invalid Bearer secret-fixture-value","مرحبا",null,new(),false,Error:"unexpected URL with sensitive-fixture-value"));
+            }
+            var raw=File.ReadAllText(path);
+            Assert.DoesNotContain("fixture@example.invalid",raw);Assert.DoesNotContain("secret-fixture-value",raw);
+            Assert.DoesNotContain("sensitive-fixture-value",raw);Assert.Contains("REDACTED",raw);
+            Assert.Contains("redacted_error_detail",raw);Assert.Contains("مرحبا",JsonDocument.Parse(raw).RootElement.GetProperty("Arabic").GetString());
+        }finally{if(Directory.Exists(folder))Directory.Delete(folder,true);}
+    }
+    [Fact]
     public async Task RotatesAtLimitInsteadOfGrowingWithoutBound()
     {
         var folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));var path=Path.Combine(folder,"log");

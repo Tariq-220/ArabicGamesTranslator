@@ -30,10 +30,10 @@ public sealed class XboxTestWindow : Window
     private System.Threading.CancellationTokenSource? activeUpdateDownload;
 
     private readonly ComparisonLog comparison = new(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ArabicGames", "Comparison", "comparison.jsonl"));
-    private readonly CheckBox recordComparison = new() { Content="تسجيل المقارنة محليًا — الإنجليزي والعربي والمحرك والأوقات فقط", IsChecked=true, Foreground=Brushes.White, Margin=new Thickness(4) };
+    private readonly CheckBox recordComparison = new() { Content="تسجيل المقارنة محليًا (اختياري) — قد يتضمن النص المقروء على الشاشة", IsChecked=false, Foreground=Brushes.White, Margin=new Thickness(4) };
     private string comparisonSession=Guid.NewGuid().ToString("N"), comparisonEngine="", comparisonGame="";
     private bool comparisonLatest;
-    private readonly TextBlock logState=Label("السجل مفعّل محليًا؛ لا يُرسل تلقائيًا. المقارنة قد تشمل نتائج الذاكرة المؤقتة.");
+    private readonly TextBlock logState=Label("السجل التفصيلي اختياري ومحلي. راجع محتواه قبل مشاركته؛ قد يتضمن نصًا شخصيًا ظاهرًا على الشاشة.");
     private readonly ComboBox windows = new() { MinWidth = 300, Width=480,MaxWidth=480,Tag="capture-window", Foreground = Brushes.White, Background = new SolidColorBrush(Color.FromRgb(34,50,71)), FlowDirection = FlowDirection.LeftToRight };
     private readonly TextBlock connectionBar = Label("", 13);
     private readonly TextBlock sourceState = Label("المصدر: بانتظار الصورة", 13);

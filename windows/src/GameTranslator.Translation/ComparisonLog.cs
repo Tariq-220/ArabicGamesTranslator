@@ -26,7 +26,7 @@ public sealed class ComparisonLog : IAsyncDisposable
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(FilePath))!);
                 if (File.Exists(FilePath) && new FileInfo(FilePath).Length>=maxBytes)
                     File.Move(FilePath,FilePath+".previous",overwrite:true);
-                await File.AppendAllTextAsync(FilePath,JsonSerializer.Serialize(entry)+Environment.NewLine);
+                await File.AppendAllTextAsync(FilePath,JsonSerializer.Serialize(ComparisonPrivacy.Sanitize(entry))+Environment.NewLine);
                 Error=null;
             }
             catch (Exception e) when(e is IOException or UnauthorizedAccessException) { Error="تعذر حفظ سجل المقارنة"; }
