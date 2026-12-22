@@ -106,7 +106,7 @@ public sealed class XboxTestWindow : Window
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/GameTranslator;component/Theme/ArabicTestStyles.xaml",UriKind.Relative) });
         Icon=System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/GameTranslator;component/Assets/GameTranslator.ico"));
         Title = "Dex Translator — Xbox / PS5 — \u200E"+ArabicRelease.Version+"\u200E";
-        Width = 1120; Height = Math.Min(820,SystemParameters.WorkArea.Height); MinWidth = 700; MinHeight = 600;
+        var workArea=SystemParameters.WorkArea; MinWidth=Math.Min(700,workArea.Width); MinHeight=Math.Min(600,workArea.Height); Width=Math.Min(1120,workArea.Width); Height=Math.Min(820,workArea.Height);
         FlowDirection = FlowDirection.RightToLeft;
         FontFamily = new FontFamily("pack://application:,,,/GameTranslator;component/Assets/Fonts/#Noto Sans Arabic"); FontSize = 15;
         Background = new SolidColorBrush(Color.FromRgb(12, 18, 27)); Foreground = Brushes.White;
@@ -372,8 +372,8 @@ public sealed class XboxTestWindow : Window
                 options.Children.Add(Label("محركات الترجمة",19));
                 options.Children.Add(Label("المحرك المحدد له إعداداته المحفوظة.",12));
                 var modelButtons=new List<(int Id,Button Item)>();
-                foreach(var (id,label) in new[]{(1,"DeepL"),(0,"Gemini"),(2,"QuickMT")}){
-                    var choice=Button(label,()=>engineChoice.SelectedIndex=id);choice.MinHeight=40;
+                foreach(var (id,label) in new[]{(1,"DeepL · موصى به"),(0,"Gemini"),(2,"QuickMT")}){
+                    var choice=Button(label,()=>engineChoice.SelectedIndex=id);choice.MinHeight=40;choice.Tag="engine-option-"+id;
                     modelButtons.Add((id,choice));options.Children.Add(choice);
                 }
                 void PaintOptions(){
@@ -620,7 +620,7 @@ public sealed class XboxTestWindow : Window
         quickMain.Children.Add(sourceStep);
         ChangeSourceUi();
         var quickEngineButton=Button("اختبار المحرك",async()=>await SaveKey());quickEngineButton.Tag="quick-engine-test";CompactButton(quickEngineButton);quickEngineButton.MinWidth=146;
-        var engineDetails=Button("إعدادات المحرك",()=>tabs.SelectedIndex=1);engineDetails.Tag="quick-engine-settings";CompactButton(engineDetails);engineDetails.MinWidth=146;
+        var engineDetails=Button(firstRun?"اختر المحرك · DeepL موصى به":"إعدادات المحرك",()=>tabs.SelectedIndex=1);engineDetails.Tag="quick-engine-settings";CompactButton(engineDetails);engineDetails.MinWidth=146;
         var engineStep=QuickRow("٢ · محرك الترجمة",quickEngineState,quickEngineButton,engineDetails);
         quickMain.Children.Add(engineStep);
         var code=new InputBox{MinHeight=35,Width=135,MaxLength=8,FlowDirection=FlowDirection.LeftToRight,Margin=new Thickness(5),Tag="quick-tv-code"};
@@ -882,14 +882,14 @@ public sealed class XboxTestWindow : Window
         StyleRailRow(historyAction,"M5,3 L19,3 19,21 5,21 Z M8,8 L16,8 M8,12 L16,12 M8,16 L14,16");rail.Children.Add(historyAction);
         var guideAction=Button("الدليل والدعم",ShowActivationSteps);guideAction.Tag="dex-guide-support";
         StyleRailRow(guideAction,"M12,2 A10,10 0 1 1 11.99,2 M9,8 C9,4 16,4 16,8 C16,11 12,11 12,14 M12,17 L12,18");rail.Children.Add(guideAction);
-        var footer=new StackPanel();
-        footer.Children.Add(new Separator{Margin=new Thickness(1,3,1,3),Background=edge});
+        var pinnedNav=new StackPanel{Tag="dex-navigation-pinned"};
         preferences=Button("الإعدادات",()=>NavigatePage(4));
         preferences.Tag="dex-settings-shortcut";
         StyleRailRow(preferences,"M3,6 L21,6 M3,12 L21,12 M3,18 L21,18 M8,3 L8,9 M15,9 L15,15 M10,15 L10,21");
         System.Windows.Automation.AutomationProperties.SetName(preferences,"إعدادات التطبيق");
-        footer.Children.Add(preferences);
-        DockPanel.SetDock(footer,Dock.Bottom);railBody.Children.Add(footer);
+        pinnedNav.Children.Add(preferences);
+        pinnedNav.Children.Add(new Separator{Margin=new Thickness(1,3,1,3),Background=edge});
+        DockPanel.SetDock(pinnedNav,Dock.Top);railBody.Children.Add(pinnedNav);
         railBody.Children.Add(new ScrollViewer{Content=rail,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
         readingEditor.ExpandedPreviewChanged+=SetCompact;
         tabs.SelectionChanged+=(_,e)=>{if(ReferenceEquals(e.Source,tabs))PaintNavigation();};

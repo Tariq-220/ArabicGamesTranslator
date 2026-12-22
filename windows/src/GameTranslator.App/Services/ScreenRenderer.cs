@@ -564,7 +564,31 @@ public static class ScreenRenderer
                 }
                 var bitmap=new RenderTargetBitmap((int)window.ActualWidth,(int)window.ActualHeight,96,96,PixelFormats.Pbgra32);
                 bitmap.Render(window);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));
+                if(name=="04-engines"){
+                    var engine=(System.Windows.Controls.ComboBox)Tagged("engine-choice");
+                    var recommended=engine.Items[1];
+                    if(recommended?.ToString()?.Contains("موصى به")!=true||
+                        ((System.Windows.Controls.Button)Tagged("engine-option-1")).Content.ToString()?.Contains("موصى به")!=true)
+                        throw new InvalidOperationException("DeepL recommendation is missing.");
+                }
+                if(name=="02-first-run"&&((System.Windows.Controls.Button)Tagged("quick-engine-settings")).Content.ToString()?.Contains("DeepL موصى به")!=true)
+                    throw new InvalidOperationException("First-run setup should recommend DeepL.");
                 using(var file=File.Create(Path.Combine(folder,name+".png")))png.Save(file);
+                if(name=="08-quick-compact"){
+                    var before=controller.Settings;var engineBefore=controller.ArabicEngineChoice;bool runningBefore=controller.IsRunning;
+                    window.Width=700;window.Height=600;window.UpdateLayout();
+                    var shortcut=(System.Windows.Controls.Button)Tagged("dex-settings-shortcut");
+                    var pin=Bounds(Tagged("dex-navigation-pinned"));var body=new Rect(grid.RenderSize);
+                    var button=Bounds(shortcut);var navigation=Bounds(Tagged("dex-navigation-frame"));
+                    if(!shortcut.IsVisible||!shortcut.IsEnabled||!shortcut.Focusable||!shortcut.IsTabStop||
+                        shortcut.FlowDirection!=FlowDirection.RightToLeft||button.Width<100||button.Height<30||
+                        button.Top<navigation.Top||button.Bottom>pin.Bottom||button.Right>body.Right+1||
+                        button.Bottom>body.Bottom+1||Math.Abs(pin.Top-navigation.Top)>12||button.Top>pin.Top+4)
+                        throw new InvalidOperationException("Minimum-size RTL settings shortcut must stay fully visible and focusable at top of rail.");
+                    shortcut.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));window.UpdateLayout();
+                    if(tabs.SelectedIndex!=4||controller.Settings!=before||controller.ArabicEngineChoice!=engineBefore||controller.IsRunning!=runningBefore)
+                        throw new InvalidOperationException("Settings navigation must not change engine, source or translation state.");
+                }
                 }catch(Exception error){failures.Add($"{name}: {error}");}
                 finally{window?.Close();}
             }
