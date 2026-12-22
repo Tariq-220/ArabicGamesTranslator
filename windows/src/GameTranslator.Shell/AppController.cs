@@ -1537,8 +1537,17 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         IPAddress? target = null;
         if (!string.IsNullOrEmpty(near)) IPAddress.TryParse(near, out target);
 
+        if (target is not null && IPAddress.IsLoopback(target))
+            return IPAddress.Loopback.ToString();
+
+        // A local-only or restricted host may not allow interface discovery.
+        // Report no LAN address; callers can still use their existing loopback fallback.
+        NetworkInterface[] interfaces;
+        try { interfaces = NetworkInterface.GetAllNetworkInterfaces(); }
+        catch (NetworkInformationException) { return null; }
+
         string? fallback = null;
-        foreach (var network in NetworkInterface.GetAllNetworkInterfaces())
+        foreach (var network in interfaces)
         {
             if (network.OperationalStatus != OperationalStatus.Up || network.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
             foreach (var unicast in network.GetIPProperties().UnicastAddresses)

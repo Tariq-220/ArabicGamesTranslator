@@ -73,9 +73,15 @@ public class MarianTranslatorTests
     {
         var (translator, engine) = Create();
 
-        await translator.TranslateAsync("Boy! Focus.");
-        Assert.Equal("BOY! FOCUS. WE GO.", await translator.TranslateAsync("Boy! Focus. We go."));
-        Assert.Equal(["Boy!", "Focus.", "We go."], engine.Calls);
+        await translator.TranslateAsync("We have to leave right now. Focus.");
+        Assert.Equal("WE HAVE TO LEAVE RIGHT NOW. FOCUS. WE GO.",
+            await translator.TranslateAsync("We have to leave right now. Focus. We go."));
+        Assert.Equal(["We have to leave right now.", "We have to leave right now." + FreeTranslation.Separator + "Focus.",
+            "Focus." + FreeTranslation.Separator + "We go."], engine.Calls);
+
+        // A genuinely different context must not reuse the short sentence.
+        await translator.TranslateAsync("We need to find another way. Focus.");
+        Assert.Equal("We need to find another way." + FreeTranslation.Separator + "Focus.", engine.Calls[^1]);
     }
 
     [Fact]
@@ -85,7 +91,7 @@ public class MarianTranslatorTests
 
         Assert.Equal("ATREUS: FATHER, LOOK!\nKRATOS: STAY.", await translator.TranslateAsync("ATREUS: Father, look!\nKRATOS: Stay."));
         Assert.Equal("...", await translator.TranslateAsync("..."));
-        Assert.Equal(["Father, look!", "Stay."], engine.Calls);
+        Assert.Equal(["Father, look!", "Father, look!" + FreeTranslation.Separator + "Stay."], engine.Calls);
     }
 
     [Fact]
@@ -125,7 +131,9 @@ public class MarianTranslatorTests
     public async Task SerializesConcurrentCalls()
     {
         var (translator, engine) = Create(delay: 5);
-        var lines = Enumerable.Range(0, 40).Select(i => $"Line number {i % 10}.").ToArray();
+        // Long, context-independent inputs create ten equal keys, while short
+        // replies legitimately form different keys as their preceding line changes.
+        var lines = Enumerable.Range(0, 40).Select(i => $"This is sample line number {i % 10}.").ToArray();
 
         var results = await Task.WhenAll(lines.Select(l => Task.Run(() => translator.TranslateAsync(l))));
 
@@ -165,5 +173,24 @@ public class MarianTranslatorTests
         await Assert.ThrowsAsync<ObjectDisposedException>(() => translator.TranslateAsync("New line."));
         // Önbellekteki satır hâlâ döner; motor gerekmez.
         Assert.Equal("WAIT!", await translator.TranslateAsync("Wait!"));
+    }
+
+    [Fact]
+    public async Task DisposeReplaysPreviouslyCompletedContextualLineWithoutEngine()
+    {
+        var (translator, engine) = Create();
+        await translator.TranslateAsync("We have to leave right now.");
+        const string line = "ATREUS: Wait!";
+        var translated = await translator.TranslateAsync(line);
+        var spoken = translator.SpokenLines(line);
+        await translator.TranslateAsync("We need to find another way.");
+        var modelCalls = engine.Calls.Count;
+
+        translator.Dispose();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => translator.TranslateAsync("New line."));
+        Assert.Equal(translated, await translator.TranslateAsync(line));
+        Assert.Equal(spoken, translator.SpokenLines(line));
+        Assert.Equal(modelCalls, engine.Calls.Count);
     }
 }

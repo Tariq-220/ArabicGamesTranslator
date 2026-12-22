@@ -54,27 +54,23 @@ public class DesignTokensTests
             AssertContrast(text, "background", 4.5);
             AssertContrast(text, "surface", 4.5);
         }
+    }
+
+    // StepLayout and NumberedRow use this foreground/background pair for onboarding badges.
+    [Fact]
+    public void OnboardingBadgesAreReadable()
+    {
         AssertContrast("accentText", "accentSoft", 4.5);
     }
 
-    /// <summary>Bento renkleri: Pro moru, tonlu zeminler ve yüzey-2 üstündeki yazılar.</summary>
-    [Fact]
-    public void BentoColorsAreReadable()
-    {
-        foreach (var background in new[] { "background", "surface", "proSoft" }) AssertContrast("pro", background, 4.5);
-        AssertContrast("danger", "dangerSoft", 4.5);
-        AssertContrast("success", "successSoft", 4.5);
-        AssertContrast("textPrimary", "surface2", 7);
-        AssertContrast("textSecondary", "surface2", 4.5);
-    }
-
-    /// <summary>Onaylı sadeleştirme: tek köşe ölçeği (16/12/8/6 ve hap), tek yazı ölçeği (13/15/17/22/28),
-    /// kalınlık en çok yarı kalın; parıltı tokenı yok.</summary>
+    // Shared theme tokens used by ThemeManager/Styles.xaml, not the retired Bento scale.
     [Fact]
     public void ScalesAreTheApprovedOnes()
     {
-        Assert.Equal(new SortedSet<double> { 6, 8, 12, 16, 999 }, new SortedSet<double>(tokens.Radius.Values));
-        Assert.All(tokens.Font.Values, font => Assert.Contains(font.Size, new[] { 13.0, 15, 17, 22, 28 }));
+        Assert.Equal(2, tokens.Radius.Count);
+        Assert.Equal(10, tokens.Radius["control"]);
+        Assert.Equal(14, tokens.Radius["card"]);
+        Assert.Equal(new SortedSet<double> { 12, 14, 15, 17, 22, 30 }, new SortedSet<double>(tokens.Font.Values.Select(font => font.Size)));
         Assert.All(tokens.Font.Values, font => Assert.Contains(font.Weight, new[] { "regular", "medium", "semibold" }));
         using var stream = typeof(DesignTokens).Assembly.GetManifestResourceStream("tokens.json")!;
         using var json = System.Text.Json.JsonDocument.Parse(stream);

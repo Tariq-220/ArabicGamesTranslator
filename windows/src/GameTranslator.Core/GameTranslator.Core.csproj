@@ -14,6 +14,9 @@
     <EmbeddedResource Include="Resources\obs-overlay.html" LogicalName="obs-overlay.html" Condition="Exists('Resources\obs-overlay.html')" />
     <EmbeddedResource Include="..\..\..\release\version.json" LogicalName="arabic-release.json" />
     <EmbeddedResource Include="Resources\default-reading-layout.json" LogicalName="default-reading-layout.json" />
+    <!-- Sefflex/GameTranslate's AGPL-3.0-only general English–Turkish glossary:
+         https://github.com/Sefflex/GameTranslate/blob/a7693273ffaf9d51699ed519cf368010bdc9718a/core/Sources/GameTranslatorCore/Resources/glossary-en-tr.json -->
+    <EmbeddedResource Include="Resources\glossary-en-tr.json" LogicalName="glossary-en-tr.json" />
     <EmbeddedResource Include="Resources\ai-models.json" LogicalName="ai-models.json" Condition="Exists('Resources\ai-models.json')" />
     <EmbeddedResource Include="Resources\packs\*.json.gz" LogicalName="packs/%(Filename)%(Extension)" />
   </ItemGroup>

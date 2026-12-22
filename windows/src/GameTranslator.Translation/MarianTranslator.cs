@@ -28,8 +28,10 @@ public sealed class MarianTranslator : ITextTranslator, IDisposable
     private readonly RecentLines _recent;
     /// <summary>Konuşmacı etiketlerinden öğrenilen adlar (küçük harfle); cümle içinde de büyük harfle kalırlar.</summary>
     private readonly ConcurrentDictionary<string, byte> _names = new(StringComparer.Ordinal);
-    /// <summary>Altyazı → seslendirilecek cümleler (dublaj).</summary>
-    private readonly ConcurrentDictionary<string, IReadOnlyList<SpokenLine>> _speech = new(StringComparer.Ordinal);
+    // Keep the exact completed output with its existing bounded speech entry.
+    // A disposed engine can replay it without rebuilding contextual cache keys.
+    private sealed record CompletedLine(string Translation, IReadOnlyList<SpokenLine> Speech);
+    private readonly ConcurrentDictionary<string, CompletedLine> _completed = new(StringComparer.Ordinal);
     // Model tek seferde bir cümle çevirir: paralel çalıştırmak çekirdekleri paylaştırıp her satırı yavaşlatır.
     private readonly SemaphoreSlim _gate = new(1, 1);
     private ISentenceEngine? _engine;
@@ -89,6 +91,8 @@ public sealed class MarianTranslator : ITextTranslator, IDisposable
     public async Task<string> TranslateAsync(string text, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(text);
+        if (Volatile.Read(ref _disposed) && _completed.TryGetValue(text, out var completed))
+            return completed.Translation;
         // Kısa cümlenin bağlamı: aynı satırdaki önceki cümle, yoksa bu satırdan önce gösterilen satırın son cümlesi.
         var previousLine = _recent.Shown(text);
         var pieces = SubtitleSegmenter.Split(text);
@@ -113,9 +117,10 @@ public sealed class MarianTranslator : ITextTranslator, IDisposable
         var final = TurkishPostEdit.Register(translations);
         var builder = new StringBuilder();
         for (var i = 0; i < pieces.Count; i++) builder.Append(final[i] ?? pieces[i].Text);
-        if (_speech.Count >= 512) _speech.Clear();
-        _speech[text] = SpeechScript.Lines(pieces, final);
-        return builder.ToString();
+        var result = builder.ToString();
+        if (_completed.Count >= 512) _completed.Clear();
+        _completed[text] = new CompletedLine(result, SpeechScript.Lines(pieces, final));
+        return result;
     }
 
     private static string? LastSentence(string line)
@@ -127,7 +132,7 @@ public sealed class MarianTranslator : ITextTranslator, IDisposable
     }
 
     public IReadOnlyList<SpokenLine> SpokenLines(string text) =>
-        _speech.TryGetValue(text, out var lines) ? lines : SpeechScript.FromCache(text, _cache);
+        _completed.TryGetValue(text, out var line) ? line.Speech : SpeechScript.FromCache(text, _cache);
 
     private async Task<string> TranslateSentenceAsync(string sentence, string? context, CancellationToken cancellationToken)
     {
@@ -182,7 +187,7 @@ public sealed class MarianTranslator : ITextTranslator, IDisposable
         try
         {
             if (_disposed) return;
-            _disposed = true;
+            Volatile.Write(ref _disposed, true);
             _engine?.Dispose();
             _engine = null;
         }

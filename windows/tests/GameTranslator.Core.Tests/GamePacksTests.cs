@@ -1,18 +1,16 @@
 ﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics;
-using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 
 namespace GameTranslator.Core.Tests;
 
-/// <summary>Mac ile ortak deneme dosyaları: core/Tests/GameTranslatorCoreTests/Fixtures.</summary>
+/// <summary>Upstream compatibility fixtures copied alongside the test assembly.</summary>
 internal static class PackFixtures
 {
-    public static string Path(string name, [CallerFilePath] string source = "") =>
-        System.IO.Path.GetFullPath(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(source)!, "..", "..", "..",
-            "core", "Tests", "GameTranslatorCoreTests", "Fixtures", name));
+    public static string Path(string name) =>
+        System.IO.Path.Combine(AppContext.BaseDirectory, "Fixtures", name);
 
     public static string TemporaryDirectory()
     {

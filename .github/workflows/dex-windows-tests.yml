@@ -1,0 +1,78 @@
+name: Dex Windows full tests (no release)
+on:
+  push:
+    branches: [work/dex-windows]
+    paths:
+      - 'windows/**'
+      - 'design/**'
+      - 'release/version.json'
+      - 'scripts/build-windows-ps5-native.sh'
+      - '.github/workflows/dex-windows-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: dex-windows-tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 55
+    env:
+      GAMETRANSLATOR_DOWNLOAD_TEST_MODELS: '1'
+      GAMETRANSLATOR_TEST_MODELS: ${{ runner.temp }}/gametranslator-model-en-tr
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: '10.0.x'
+      - uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            git make diffutils mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja mingw-w64-x86_64-openssl mingw-w64-x86_64-nasm
+            mingw-w64-x86_64-python mingw-w64-x86_64-python-protobuf
+            mingw-w64-x86_64-libevent mingw-w64-x86_64-miniupnpc mingw-w64-x86_64-json-c
+      - name: Build pinned native runtime and run its decoder tests
+        shell: msys2 {0}
+        run: bash scripts/build-windows-ps5-native.sh
+      - name: Test all Windows projects
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $results = Join-Path $env:RUNNER_TEMP 'dex-windows-results'
+          New-Item -ItemType Directory -Force $results | Out-Null
+          $problems = @()
+          foreach ($suite in 'Core', 'Translation', 'RemotePlay', 'Shell', 'TvInstall') {
+            $folder = "windows/tests/GameTranslator.$suite.Tests"
+            $project = "$folder/GameTranslator.$suite.Tests.csproj"
+            dotnet build $project -c Release
+            if ($LASTEXITCODE -ne 0) { $problems += "$suite build failed"; continue }
+            if ($suite -eq 'RemotePlay') {
+              $native = 'out/ps5-windows-native/gametranslator_native.dll'
+              $info = Get-Content 'out/ps5-windows-native/native-build-info.json' -Raw | ConvertFrom-Json
+              if ((Get-FileHash $native -Algorithm SHA256).Hash -ne $info.sha256) { throw 'Native library checksum differs from the build receipt' }
+              Copy-Item -LiteralPath $native -Destination "$folder/bin/Release/net10.0/"
+            }
+            dotnet test $project -c Release --no-build --results-directory $results --logger "trx;LogFileName=$suite.trx"
+            if ($LASTEXITCODE -ne 0) { $problems += "$suite tests failed" }
+            $file = Join-Path $results "$suite.trx"
+            if (!(Test-Path $file)) { $problems += "$suite did not produce a report"; continue }
+            [xml]$xml = Get-Content $file -Raw
+            $count = $xml.TestRun.ResultSummary.Counters
+            if ([int]$count.total -eq 0 -or [int]$count.executed -ne [int]$count.total -or [int]$count.passed -ne [int]$count.total) {
+              $problems += "$suite is not fully green (total $($count.total), executed $($count.executed), passed $($count.passed))"
+            }
+          }
+          if ($problems.Count -gt 0) { throw ($problems -join '; ') }
+      - name: Compile the Windows application (no package or release)
+        run: dotnet build windows/src/GameTranslator.App/GameTranslator.App.csproj -c Release
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: dex-windows-test-reports
+          path: ${{ runner.temp }}/dex-windows-results/*.trx
+          if-no-files-found: ignore

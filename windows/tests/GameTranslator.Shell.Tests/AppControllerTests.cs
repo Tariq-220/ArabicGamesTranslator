@@ -251,7 +251,14 @@ public class AppControllerTests
     }
 
     [Fact]
-    public void FreshInstallStartsAtWelcome() => Assert.Equal(OnboardingStep.Welcome, Make().Step);
+    public void FreshInstallUsesTheNewShellInsteadOfTheLegacyWizard()
+    {
+        using var controller = Make(settings: new MemorySettings { IsNewInstallation = true });
+        Assert.Equal(OnboardingStep.Done, controller.Step);
+        Assert.False(controller.HasAccount);
+        Assert.Null(controller.Console);
+        Assert.Null(controller.Tv);
+    }
 
     [Fact]
     public void CompleteSetupOpensMainScreen()
@@ -265,26 +272,31 @@ public class AppControllerTests
     }
 
     [Fact]
-    public async Task PsnStepNeedsAccountId()
+    public async Task OptionalPsnLoginStoresTheActualAccountId()
     {
-        var controller = Make();
-        controller.Step = OnboardingStep.PsnLogin;
-        Assert.False(controller.CanAdvance);
+        var store = new MemoryStore();
+        using var controller = Make(store: store);
+        Assert.False(controller.HasAccount);
         await controller.CompletePsnLoginAsync(new Uri("https://remoteplay.dl.playstation.net/remoteplay/redirect?code=x"));
-        Assert.True(controller.CanAdvance);
+        Assert.True(controller.HasAccount);
+        Assert.Equal(controller.AccountId, store.Load<byte[]>(StoreKeys.AccountId));
+        Assert.Equal(OnboardingStep.Done, controller.Step);
     }
 
     [Fact]
-    public async Task ConsoleStepNeedsRegistration()
+    public async Task OptionalConsoleSetupRegistersOnlyAfterAccountIsReady()
     {
         var services = new FakeServices();
-        var controller = Make(services);
+        var store = new MemoryStore();
+        using var controller = Make(services, store);
+        Assert.Null(controller.Console);
+        var missing = await Assert.ThrowsAsync<AppException>(() => controller.RegisterAsync("192.168.1.253", "12345678"));
+        Assert.Equal(AppError.MissingAccount, missing.Error);
         await controller.CompletePsnLoginAsync(new Uri("https://x/?code=x"));
-        controller.Step = OnboardingStep.Console;
-        Assert.False(controller.CanAdvance);
         await controller.RegisterAsync("192.168.1.253", "12345678");
-        Assert.True(controller.CanAdvance);
         Assert.Equal("192.168.1.253", services.Registered?.Host);
+        Assert.Equal(services.Registered, controller.Console);
+        Assert.Equal(controller.Console, store.Load<RegisteredConsole>(StoreKeys.Console));
     }
 
     /// PS5 hesabı tanımazsa kullanıcıya kodu hangi kullanıcıdan alacağı söylenmeli.
@@ -355,55 +367,57 @@ public class AppControllerTests
         controller.Dispose();
     }
 
-    /// Çeviri modeli (~534 MB) sihirbazın başında arka planda inmeye başlar; model adımına gelindiğinde çoğunlukla hazırdır.
+    // The Arabic shell does not force an English–Turkish model download at setup.
     [Fact]
-    public void ModelDownloadStartsInBackgroundAfterWelcome()
+    public void LegacyWelcomeDoesNotAutomaticallyDownloadAModel()
     {
         var services = new FakeServices();
         services.Translation.Installed = false;
-        services.Translation.DownloadGate = new TaskCompletionSource();
-        var controller = Make(services);
+        using var controller = Make(services);
+        controller.Step = OnboardingStep.Welcome;
+        controller.Advance();
+        Assert.Equal(OnboardingStep.SecondAccount, controller.Step);
         Assert.Equal(0, services.Translation.Downloads);
-        controller.Advance();
-        Assert.Equal(1, services.Translation.Downloads);
-        Assert.True(controller.ModelDownloading);
-        services.Translation.DownloadGate.SetResult();
+        Assert.False(controller.ModelDownloading);
     }
 
     [Fact]
-    public async Task ModelStepWaitsForDownload()
+    public void MissingOptionalLocalModelDoesNotBlockSetup()
     {
         var services = new FakeServices();
         services.Translation.Installed = false;
-        services.Translation.DownloadGate = new TaskCompletionSource();
-        var controller = Make(services);
-        controller.Advance();
+        using var controller = Make(services);
         controller.Step = OnboardingStep.Translation;
-        Assert.False(controller.CanAdvance);
-        services.Translation.DownloadGate.SetResult();
-        await controller.WaitForModelAsync();
         Assert.True(controller.CanAdvance);
-        Assert.Equal(1.0, controller.ModelProgress);
+        controller.Advance();
+        Assert.Equal(OnboardingStep.Test, controller.Step);
+        Assert.False(controller.ModelDownloading);
+        Assert.Equal(0, services.Translation.Downloads);
     }
 
     [Fact]
-    public async Task OnboardingWalksAllStepsInOrder()
+    public async Task OptionalConnectionsCanBeCompletedWithoutOpeningTheLegacyWizard()
     {
-        var controller = Make();
-        Assert.Equal(OnboardingStep.Welcome, controller.Step); controller.Advance();
-        Assert.Equal(OnboardingStep.SecondAccount, controller.Step); controller.Advance();
-        Assert.Equal(OnboardingStep.PsnLogin, controller.Step);
-        await controller.CompletePsnLoginAsync(new Uri("https://remoteplay.dl.playstation.net/remoteplay/redirect?code=x"));
-        controller.Advance();
-        Assert.Equal(OnboardingStep.Console, controller.Step);
-        await controller.RegisterAsync("192.168.1.253", "12345678"); controller.Advance();
-        Assert.Equal(OnboardingStep.Tv, controller.Step);
-        await controller.PairAsync(new LgTv("LG TV", "192.168.1.153")); controller.Advance();
-        Assert.Equal(OnboardingStep.Translation, controller.Step); controller.Advance();
-        Assert.Equal(OnboardingStep.Test, controller.Step); controller.Advance();
+        var store = new MemoryStore();
+        var tv = new LgTv("LG TV", "192.168.1.153");
+        using var controller = Make(store: store);
         Assert.Equal(OnboardingStep.Done, controller.Step);
-        controller.Dispose();
+        await controller.CompletePsnLoginAsync(new Uri("https://remoteplay.dl.playstation.net/remoteplay/redirect?code=x"));
+        await controller.RegisterAsync("192.168.1.253", "12345678");
+        await controller.PairAsync(tv);
+        Assert.True(controller.HasAccount);
+        Assert.NotNull(controller.Console);
+        Assert.Equal(tv, controller.Tv);
+        Assert.Equal("tv-key", store.Load<string>(StoreKeys.TvKey));
+        Assert.Equal(OnboardingStep.Done, controller.Step);
     }
+
+    [Fact]
+    public void LoopbackTvUsesLoopbackWithoutEnumeratingLanInterfaces()
+    {
+        Assert.Equal("127.0.0.1", AppController.LocalAddress("127.0.0.1"));
+    }
+
 }
 
 public class AppControllerRunTests
@@ -457,17 +471,28 @@ public class AppControllerRunTests
     public async Task DisconnectClearsSubtitleOnTv()
     {
         var (controller, services, _) = Ready();
+        using var ownedController = controller;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         await controller.StartAsync();
         using var http = new HttpClient();
-        using var response = await http.GetAsync($"http://127.0.0.1:{controller.ServerPort}/events", HttpCompletionOption.ResponseHeadersRead);
-        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync());
-        await Task.Delay(200);
+        using var response = await http.GetAsync($"http://127.0.0.1:{controller.ServerPort}/events",
+            HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+        response.EnsureSuccessStatusCode();
+        while (controller.Server.ConnectedClients == 0)
+            await Task.Delay(10, timeout.Token);
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(timeout.Token));
+        controller.Server.SendSubtitle("test subtitle", 4000);
+        await ReadUntil("event: subtitle");
+
         services.Streams[0].Emit(SessionState.Disconnected(DisconnectKind.Network));
-        var sawClear = false;
-        while (await reader.ReadLineAsync() is { } line)
-            if (line == "event: clear") { sawClear = true; break; }
-        Assert.True(sawClear);
-        controller.Dispose();
+        await ReadUntil("event: clear");
+
+        async Task ReadUntil(string expected)
+        {
+            while (await reader.ReadLineAsync(timeout.Token) is { } line)
+                if (line == expected) return;
+            Assert.Fail($"The TV stream closed before {expected}.");
+        }
     }
 
     [Fact]
@@ -475,10 +500,15 @@ public class AppControllerRunTests
     {
         var store = new MemoryStore();
         var settings = new MemorySettings();
-        var controller = AppControllerTests.Make(store: store, settings: settings);
+        using var controller = AppControllerTests.Make(store: store, settings: settings);
         controller.Settings = controller.Settings with { Style = new SubtitleStyle(58, 7) };
-        Assert.Empty(store.Values);
-        Assert.Equal(58, AppControllerTests.Make(store: store, settings: settings).Settings.Style.FontSize);
+        var saved = Assert.Single(store.Values);
+        Assert.Equal("DialogueCaptureRegion", saved.Key);
+        Assert.Equal(controller.Settings.Region, Assert.IsType<CropRegion>(saved.Value));
+        Assert.Equal(58, settings.Saved?.Style.FontSize);
+        using var restarted = AppControllerTests.Make(store: store, settings: settings);
+        Assert.Equal(58, restarted.Settings.Style.FontSize);
+        Assert.Equal(controller.Settings.Region, restarted.DialogueCaptureRegion);
     }
 
     [Fact]
@@ -564,13 +594,19 @@ public class AppControllerRunTests
         Assert.Equal(TranslatorStatus.Ready, controller.TranslatorStatus);
 
         await controller.StartAsync();
-        Assert.Equal("key:fx", Assert.Single(services.OnlineTranslators).Key);
-        Assert.Null(services.OnlineTranslators[0].Fallback);
+        var online = Assert.Single(services.OnlineTranslators);
+        Assert.Equal("key:fx", online.Key);
+        // The default translator falls back to the no-download engine, not only Marian.
+        Assert.NotNull(online.Fallback);
+        Assert.Equal("TR: test", await online.Fallback.TranslateAsync("test"));
+        Assert.Equal(0, services.Translation.Downloads);
 
         controller.RemoveDeepLKey();
         Assert.False(controller.HasDeepLKey);
         Assert.False(controller.Settings.OnlineTranslation);
-        Assert.Equal(TranslatorStatus.NeedsDownload, controller.TranslatorStatus);
+        Assert.Equal(TranslationEngine.DirectML, controller.Settings.Engine);
+        Assert.Equal(TranslatorStatus.Ready, controller.TranslatorStatus);
+        Assert.Equal(0, services.Translation.Downloads);
         controller.Dispose();
     }
 

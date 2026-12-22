@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\GameTranslator.Core\GameTranslator.Core.csproj" />
+    <None Update="Fixtures/*.json;Fixtures/*.json.gz" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
