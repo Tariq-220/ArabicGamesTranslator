@@ -18,8 +18,14 @@ public static class TextMatch
         static string Digits(string s)=>string.Join(" ",System.Text.RegularExpressions.Regex.Matches(s,@"\b\d+\b").Select(m=>m.Value));
         var x=Digits(a);var y=Digits(b);
         if(x.Length>0&&y.Length>0&&x!=y)return true;
-        static bool Negated(string s)=>System.Text.RegularExpressions.Regex.IsMatch(s,@"\b(?:not|never|cannot|dont|cant|wont|didnt|doesnt|isnt|arent|wasnt|werent|shouldnt|couldnt|wouldnt)\b|n['’]t\b",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        return Negated(a)!=Negated(b);
+        const string negation=@"\b(?:not|never|cannot|dont|cant|wont|didnt|doesnt|isnt|arent|wasnt|werent|shouldnt|couldnt|wouldnt)\b|n['’]t\b";
+        static bool Negated(string s)=>System.Text.RegularExpressions.Regex.IsMatch(s,negation,System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if(Negated(a)==Negated(b))return false;
+        // A cropped reread may omit the entire first part of a sentence,
+        // including the negation. Preserve that recovery behavior unless
+        // the remaining words describe essentially the same complete line.
+        static string WithoutNegation(string s)=>Normalize(System.Text.RegularExpressions.Regex.Replace(s,negation,"",System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+        return IsSimilar(WithoutNegation(a),WithoutNegation(b),.94);
     }
     /// <summary>Küçük harf, yalnız harf/rakam, tek boşluk.</summary>
     public static string Normalize(string s)

@@ -80,6 +80,7 @@ public class Windows46ShiftLeftTests
         Assert.Equal(StabilizerKind.Translate,guard.Feed(original).Kind);
         Assert.Equal(StabilizerKind.Translate,guard.Feed(next).Kind);
         Assert.False(TextMatch.IsRevision(next,original));
+        Assert.True(TextMatch.IsRevision("have time for this, boy.","We do not have time for this, boy."));
     }
     [Fact]
     public void NoticeSurfaceUsesConsistentMeasuredBodyColorRatherThanGreyOutlier()
