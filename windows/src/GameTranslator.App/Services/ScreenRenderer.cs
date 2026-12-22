@@ -620,39 +620,70 @@ public static class ScreenRenderer
                     if(bounds.Left < -1 || bounds.Right > grid.ActualWidth+1)throw new InvalidOperationException("Horizontal clipping: "+element.Tag);
                 }
                 if(selected==2){
+                    void ClickCardButton(System.Windows.Controls.Button button){
+                        if(!button.IsVisible||!button.IsEnabled)throw new InvalidOperationException($"Reading action {button.Tag ?? button.Content} is not reachable.");
+                        button.BringIntoView();window.UpdateLayout();button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));window.UpdateLayout();
+                    }
+                    System.Windows.Controls.Button CardButton(string tag)=>LogicalElements(grid).OfType<System.Windows.Controls.Button>().Single(x=>Equals(x.Tag,tag));
+                    void Section(string label){
+                        var sections=(System.Windows.Controls.Primitives.UniformGrid)LogicalElements(grid).Single(x=>Equals(x.Tag,"reading-sections"));
+                        ClickCardButton(sections.Children.OfType<System.Windows.Controls.Button>().Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)==label));
+                    }
+                    void ShowAddCards(){
+                        Section("إدارة");
+                        var presets=LogicalElements(grid).OfType<System.Windows.Controls.Expander>().Single(x=>Equals(x.Header,"إضافة بطاقة أو استيراد تخطيط"));
+                        if(!presets.IsVisible)throw new InvalidOperationException("Add card panel hidden.");
+                        presets.IsExpanded=true;window.UpdateLayout();
+                    }
                     var readingPreview=LogicalElements(grid).OfType<System.Windows.Controls.DockPanel>().Single(x=>Equals(x.Tag,"reading-preview"));
-                    var expand=LogicalElements(grid).OfType<System.Windows.Controls.Button>().Single(x=>Equals(x.Tag,"expand-reading-preview"));
-                    var width=readingPreview.ActualWidth;
-                    expand.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));window.UpdateLayout();
-                    if(readingPreview.ActualWidth<=width)throw new InvalidOperationException("The expanded preview must use the editor column.");
-                    expand.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));window.UpdateLayout();
+                    var expand=CardButton("expand-reading-preview");var width=readingPreview.ActualWidth;
+                    ClickCardButton(expand);var expandedWidth=readingPreview.ActualWidth;
+                    if(expandedWidth<=width)throw new InvalidOperationException("The expanded preview must use the editor column.");
+                    ClickCardButton(LogicalElements(grid).OfType<System.Windows.Controls.Button>().Single(x=>Equals(x.Content,"رجوع للتشغيل السريع")));
+                    ClickCardButton(CardButton("dex-nav-reading"));
+                    if(tabs.SelectedIndex!=2||readingPreview.ActualWidth>=expandedWidth)throw new InvalidOperationException("Return to reading editor must restore its normal preview.");
                     var scope=LogicalElements(grid).OfType<System.Windows.Controls.CheckBox>().Single(x=>Equals(x.Tag,"dialogue-only"));
                     var beforeScope=controller.CaptureReadingLayout();
                     scope.IsChecked=true;
                     if(!controller.DialogueCardsOnly||!beforeScope.Areas.SequenceEqual(controller.CaptureReadingLayout().Areas))
                         throw new InvalidOperationException("Dialogue-only mode changed the saved reading cards.");
                     scope.IsChecked=false;
-                    var add=LogicalElements(grid).OfType<System.Windows.Controls.Button>().Single(x=>Equals(x.Tag,"add-car-phone"));add.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));add.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                    ShowAddCards();var add=CardButton("add-car-phone");ClickCardButton(add);ClickCardButton(add);
                     if(controller.ReadingAreas.Count(a=>a.Kind==ReadingAreaKind.Phone&&a.Variant=="car")!=1)throw new InvalidOperationException("Car phone preset was duplicated or missing.");
-                    var choice=LogicalElements(grid).OfType<System.Windows.Controls.ComboBox>().Single(x=>Equals(x.Tag,"reading-area-choice"));if(choice.SelectedItem?.ToString()?.Contains("جوال السيارة")!=true)throw new InvalidOperationException("Car phone selection switched to another card.");
-                    var beforeBike=controller.ReadingAreas.ToArray();var bikeAdd=LogicalElements(grid).OfType<System.Windows.Controls.Button>().Single(x=>Equals(x.Tag,"add-bike-phone"));bikeAdd.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));bikeAdd.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                    var choice=LogicalElements(grid).OfType<System.Windows.Controls.ComboBox>().Single(x=>Equals(x.Tag,"reading-card-picker"));
+                    string? CardTitle()=> (choice.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content?.ToString();
+                    if(CardTitle()?.Contains("جوال السيارة")!=true)throw new InvalidOperationException("Car phone selection switched to another card.");
+                    var beforeBike=controller.ReadingAreas.ToArray();var bikeAdd=CardButton("add-bike-phone");ClickCardButton(bikeAdd);ClickCardButton(bikeAdd);
                     var bike=controller.ReadingAreas.Single(a=>a.Variant=="bike");if(bike.Enabled||!beforeBike.All(a=>controller.ReadingAreas.Contains(a)))throw new InvalidOperationException("Adding the disabled bike card changed an existing phone card.");
-                    if(choice.SelectedItem?.ToString()?.Contains("جوال الدباب")!=true)throw new InvalidOperationException("Bike phone selection switched to another card.");
-                    var snapshot=controller.ReadingAreas.ToArray();var extra=LogicalElements(grid).OfType<System.Windows.Controls.Button>().Single(x=>Equals(x.Tag,"add-additional-area"));extra.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));var added=controller.ReadingAreas.Single(a=>!snapshot.Any(old=>old.Id==a.Id));if(added.Enabled||!added.Independent||added.Kind!=bike.Kind||added.FontSize!=bike.FontSize||!snapshot.All(a=>controller.ReadingAreas.Contains(a)))throw new InvalidOperationException("Independent reader changed the existing cards or did not copy their style.");choice.SelectedIndex=controller.ReadingAreas.ToList().FindIndex(a=>a.Id==bike.Id)+1;
-                    var outputWidth=LogicalElements(grid).OfType<System.Windows.Controls.TextBox>().Where(x=>x.Text==((bike.Output.Right-bike.Output.Left)*100).ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-                    var grow=LogicalElements(grid).OfType<System.Windows.Controls.Button>().Single(x=>Equals(x.Tag,"grow-area-output"));grow.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
-                    if(outputWidth.Length==0||outputWidth.All(x=>x.Text==((bike.Output.Right-bike.Output.Left)*100).ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)))throw new InvalidOperationException("Output resize control did not change the selected output width.");
-                    window.UpdateLayout();
-                }
-                if(selected==2){
-                    var addMap=LogicalElements(grid).OfType<System.Windows.Controls.Button>().Single(x=>x.Content is string title&&title=="+ وصف مهمة الخريطة");addMap.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));var before=controller.ReadingAreas.Single(a=>a.Kind==ReadingAreaKind.MapCard&&!a.Independent);var choice=LogicalElements(grid).OfType<System.Windows.Controls.ComboBox>().Single(x=>Equals(x.Tag,"map-style"));choice.SelectedIndex=1;var changed=controller.ReadingAreas.Single(a=>a.Id==before.Id);if(changed.MapStyle!="classic"||changed.Source!=before.Source||changed.Output!=before.Output)throw new InvalidOperationException("Map style switch moved its saved rectangles.");choice.SelectedIndex=2;
-                    changed=controller.ReadingAreas.Single(a=>a.Id==before.Id);
+                    if(CardTitle()?.Contains("جوال الدباب")!=true)throw new InvalidOperationException("Bike phone selection switched to another card.");
+                    var snapshot=controller.ReadingAreas.ToArray();var extra=CardButton("add-additional-area");ClickCardButton(extra);
+                    var added=controller.ReadingAreas.Single(a=>!snapshot.Any(old=>old.Id==a.Id));if(added.Enabled||!added.Independent||added.Kind!=bike.Kind||added.FontSize!=bike.FontSize||!snapshot.All(a=>controller.ReadingAreas.Contains(a)))throw new InvalidOperationException("Independent reader changed the existing cards or did not copy their style.");
+                    choice.SelectedIndex=controller.ReadingAreas.ToList().FindIndex(a=>a.Id==bike.Id)+1;
+                    Section("المكان");
+                    var otherCards=controller.ReadingAreas.Where(a=>a.Id!=bike.Id).ToArray();
+                    ClickCardButton(CardButton("grow-area-output"));
+                    var frame=new System.Windows.Threading.DispatcherFrame();
+                    var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(600)};
+                    timer.Tick+=(_,_)=>{timer.Stop();frame.Continue=false;};timer.Start();System.Windows.Threading.Dispatcher.PushFrame(frame);
+                    var resized=controller.ReadingAreas.Single(a=>a.Id==bike.Id);var expected=bike.ResizeOutput(1.2).Validate();
+                    if(resized.Output==bike.Output||resized.Output!=expected.Output||resized.Source!=bike.Source||resized.ManualOutput!=expected.ManualOutput||!otherCards.All(a=>controller.ReadingAreas.Contains(a)))
+                        throw new InvalidOperationException("Resizing must update only the selected card saved output, not its reading rectangle or other cards.");
+                    ShowAddCards();
+                    var addMap=LogicalElements(grid).OfType<System.Windows.Controls.Button>().Single(x=>x.Content is string title&&title=="+ وصف مهمة الخريطة");ClickCardButton(addMap);
+                    var before=controller.ReadingAreas.Single(a=>a.Kind==ReadingAreaKind.MapCard&&!a.Independent);
+                    Section("المظهر");var mapChoice=LogicalElements(grid).OfType<System.Windows.Controls.ComboBox>().Single(x=>Equals(x.Tag,"map-style"));
+                    if(!mapChoice.IsVisible)throw new InvalidOperationException("Map style selector must be visible in appearance.");
+                    mapChoice.SelectedIndex=1;var changed=controller.ReadingAreas.Single(a=>a.Id==before.Id);
+                    if(changed.MapStyle!="classic"||changed.Source!=before.Source||changed.Output!=before.Output)throw new InvalidOperationException("Map style switch moved its saved rectangles.");
+                    mapChoice.SelectedIndex=2;changed=controller.ReadingAreas.Single(a=>a.Id==before.Id);
                     if(!changed.UsesMapOverlay||changed.PresentationOutput()!=before.Source||changed.Output!=before.Output)
                         throw new InvalidOperationException("The map overlay must use the source without replacing the saved output.");
                     var phoneOptions=LogicalElements(grid).Single(x=>Equals(x.Tag,"phone-style-options"));
                     if(phoneOptions.Visibility!=Visibility.Collapsed)throw new InvalidOperationException("Phone options must be hidden on the map card.");
-                    choice.SelectedIndex=0;
-                    var controls=LogicalElements(grid).OfType<System.Windows.Controls.Button>().Single(x=>Equals(x.Tag,"add-controls"));controls.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));controls.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));if(controller.ReadingAreas.Count(a=>a.Kind==ReadingAreaKind.Controls)!=1||controller.ReadingAreas.Single(a=>a.Kind==ReadingAreaKind.Controls).Enabled)throw new InvalidOperationException("Controls trial card must be unique and initially disabled.");
+                    mapChoice.SelectedIndex=0;
+                    ShowAddCards();var controls=CardButton("add-controls");ClickCardButton(controls);ClickCardButton(controls);
+                    if(controller.ReadingAreas.Count(a=>a.Kind==ReadingAreaKind.Controls)!=1||controller.ReadingAreas.Single(a=>a.Kind==ReadingAreaKind.Controls).Enabled)throw new InvalidOperationException("Controls trial card must be unique and initially disabled.");
+                    Section("المكان");
                 }
                 if(selected==0){
                     var toggle=LogicalElements(grid).OfType<System.Windows.Controls.CheckBox>().Single(x=>Equals(x.Tag,"desktop-overlay"));
