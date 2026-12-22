@@ -105,4 +105,12 @@ public class Windows46ShiftLeftTests
         await Wait(()=>shown.Any(c=>!c.Clear&&c.Text.Contains("رموز الغش")));
         Assert.Empty(engine.Calls);
     }
+    [Fact]
+    public void GroundedAcronymAndInterjectionDoNotRejectAnOtherwiseArabicDialogue()
+    {
+        Assert.True(ArabicOutputQuality.Accepts("I went to my plastic surgeon for a BBL.","ذهبت إلى جراح التجميل الخاص بي لإجراء عملية تكبير المؤخرة (BBL)."));
+        Assert.True(ArabicOutputQuality.Accepts("Local: In Spanish: Pfft, c'mon. Stop eating shit","أحد السكان: بالإسبانية: Pfft، هيا. توقف عن أكل القذارة"));
+        Assert.False(ArabicOutputQuality.Accepts("He came home.","عاد إلى المنزل BBL."));
+        Assert.False(ArabicOutputQuality.Accepts("Tourists: Fuck that the cops can deal with you. K UP","السياح: تباً، فليتعامل معك رجال الشرطة. K up"));
+    }
 }
