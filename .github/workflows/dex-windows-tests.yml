@@ -8,6 +8,7 @@ on:
       - 'tv/**'
       - 'scripts/test-webos-*.js'
       - 'scripts/test-samsung-*.js'
+      - 'scripts/test-support-links.py'
       - 'installer/**'
       - 'release/**'
       - 'release/version.json'
@@ -40,6 +41,8 @@ jobs:
           }
           python scripts/test-branding-icons.py --hash-only
           if($LASTEXITCODE -ne 0){throw 'Branding identity check failed'}
+          python scripts/test-support-links.py
+          if($LASTEXITCODE -ne 0){throw 'Support link privacy check failed'}
           python -m unittest discover -s release -p test_verify_distribution.py
           if($LASTEXITCODE -ne 0){throw 'Distribution fixture failed'}
           ./installer/Test-Installer.ps1

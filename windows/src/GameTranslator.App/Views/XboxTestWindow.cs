@@ -845,7 +845,7 @@ public sealed class XboxTestWindow : Window
             item.FontSize=13;item.MinHeight=37;item.Margin=new Thickness(1,3,1,3);rail.Children.Add(item);nav.Add(item);
         }
         var historyAction=Button("سجل الترجمات",OpenHistory);historyAction.Tag="dex-history-shortcut";rail.Children.Add(historyAction);
-        var guideAction=Button("الدليل",ShowActivationSteps);rail.Children.Add(guideAction);
+        var guideAction=Button("الدليل والدعم",ShowActivationSteps);guideAction.Tag="dex-guide-support";rail.Children.Add(guideAction);
         var footer=new StackPanel();
         footer.Children.Add(new Separator{Margin=new Thickness(1,3,1,3),Background=edge});
         var preferences=Button("الإعدادات",()=>tabs.SelectedIndex=4);
@@ -1579,15 +1579,36 @@ public sealed class XboxTestWindow : Window
                 _=>controller.ReadingDiagnostics.Length>0?controller.ReadingDiagnostics:"حالة الترجمة: "+controller.TranslatorStatus }) : "متوقف";
     }
     private static void OpenUrl(string url)=>System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url){UseShellExecute=true});
+    internal static StackPanel BuildSupportPage(Action<string> openLink)
+    {
+        const string contactUrl="https://x.com/tq_110";
+        const string reportUrl="https://github.com/Tariq-220/ArabicGamesTranslator/issues/new?template=dex-bug.yml";
+        var panel=new StackPanel{Tag="dex-support-page",Margin=new Thickness(12)};
+        panel.Children.Add(Label("الدعم والتواصل",20));
+        panel.Children.Add(Label("تواصل للاستفسارات، أو بلّغ عن مشكلة في Dex للترجمة.",15));
+        var contact=Button("تواصل عبر X — @tq_110",()=>openLink(contactUrl));
+        contact.Tag="dex-support-x";contact.ToolTip=contactUrl;panel.Children.Add(contact);
+        var report=Button("أبلغ عن مشكلة · نموذج GitHub العربي",()=>openLink(reportUrl));
+        report.Tag="dex-support-report";report.ToolTip=reportUrl;panel.Children.Add(report);
+        var privacy=Label("بلاغات GitHub علنية. اذكر إصدار Dex ونوع جهازك ووصف المشكلة فقط. لا ترفق مفاتيح API أو كلمات المرور أو رموز الاقتران أو سجلات وصورًا تحتوي بيانات خاصة. لا يرسل التطبيق أي سجل أو بيانات تلقائيًا عند فتح هذه الروابط.",13);
+        privacy.Tag="dex-support-public-privacy";privacy.Foreground=Brushes.LightSteelBlue;panel.Children.Add(privacy);
+        return panel;
+    }
+
     private void ShowActivationSteps()
     {
-        var tabs=new TabControl{Margin=new Thickness(12)};
+        var tabs=new TabControl{Tag="dex-help-tabs",Margin=new Thickness(12)};
         void Page(string title,string text){tabs.Items.Add(new TabItem{Header=title,Content=new ScrollViewer{Content=Label(text,17),VerticalScrollBarVisibility=ScrollBarVisibility.Auto}});}
         Page("Xbox","1. فعّل الميزات البعيدة في Xbox.\n2. من مصدر اللعبة اضغط فتح البث داخل التطبيق، وسجّل الدخول في صفحة Microsoft الرسمية ثم افتح كونسولك.\n3. ارجع للمترجم واضغط معاينة المصدر؛ افتح مناطق القراءة لضبط المربعات. نافذة البث تبقى شغالة عند التنقل.\n4. يمكنك بدلًا من ذلك اختيار نافذة Xbox أو متصفح خارجي من القائمة.\n5. اختر المحرك واختبره، واربط الشاشة ثم ابدأ الترجمة. للعب الأقل تأخرًا استخدم صورة HDMI الأصلية.");
         Page("PS5","1. أضف حساب PSN ثانويًا مجانيًا على PS5 وفعّل اللعب عن بُعد وأنت به.\n2. اضغط PS5 — اقتران مباشر في مترجمنا وسجّل بالحساب الثانوي نفسه في صفحة Sony.\n3. اكتشف PS5 تلقائيًا، وافتح ربط جهاز على الكونسول واكتب رمز الـ8 أرقام هنا.\n4. ارجع للأساسي من يد PS5 وافتح لعبتك، واترك الثانوي للبث.\n5. اختر المحرك وابدأ الترجمة؛ لا تحتاج نافذة Sony أو مشاركة الشاشة. أغلق جلسات Remote Play الخارجية.\nيحفظ الحساب والربط مشفّرًا؛ لا نحتفظ بكلمة مرور Sony.");
         Page("الشاشة","Google TV / Android TV: ثبّت تطبيق الشاشة، واضغط اكتشاف الجوال أو الكمبيوتر ثم اختر جهازك. زر إصلاح الاتصال يعيد الربط دون مسح الإعدادات.\nالمدخل: اختر HDMI واضغط عرض اللعبة؛ العودة للعب تخفي الواجهة، وOK أو رجوع يُظهرها.\nإذا نقلتك الشاشة إلى تطبيق HDMI آخر، أوقف HDMI-CEC من إعدادات التلفزيون؛ HDR لا نغيره. إصلاح الصورة منفصل عن إصلاح الاتصال.\nLG/Samsung يحتاجان تثبيت حزمهما الخاصة. المونيتور العادي لا يعرض طبقة تلقائيًا فوق HDMI؛ استخدم عرض الكمبيوتر أو صفحة شاشة ثانية بجهاز آخر.\nاسمح للمترجم في جدار حماية Windows على الشبكة الخاصة. الإدخال اليدوي يقبل IP أو IP:منفذ، كما هو ظاهر في الكمبيوتر.");
         Page("المحرك والمناطق","1. اختر QuickMT ثم تنزيل/تشغيل وانتظر Ready، أو اختر مزودًا سحابيًا وافتح رابط API بجانبه.\n2. اضغط حفظ واختبار المحرك؛ المفتاح الفارغ يبقي المحفوظ. نموذج التنزيل المحلي يبقى محفوظًا، ولا تحذفه عند تحديث التطبيق.\n3. في مناطق القراءة: الحوار مستقل. الأزرق للقراءة والبنفسجي لموضع ظهور العربية؛ لكل منهما يسار/أعلى/عرض/ارتفاع بالأرقام. أضف جوالًا أو قائمة أو بطاقة مهام، وحدد الخط والخلفية والإطار والمدة. احفظ التخطيط وشاركه من التصدير.\n4. يمكن ضبط المناطق أثناء المعاينة أو اللعب. أوقف المنطقة غير اللازمة لتخفيف الحمل.\n5. 429 حصة/معدل طلبات، و503 خدمة غير متاحة مؤقتًا؛ تغيير المفتاح وحده لا يعالج حد المشروع.\n6. السجل محلي، ويمكن تصديره من صفحة السجل والتحديث.");
-        var guide=new Window{Title="التفعيل خطوة بخطوة",Owner=this,Width=760,Height=630,Content=tabs,Background=Background,Foreground=Foreground,FlowDirection=FlowDirection.RightToLeft,FontFamily=FontFamily};
+        var support=BuildSupportPage(url=>{
+            try{OpenUrl(url);}
+            catch{MessageBox.Show(this,"تعذر فتح المتصفح. استخدم الرابط التالي يدويًا:\n"+url,"الدعم والتواصل",MessageBoxButton.OK,MessageBoxImage.Information);}
+        });
+        tabs.Items.Add(new TabItem{Tag="dex-help-support-tab",Header="الدعم والتواصل",Content=new ScrollViewer{Content=support,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}});
+        var guide=new Window{Tag="dex-help-window",Title="التفعيل خطوة بخطوة",Owner=this,Width=760,Height=630,Content=tabs,Background=Background,Foreground=Foreground,FlowDirection=FlowDirection.RightToLeft,FontFamily=FontFamily};
         guide.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/GameTranslator;component/Theme/ArabicTestStyles.xaml",UriKind.Relative) });
         guide.ShowDialog();
     }

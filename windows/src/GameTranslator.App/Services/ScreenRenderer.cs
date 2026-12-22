@@ -369,6 +369,57 @@ public static class ScreenRenderer
                     ((System.Windows.Controls.ScrollViewer)Tagged("quick-rows")).ScrollToTop();
                     window.UpdateLayout();
                 }
+                if(name=="01-quick"){
+                    // Use a fake browser callback: opening help must not send or
+                    // launch anything; explicit clicks select only the two public URLs.
+                    var links=new List<string>();
+                    var support=XboxTestWindow.BuildSupportPage(links.Add);
+                    if(links.Count!=0)throw new InvalidOperationException("Support screen launched an external link without a click.");
+                    foreach(var tag in new[]{"dex-support-x","dex-support-report"}){
+                        var link=LogicalElements(support).OfType<System.Windows.Controls.Button>().Single(b=>Equals(b.Tag,tag));
+                        link.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    }
+                    if(!links.SequenceEqual(new[]{"https://x.com/tq_110","https://github.com/Tariq-220/ArabicGamesTranslator/issues/new?template=dex-bug.yml"}))
+                        throw new InvalidOperationException("Support buttons opened an unexpected destination.");
+                    // Exercise the real guide entry point and support tab, without
+                    // clicking the external links or launching a browser.
+                    bool sawSupport=false;
+                    Exception? guideFailure=null;
+                    var closeGuide=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(25)};
+                    var guideDeadline=System.Diagnostics.Stopwatch.StartNew();
+                    closeGuide.Tick+=(_,_)=>{
+                        var dialog=Application.Current.Windows.OfType<Window>().FirstOrDefault(w=>w.IsVisible&&Equals(w.Tag,"dex-help-window"));
+                        if(dialog is null){
+                            if(guideDeadline.Elapsed<TimeSpan.FromSeconds(5))return;
+                            closeGuide.Stop();
+                            guideFailure=new TimeoutException("Help dialog did not become visible with its expected tag.");
+                            // Close any unexpected owned fixture dialog so ShowDialog
+                            // cannot keep the dispatcher waiting until CI's outer timeout.
+                            foreach(var owned in window.OwnedWindows.OfType<Window>().Where(w=>w.IsVisible).ToArray())owned.Close();
+                            return;
+                        }
+                        closeGuide.Stop();
+                        try{
+                            var helpTabs=LogicalElements(dialog).OfType<System.Windows.Controls.TabControl>().Single(t=>Equals(t.Tag,"dex-help-tabs"));
+                            helpTabs.SelectedItem=helpTabs.Items.OfType<System.Windows.Controls.TabItem>().Single(t=>Equals(t.Tag,"dex-help-support-tab"));
+                            dialog.UpdateLayout();
+                            var privacy=LogicalElements(dialog).OfType<System.Windows.Controls.TextBlock>().Single(t=>Equals(t.Tag,"dex-support-public-privacy"));
+                            if(!privacy.IsVisible||!privacy.Text.Contains("علنية",StringComparison.Ordinal)||!privacy.Text.Contains("تلقائيًا",StringComparison.Ordinal))
+                                throw new InvalidOperationException("Public issue privacy warning is missing.");
+                            foreach(var tag in new[]{"dex-support-x","dex-support-report"}){
+                                var link=LogicalElements(dialog).OfType<System.Windows.Controls.Button>().Single(b=>Equals(b.Tag,tag));
+                                if(!link.IsVisible||!link.Focusable)throw new InvalidOperationException("Support link not accessible: "+tag);
+                            }
+                            sawSupport=true;
+                        }catch(Exception error){guideFailure=error;}
+                        finally{dialog.Close();}
+                    };
+                    try{
+                        closeGuide.Start();
+                        ((System.Windows.Controls.Button)Tagged("dex-guide-support")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    }finally{closeGuide.Stop();}
+                    if(!sawSupport||guideFailure is not null)throw new InvalidOperationException("Help support tab did not open correctly.",guideFailure);
+                }
                 if(name is "06-settings" or "17-update-compact"){
                     AssertSeparate("update-main-card","update-options-card");
                     AssertSeparate("update-options-card","update-recovery-card");
