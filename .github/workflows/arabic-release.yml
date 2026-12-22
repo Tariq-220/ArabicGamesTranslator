@@ -178,7 +178,13 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'Distribution archive validation failed'}
           ./installer/Test-Installer.ps1
           if($LASTEXITCODE -ne 0){throw 'Installer regression failed'}
-          $artifacts=@(Get-ChildItem out/*.zip,out/*.exe,tv/packages/*.ipk,tv/packages/*.wgt,tv/packages/*Developer-Kit.zip -File | Sort-Object Name -Unique)
+          # A Windows-only preview deliberately skips the TV packaging steps.
+          $artifacts=@(Get-ChildItem out/*.zip,out/*.exe -File)
+          if ('${{ inputs.prepare_preview }}' -ne 'true') {
+            if (-not (Test-Path tv/packages -PathType Container)) { throw 'Missing expected TV package directory' }
+            $artifacts+=@(Get-ChildItem tv/packages/*.ipk,tv/packages/*.wgt,tv/packages/*Developer-Kit.zip -File)
+          }
+          $artifacts=@($artifacts | Sort-Object Name -Unique)
           $artifacts | ForEach-Object { ((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()+"  "+$_.Name) } | Set-Content out/SHA256SUMS.txt -Encoding ascii
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: inputs.hotfix_only != true
@@ -219,7 +225,9 @@ jobs:
           gh release view $tag --repo '${{ github.repository }}' --json isDraft > preview-state.json 2>$null
           if($LASTEXITCODE -eq 0){if(-not((Get-Content preview-state.json -Raw|ConvertFrom-Json).isDraft)){throw 'Published previews are immutable'}}
           else{gh release create $tag --repo '${{ github.repository }}' --target '${{ github.sha }}' --draft --prerelease --title "Dex Translator $($info.version) — نسخة تجربة" --notes-file release/NOTES.md}
-          $archives=Get-ChildItem out/*.zip | Where-Object { -not $info.windowsFullUpgradeRequired -or $_.Name -ne (Split-Path $update -Leaf) } | Sort-Object Name
+          $archives=@(Get-Item "out/ArabicGames-Windows-$($info.version)-Full-Install.zip","out/Dex-Setup-$($info.version)-Preview.zip")
+          if(-not $info.windowsFullUpgradeRequired){$archives+=Get-Item $update}
+          $archives=@($archives | Sort-Object Name)
           $archives | ForEach-Object { ((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()+"  "+$_.Name) } | Set-Content out/SHA256SUMS.txt -Encoding ascii
           $assets=@($archives.FullName)+@((Resolve-Path out/SHA256SUMS.txt).Path)
           gh release upload $tag @assets --repo '${{ github.repository }}' --clobber
