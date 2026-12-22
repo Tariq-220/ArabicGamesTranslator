@@ -1,0 +1,71 @@
+name: "بلاغ مشكلة في Dex للترجمة"
+description: "ساعدنا نعيد المشكلة ونصلحها بسرعة، بدون بياناتك الخاصة."
+title: "[مشكلة]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        شكراً على مساعدتنا! هذا البلاغ عام ومتاح للقراءة للجميع.
+        لا ترفق مفاتيح DeepL أو كلمات المرور أو رموز الربط أو عناوين IP أو سجلاً يحتوي على معلومات شخصية. للمساعدة غير العلنية تواصل عبر [@tq_110](https://x.com/tq_110).
+  - type: dropdown
+    id: platform
+    attributes:
+      label: الجهاز
+      options:
+        - ويندوز
+        - أندرويد (الجوال)
+        - Android TV / Google TV
+        - LG webOS (تجريبي)
+        - Samsung Tizen (تجريبي)
+        - موقع Dex / أخرى
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: رقم إصدار Dex
+      placeholder: "موجود في صفحة الإعدادات / التحديث"
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: نوع المشكلة
+      options:
+        - الحوار أو سرعة الترجمة
+        - القوائم أو الخريطة
+        - جوال اللعبة أو التنبيهات
+        - الربط / Xbox / PlayStation
+        - التحديث أو الاستعادة
+        - الواجهة أو الإعدادات
+        - شيء آخر
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: وش صار؟
+      description: اشرح اللي ظهر لك واللي كنت تتوقعه.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: كيف نعيد المشكلة؟
+      placeholder: "1. افتح...\n2. اختر...\n3. تظهر..."
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: تفاصيل إضافية أو صورة (اختياري)
+      description: "ذكر موديل الجهاز واللعبة يساعدنا. احذف أي بيانات شخصية من الصورة قبل الرفع."
+    validations:
+      required: false
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: الخصوصية
+      options:
+        - label: تأكدت أن البلاغ لا يحتوي على مفاتيح أو كلمات مرور أو رموز ربط أو بيانات خاصة.
+          required: true
