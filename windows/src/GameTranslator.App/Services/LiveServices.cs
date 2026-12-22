@@ -28,19 +28,44 @@ public sealed class LiveServices : IAppServices
         name+"-"+PackKey.Canon(game??DialogueGame)+suffix,"en","ar");
 
     public const string SharedMemoryCredential = "dex-shared-memory";
+    private const string SharedMemoryConsent = "dex-shared-memory-consent-v2";
+    private static readonly string SharedMemoryDirectory=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ArabicGames");
+    private static readonly SharedReviewedTransport SharedTransport=new();
+    private static readonly SharedReviewedMemory ReviewedSite=new(SharedMemoryDirectory,SharedTransport);
+    public static Task<string> RefreshSiteReviewedAsync(bool force=false)=>ReviewedSite.RefreshAsync(CommunityCorrections.Automatic,force);
+    public string? FindSiteReviewedDialogue(string game,string source)=>CommunityCorrections.PublicEnabled?ReviewedSite.Find(game,source):null;
+    public static string SharedMemoryStatus=>SharedMemory.Status;
+    public static bool SharedMemoryEnabled=>SharedMemory.Enabled;
+    public static void EnableSharedMemory(string token)
+    {
+        SecureStore.Default.Save(SharedMemoryCredential,token);
+        SecureStore.Default.Save(SharedMemoryConsent,true);
+        SharedMemory.SetConsent(true);
+    }
+    public static void DisableSharedMemory()
+    {
+        // Stop in-session collection immediately; a stored old token is never consent.
+        SharedMemory.SetConsent(false);
+        SecureStore.Default.Save(SharedMemoryConsent,false);
+        SecureStore.Default.Remove(SharedMemoryCredential);
+    }
+    public static Task RetrySharedMemoryAsync()=>SharedMemory.RetryAsync();
+    public void BeginSharedDialogueSession(){SharedMemory.BeginSession();_ = RefreshSiteReviewedAsync();}
+    public void EndSharedDialogueSession()=>_ = SharedMemory.EndSessionAsync();
     private static readonly SharedDialogueMemory SharedMemory = new(
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ArabicGames"),
-        () => SecureStore.Default.Load<string>(SharedMemoryCredential));
+        SharedMemoryDirectory,() => SecureStore.Default.Load<string>(SharedMemoryCredential),
+        ReadSharedMemoryConsent(),SharedTransport.SubmitAsync,()=>SharedTransport.Ready);
+    private static bool ReadSharedMemoryConsent(){try{return SecureStore.Default.Load<bool>(SharedMemoryConsent);}catch{return false;}}
 
     public static ITextTranslator UseSessionMemory(ITextTranslator engine,ITextTranslator? local=null)
     {
         var memory=Cache("session-memory-v1");
         string game=DialogueGame;
         SessionTranslationMemory.LoadPersonalMemory(game,memory);
-        SharedMemory.Start(game);
+        _ = RefreshSiteReviewedAsync();
         return new SessionTranslationMemory(engine,memory,new[]{DeepLModelType??"auto","auto","latency_optimized","prefer_quality_optimized"}
-            .Distinct().Select(DeepLCache).ToArray(),local,text=>SharedMemory.Find(game,text),
-            engine is DeepLTranslator?(text,arabic)=>SharedMemory.Offer(game,text,arabic):null);
+            .Distinct().Select(DeepLCache).ToArray(),local,shared:null,
+            contribute:engine is DeepLTranslator?(text,arabic)=>SharedMemory.Offer(game,text,arabic):null);
     }
 
     public static int ImportSessionHistory(string file,string game)=>

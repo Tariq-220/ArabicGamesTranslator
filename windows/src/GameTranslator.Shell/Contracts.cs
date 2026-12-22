@@ -161,6 +161,9 @@ public interface IAppServices
     Task<TvPairing> PairTvAsync(LgTv tv, string? key, string server);
     /// <summary>Apply saved source cadence as well as the separate OCR sampling gate.</summary>
     void SetCaptureFrameRate(int fps) { }
+    void BeginSharedDialogueSession() { }
+    void EndSharedDialogueSession() { }
+    string? FindSiteReviewedDialogue(string game,string source)=>null;
     IStreamSession MakeStream(RegisteredConsole? console, byte[]? accountId, UserSettings? settings = null);
     /// <param name="appConnected">TV uygulaması bilgisayara bağlı mı (Samsung'da bağlıyken TV'ye dokunulmaz).</param>
     /// <param name="onMoved">TV ağda yeni bir adreste bulununca çağrılır.</param>

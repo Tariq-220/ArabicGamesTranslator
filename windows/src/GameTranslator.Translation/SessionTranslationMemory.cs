@@ -10,6 +10,16 @@ public sealed class SessionTranslationMemory(ITextTranslator primary, Translatio
     IReadOnlyList<TranslationCache> previous, ITextTranslator? local = null,
     Func<string,string?>? shared = null, Action<string,string>? contribute = null) : ITextTranslator
 {
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string,byte> freshCandidates=new(StringComparer.Ordinal);
+
+    /// <summary>Only an actual, newly presented dialogue result from the primary engine is eligible.</summary>
+    public void AcceptShownDialogue(string source,string arabic)
+    {
+        if(contribute is not null&&freshCandidates.TryRemove(ArabicOutputQuality.DialogueInput(source),out _))contribute(source,arabic);
+    }
+
+    public void ResetContributionCandidates()=>freshCandidates.Clear();
+
     public bool SupportsStyledAreas => primary.SupportsStyledAreas;
     public bool SupportsConcurrentAreas => primary.SupportsConcurrentAreas;
     public bool BatchesTransport => primary.BatchesTransport;
@@ -59,7 +69,11 @@ public sealed class SessionTranslationMemory(ITextTranslator primary, Translatio
             result[missing[i]]=fresh[i];
             if(!StyledAreaText.IsStyled(sources[i])){
                 memory.Store(sources[i],fresh[i]);
-                if(primarySucceeded)contribute?.Invoke(sources[i],fresh[i]);
+                if(primarySucceeded&&contribute is not null&&ArabicOutputQuality.Accepts(sources[i],fresh[i]))
+                {
+                    if(freshCandidates.Count>=128)freshCandidates.Clear();
+                    freshCandidates.TryAdd(ArabicOutputQuality.DialogueInput(sources[i]),0);
+                }
             }
         }
         return result;

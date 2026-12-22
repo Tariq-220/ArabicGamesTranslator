@@ -1,61 +1,23 @@
-# Gizlilik / Privacy
+# سياسة الخصوصية | Dex Translator privacy
+*آخر تحديث / Last updated: 2026-12-22*
 
-*Son güncelleme / Last updated: 2026-11-01*
+Dex للترجمة مشروع مستقل مفتوح المصدر مبني على GameTranslator من Sefflex ومكوّنات مفتوحة المصدر أخرى. هذه الصفحة تصف إصدار Dex الحالي، وليست سياسة Sony أو Microsoft أو محركات الترجمة الخارجية.
 
-## Türkçe
+## بالعربي
 
-GameTranslator, Sefflex tarafından yayınlanan açık kaynaklı bir uygulamadır. Hiçbir kişisel veriyi toplamaz,
-saklamak üzere kendi sunucularımıza göndermez; bizim bir sunucumuz yoktur. Reklam, analiz ya da izleme
-kodu içermez.
-
-**Bilgisayarda kalanlar**
-
-- PS5'ten gelen oyun görüntüsü yalnız altyazıyı okumak için bellekte işlenir; kaydedilmez, hiçbir yere
-  gönderilmez.
-- Okunan altyazılar ve çevirileri bilgisayarda üretilir ve yalnız ev ağınızdaki TV'ye gönderilir (çevrimiçi çeviriyi
-  açarsanız İngilizce metin DeepL'e de gider; aşağıya bakın).
-- PlayStation Network hesap kimliği (sayısal), PS5 eşleme anahtarı ve TV eşleme anahtarı bilgisayarda
-  saklanır: Mac'te Anahtar Zinciri'nde, Windows'ta yalnız sizin kullanıcı hesabınızın açabileceği
-  şifreli bir dosyada (DPAPI).
-
-**Dışarıyla kurulan bağlantılar**
-
-- **Sony:** PlayStation Network girişi doğrudan Sony'nin sayfasında yapılır; şifrenizi GameTranslator görmez.
-  Girişten sonra Sony'den yalnız hesap kimliği alınır, oturum anahtarı saklanmaz.
-- **Hugging Face (yalnız Windows):** ilk açılışta çeviri modeli `huggingface.co` adresinden bir kez indirilir.
-- **Apple (yalnız Mac):** çeviri dilleri macOS tarafından indirilir ve yönetilir.
-- **DeepL (yalnız siz açarsanız):** ayarlarda kendi DeepL anahtarınızı girip çevrimiçi çeviriyi açarsanız okunan
-  İngilizce altyazı metni çeviri için DeepL'e (`api.deepl.com` ya da `api-free.deepl.com`) gönderilir. Görüntü,
-  ses ve hesap bilgisi gönderilmez. DeepL'in kendi gizlilik koşulları geçerlidir. Anahtar Mac'te Anahtar
-  Zinciri'nde, Windows'ta DPAPI ile şifreli dosyada saklanır. Açmazsanız DeepL'e hiçbir şey gönderilmez.
-- **Ev ağı:** PS5 ve LG TV'yi bulmak ve onlarla eşleşmek için yalnız yerel ağ kullanılır.
-
-TV uygulaması altyazıları yalnız ev ağındaki GameTranslator bilgisayarından alır ve internete bağlanmaz.
-
-Sorularınız için: https://gitlab.com/sefflex/GameTranslator/-/issues
+- **التشغيل المحلي:** يقرأ Dex النص الظاهر في إطار اللعبة. المعالجة والذاكرة الشخصية والإعدادات وسجل الترجمة تبقى محليًا بحسب خياراتك. ميزة حفظ المقاطع/تصدير السجل الاختيارية تُنشئ ملفات على جهازك إذا فعلتها.
+- **المحرك الذي تختاره:** عند اختيار DeepL أو Gemini أو محرك عبر الإنترنت، تُرسل النصوص المقروءة اللازمة للترجمة إلى ذلك المزوّد؛ تخضع لسياساته وحصصه وتكاليفه. لا تُدرج مفاتيحك في أي إصدار عام أو مساهمة مجتمعية. المحركات المحلية المدعومة لا تحتاج إرسال النص لمحرك سحابي.
+- **الربط:** تسجيل PlayStation أو Xbox يتم عبر واجهات المزوّد ذات الصلة؛ بيانات الاقتران ومفاتيح المحرك تُحفظ في مخزن التطبيق أو النظام المحلي المناسب. الربط وإرسال الترجمة إلى شاشة البيت يستخدمان الشبكة المحلية؛ لا تفتح المنافذ على الإنترنت. بعض مسارات العرض التجريبية لا تشفّر حركة الشبكة المحلية.
+- **تنزيل التحديثات:** يتصل التطبيق بمواقع GitHub الرسمية للمشروع للتحقق من الإصدارات وتنزيل الملفات والمكتبة المعتمدة، وقد يحتاج تنزيل النماذج من المزوّد الذي تختاره. يحتفظ مزوّد الخدمة بمعلومات الاتصال وفق سياسته.
+- **المساهمة المجتمعية:** متوقفة افتراضيًا حتى توافق صراحة. إن فعّلتها وتحقق التطبيق من خادم المراجعة، يجمع مقتطفات قصيرة من ترجمة الحوار التي ظهرت لك بعد نهاية الجلسة، وفق الحدود المعروضة، ثم يرسل اقتراحات النص والترجمة ومعرّف اللعبة فقط. لا يرفع صورًا أو صوتًا أو سجل التشخيص أو مفاتيح API أو بيانات تسجيل الدخول. لا تدخل الاقتراحات المكتبة العامة قبل مراجعتها واعتمادها. قد تُحفظ المساهمات معلقة في خادم المراجعة؛ تعطيل المساهمة يمسح الطابور المحلي ويوقف الإرسال المستقبلي، ولا يعني إزالة مساهمات قد أُرسلت بالفعل. عند عدم جاهزية خادم المراجعة تبقى الاقتراحات معلقة محليًا. تنزيل الترجمات المعتمدة مستقل عن المشاركة.
+- **للإبلاغ:** لا تنشر سجلًا يحتوي على مفاتيح أو حسابات أو بيانات شخصية. راجع المعلومات قبل إرسال تقرير إلى GitHub.
 
 ## English
 
-GameTranslator is open-source software published by Sefflex. It does not collect personal data and does not
-send any data to servers of ours (we do not operate any). It contains no advertising, analytics or
-tracking code.
+Dex Translator is an independent open-source project derived from Sefflex/GameTranslator and other open-source components. This notice covers Dex, not third-party platforms or translation providers.
 
-**Stays on your computer:** the game picture received from the PS5 is processed in memory only to read
-subtitles and is never stored or uploaded. Subtitles and translations are produced on your computer and
-sent only to the TV on your home network. Your numeric PlayStation Network account ID and the PS5 and TV
-pairing keys are stored locally (Keychain on Mac; a file encrypted for your Windows user account with
-DPAPI on Windows).
+Game text is processed by your chosen source and translation engine. Personal memory, settings and session history are local according to your choices; optional clip capture and exports create local files. When you select a cloud translation provider, the needed text is sent to that provider under its own terms and limits. Your API keys are not bundled in public releases or community contributions. Console sign-in, pairing and household display connections use the respective platform and local network; some experimental LAN transports are not encrypted. Model, application and reviewed dictionary downloads use their documented services including GitHub.
 
-**External connections:** PlayStation Network sign-in happens on Sony's own page, and GameTranslator never sees
-your password; afterwards only the account ID is requested from Sony, and no session token is kept. On
-Windows, the translation model is downloaded once from `huggingface.co`. On Mac, translation languages are
-downloaded and managed by macOS. If you enter your own DeepL key in settings and turn on online
-translation, the English subtitle text that was read is sent to DeepL (`api.deepl.com` or
-`api-free.deepl.com`) to be translated; no picture, audio or account data is sent, and DeepL's own privacy
-terms apply. The key is stored in the Keychain on Mac and in the DPAPI-encrypted file on Windows. Nothing is
-sent to DeepL unless you turn this on. PS5 and TV discovery and pairing use your local network only.
+Community contribution is optional and off until explicit consent. When enabled and the private-review service is verified ready, Dex queues limited, short accepted dialogue/source-translation suggestions at session end, with a game identifier. It does not submit images, audio, diagnostic logs, API keys or account credentials. Suggestions remain pending until reviewed; only approved translations enter the shared reviewed dictionary. You can disable contribution and clear the local pending queue; this does not erase previously submitted suggestions. The reviewed dictionary remains available independently of contribution. Service providers may process network metadata under their own policies.
 
-The TV app receives subtitles only from the GameTranslator computer on your home network and does not connect
-to the internet.
-
-Contact: https://gitlab.com/sefflex/GameTranslator/-/issues
+Contact and issues: https://github.com/Tariq-220/ArabicGamesTranslator/issues

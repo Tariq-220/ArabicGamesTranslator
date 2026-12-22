@@ -940,6 +940,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             try { await StartServerAsync(); } catch { /* port açılamadıysa TV durumu "bekleniyor" kalır */ }
             server.SendStyle(PresentationStyle);
             SubtitlesPaused = false;
+            if(SessionTranslator is SessionTranslationMemory oldMemory)oldMemory.ResetContributionCandidates();
             MakePipeline();
             MakeAreaSession();
             if (settings.Dubbing.Enabled && DubbingInstalled) MakeDubber()?.Prepare();
@@ -960,6 +961,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
 
             sleep.Begin();
             IsRunning = true;
+            services.BeginSharedDialogueSession();
             UpdateTroubleClocks();
         }
         finally
@@ -970,6 +972,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
 
     public void Stop()
     {
+        bool finishedSession=isRunning;
         StopAreaSession();
         translationQueue?.Dispose();translationQueue=null;
         var oldSession=Interlocked.Exchange(ref session,null);
@@ -991,6 +994,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         StopDubber();
         if (isRunning) sleep.End();
         IsRunning = false;
+        if(SessionTranslator is SessionTranslationMemory oldMemory)oldMemory.ResetContributionCandidates();
+        if(finishedSession)services.EndSharedDialogueSession();
         LastFrame = null;
         LastSource = "";
         LastTranslation = "";
@@ -1225,8 +1230,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public event Action<AreaCaption>? AreaCaptionShown;
     public event Action<AreaTrace>? AreaTraceObserved;
     public bool ArabicPacksEnabled {get=>store.Load<bool?>("arabic-ready-packs")??true;set{store.Save("arabic-ready-packs",value);ArabicGamePackStore.Shared.Enabled=value;}}
-    private static string? ReadyArabic(string game,string source){
-        IEnumerable<string?> Candidates(){yield return CommunityCorrections.FindPersonal(game,source);yield return ReviewedArabicExpressions.Find(source);yield return CommunityCorrections.Find(game,source);yield return ArabicGameNames.Speaker(source.Trim());yield return ArabicGamePackStore.Shared.Find(game,source);yield return CommunityCorrections.PublicEnabled?DialogueProfile.Reviewed(source,game):null;}
+    private string? ReadyArabic(string game,string source){
+        IEnumerable<string?> Candidates(){yield return CommunityCorrections.FindPersonal(game,source);yield return ReviewedArabicExpressions.Find(source);yield return CommunityCorrections.Find(game,source);yield return services.FindSiteReviewedDialogue(game,source);yield return ArabicGameNames.Speaker(source.Trim());yield return ArabicGamePackStore.Shared.Find(game,source);yield return CommunityCorrections.PublicEnabled?DialogueProfile.Reviewed(source,game):null;}
         foreach(var candidate in Candidates()){if(candidate is null)continue;var value=ArabicRegister.Normalize(candidate);if(!ArabicRegister.NeedsRephrase(source,value)&&ArabicOutputQuality.Accepts(source,value))return value;}return null;
     }
 
@@ -1327,7 +1332,15 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                 if(renewed)LiveSubtitleRenewed?.Invoke(display,ms,targetBox);else LiveSubtitleShown?.Invoke(display, ms, targetBox);
             });
         };
-        built.PairShown+=(s,t)=>present(s,t,false,false);built.PairRestored+=(s,t)=>present(s,t,false,true);built.CaptionRenewed+=()=>{if(built.LastPair is {} p)present(p.Source,p.Translation,true,false);};
+        built.PairShown+=(s,t)=>{
+            // Never contribute discarded OCR, manual screen translations,
+            // restored/cached captions, phone messages or area cards.
+            if(isRunning&&ReferenceEquals(pipeline,built)&&built.LastOrigin=="motor"&&
+                ReadingModes.DialogueOnly(ReadingContentMode)&&settings.SourceLanguage=="en"&&settings.TargetLanguage=="ar"&&
+                engine is SessionTranslationMemory sessionMemory)
+                sessionMemory.AcceptShownDialogue(s,t);
+            present(s,t,false,false);
+        };built.PairRestored+=(s,t)=>present(s,t,false,true);built.CaptionRenewed+=()=>{if(built.LastPair is {} p)present(p.Source,p.Translation,true,false);};
         // Model bu arada inmiş olabilir; her çeviri sonucu durumu günceller.
         built.TranslationResult += error => post(() => TranslatorStatus = error ?? TranslatorStatus.Ready);
         built.SpeechReady += lines => post(() => Speak(lines));

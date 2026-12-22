@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-using System.Windows;using System.Windows.Controls;using System.Windows.Media;using System.Text.Json;using GameTranslator.Translation;
+using System.Windows;using System.Windows.Controls;using System.Windows.Media;using System.Text.Json;using GameTranslator.Translation;using GameTranslator.App.Services;
 namespace GameTranslator.App.Views;
 public sealed class TranslationHistoryWindow:Window {
  private sealed record Row(ComparisonEntry Entry)
@@ -68,8 +68,8 @@ public sealed class TranslationHistoryWindow:Window {
   var root=new StackPanel();
   var tools=new Expander{Header="خيارات السجل والتصحيحات العامة",Content=root,Foreground=Brushes.White,Margin=new Thickness(3)};
   DockPanel.SetDock(tools,Dock.Bottom);listPanel.Children.Add(tools);
-  var auto=new CheckBox{Content="تنزيل التصحيحات العامة المراجعة تلقائيًا",IsChecked=CommunityCorrections.Automatic,Foreground=Brushes.White,MinHeight=44};auto.Checked+=(_,_)=>{CommunityCorrections.Automatic=true;_=CommunityCorrections.RefreshAsync();};auto.Unchecked+=(_,_)=>CommunityCorrections.Automatic=false;root.Children.Add(auto);
-  var refreshState=Text("");var refresh=new Button{Content="تحديث التصحيحات المراجعة الآن",MinHeight=48,Margin=new Thickness(5)};refresh.Click+=async(_,_)=>{refresh.IsEnabled=false;try{refreshState.Text=await CommunityCorrections.RefreshAsync(force:true);}finally{refresh.IsEnabled=true;}};root.Children.Add(refresh);root.Children.Add(refreshState);
+  var auto=new CheckBox{Content="تنزيل التصحيحات العامة المراجعة تلقائيًا",IsChecked=CommunityCorrections.Automatic,Foreground=Brushes.White,MinHeight=44};auto.Checked+=(_,_)=>{CommunityCorrections.Automatic=true;_=CommunityCorrections.RefreshAsync();_=LiveServices.RefreshSiteReviewedAsync();};auto.Unchecked+=(_,_)=>CommunityCorrections.Automatic=false;root.Children.Add(auto);
+  var refreshState=Text("");var refresh=new Button{Content="تحديث التصحيحات المراجعة الآن",MinHeight=48,Margin=new Thickness(5)};refresh.Click+=async(_,_)=>{refresh.IsEnabled=false;try{refreshState.Text=(await CommunityCorrections.RefreshAsync(force:true))+"\n"+(await LiveServices.RefreshSiteReviewedAsync(force:true));}finally{refresh.IsEnabled=true;}};root.Children.Add(refresh);root.Children.Add(refreshState);
   var exportState=Text("");var export=new Button{Content="تصدير السجل",MinHeight=48,Margin=new Thickness(5)};export.Click+=(_,_)=>ComparisonExportDialog.Save(this,path,text=>exportState.Text=text);headActions.Children.Add(export);root.Children.Add(exportState);
   var records=new List<Row>();int page=0;const int pageSize=150;
   var search=new TextBox{MinHeight=42,Margin=new Thickness(5),ToolTip="ابحث في النص الأصلي أو الترجمة أو اسم البطاقة"};

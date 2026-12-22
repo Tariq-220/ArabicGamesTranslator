@@ -205,7 +205,7 @@ public sealed class XboxTestWindow : Window
         var gameName=new InputBox{Text=LiveServices.DialogueGame,MaxLength=100,Foreground=Brushes.White,Background=new SolidColorBrush(Color.FromRgb(34,50,71)),FlowDirection=FlowDirection.LeftToRight};
         gameName.TextChanged+=(_,_)=>{if(controller.IsRunning)controller.Stop();LiveServices.DialogueGame=gameName.Text;controller.DialogueGame=gameName.Text;};root.Children.Add(gameName);
         var gamePresets=Row();gamePresets.Children.Add(Button("Grand Theft Auto VI — GTA 6",()=>{controller.Stop();gameName.Text="Grand Theft Auto VI";status.Text="تم اختيار GTA 6. ابدأ الترجمة بالسياق والحزمة الصحيحين.";}));gamePresets.Children.Add(Button("Red Dead Redemption 2",()=>{controller.Stop();gameName.Text="Red Dead Redemption 2";}));root.Children.Add(gamePresets);
-        engineChoice.Items.Add("Gemini — اختر نموذج Flash من القائمة أدناه");engineChoice.Items.Add("DeepL — مفتاح الخدمة الخاص بك");engineChoice.Items.Add("QuickMT — محلي على اللابتوب");engineChoice.Items.Add("Jisr فصحى — محلي");engineChoice.Items.Add("Jisr سعودي — محلي");engineChoice.Items.Add("Gemini — اختيار Flash-Lite");engineChoice.Items.Add("HY-MT 1.8B — محلي Q4_K_M / تجريبي");engineChoice.Items.Add("Google — إنترنت بدون مفتاح / تجريبي");engineChoice.Items.Add("OpenAI — مفتاح مستقل / اختباري");engineChoice.Items.Add("Claude — مفتاح مستقل / اختباري");engineChoice.Items.Add("Microsoft Azure — ترجمة سحابية / للمقارنة");engineChoice.Items.Add("الأسرع تجريبيًا — Microsoft Azure وGoogle");engineChoice.Items.Add("الأسرع تجريبيًا — DeepL + Google");engineChoice.Items.Add("الأسرع تجريبيًا — DeepL + Gemini Flash");engineChoice.SelectedIndex=controller.ArabicEngineChoice==1&&controller.DeepLRaceEnabled?(controller.DeepLRaceWithGemini?DeepLGeminiRaceEngine:DeepLRaceEngine):Math.Clamp(controller.ArabicEngineChoice,0,AzureRaceEngine);engineChoice.Tag="engine-choice";LiveServices.GeminiModel=engineChoice.SelectedIndex==5?"gemini-3.5-flash-lite":null;
+        engineChoice.Items.Add("Gemini — اختر نموذج Flash من القائمة أدناه");engineChoice.Items.Add("DeepL — موصى به (مفتاحك الخاص)");engineChoice.Items.Add("QuickMT — محلي على اللابتوب");engineChoice.Items.Add("Jisr فصحى — محلي");engineChoice.Items.Add("Jisr سعودي — محلي");engineChoice.Items.Add("Gemini — اختيار Flash-Lite");engineChoice.Items.Add("HY-MT 1.8B — محلي Q4_K_M / تجريبي");engineChoice.Items.Add("Google — إنترنت بدون مفتاح / تجريبي");engineChoice.Items.Add("OpenAI — مفتاح مستقل / اختباري");engineChoice.Items.Add("Claude — مفتاح مستقل / اختباري");engineChoice.Items.Add("Microsoft Azure — ترجمة سحابية / للمقارنة");engineChoice.Items.Add("الأسرع تجريبيًا — Microsoft Azure وGoogle");engineChoice.Items.Add("الأسرع تجريبيًا — DeepL + Google");engineChoice.Items.Add("الأسرع تجريبيًا — DeepL + Gemini Flash");engineChoice.SelectedIndex=controller.ArabicEngineChoice==1&&controller.DeepLRaceEnabled?(controller.DeepLRaceWithGemini?DeepLGeminiRaceEngine:DeepLRaceEngine):Math.Clamp(controller.ArabicEngineChoice,0,AzureRaceEngine);engineChoice.Tag="engine-choice";LiveServices.GeminiModel=engineChoice.SelectedIndex==5?"gemini-3.5-flash-lite":null;
         // Keep stable engine indices/settings; only collapse experimental choices.
         var engineLabels=engineChoice.Items.Cast<string>().ToArray();var selectedEngine=engineChoice.SelectedIndex;engineChoice.Items.Clear();
         for(int i=0;i<engineLabels.Length;i++)engineChoice.Items.Add(new ComboBoxItem{Content=engineLabels[i],Visibility=i is 0 or 1 or 2 or AzureRaceEngine or DeepLRaceEngine or DeepLGeminiRaceEngine||i==selectedEngine?Visibility.Visible:Visibility.Collapsed});
@@ -231,6 +231,7 @@ public sealed class XboxTestWindow : Window
         root.Children.Add(credentialPanel);testEngine.Click+=async(_,_)=>await SaveKey();root.Children.Add(testEngine);RefreshCloudModels();
         
         root.Children.Add(Label("المفتاح يُحفظ بتشفير Windows؛ الخانة الفارغة لا تعني حذفه. الاختبار يرسل جملة قصيرة وقد يحتسبها المزوّد ضمن حصتك."));
+
         root.Children.Add(Label("3 · ربط الشاشة — اختر نظام التلفزيون. يجب أن تكون الشاشة والكمبيوتر على الشبكة المحلية نفسها."));
         connectionInfo.Text=$"عنوان الكمبيوتر: {controller.ComputerAddress ?? "غير متصل"} | المنفذ: {controller.ServerPort}";
         root.Children.Add(connectionInfo);
@@ -412,26 +413,37 @@ public sealed class XboxTestWindow : Window
         if(!preview){ArabicGamePackStore.Shared.Changed+=packChanged;Loaded+=(_,_)=>_=ArabicGamePackStore.Shared.EnsureAsync();Closed+=(_,_)=>ArabicGamePackStore.Shared.Changed-=packChanged;}
         appearance.Children.Add(packEnabled);appearance.Children.Add(packStatus);
         appearance.Children.Add(Button("استيراد تصحيحات Dex من الجوال",ImportPhoneCorrections));
-        appearance.Children.Add(Button("المساهمة في ذاكرة Dex المشتركة",()=>{
+        appearance.Children.Add(Button("المساهمة الاختيارية في ذاكرة Dex المشتركة",()=>{
             var panel=new StackPanel{Margin=new Thickness(18)};
             var dialog=new Window{Owner=this,Title="ذاكرة Dex المشتركة",SizeToContent=SizeToContent.Height,
-                Width=440,Content=panel,FlowDirection=FlowDirection.RightToLeft,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+                Width=520,Content=panel,FlowDirection=FlowDirection.RightToLeft,WindowStartupLocation=WindowStartupLocation.CenterOwner};
             var token=new PasswordBox{MinHeight=36};
-            panel.Children.Add(Label("بعد التفعيل، يرسل Dex نص حوار اللعبة ونتائج DeepL للمساهمة في الذاكرة المشتركة.",15));
+            var state=Label(LiveServices.SharedMemoryStatus,14);
+            panel.Children.Add(Label("المساهمة متوقفة افتراضيًا. إذا وافقت، يحفظ Dex عند انتهاء جلسة الترجمة مقتطفات قصيرة من حوار اللعبة الظاهر ونتائج DeepL المقبولة فقط، لأجل مراجعة بشرية وتحسين الذاكرة المشتركة. لا تُشارك الصور أو الصوت أو السجل الكامل أو مفاتيح API أو بيانات الحسابات. لا تستخدم المساهمة أثناء ظهور محادثاتك الخاصة أو معلوماتك الشخصية.",15));
+            panel.Children.Add(Label("التنزيل التلقائي للتصحيحات المعتمدة مستقل عن المساهمة. يتحقق Dex من خادم المراجعة قبل الإرسال؛ وإذا لم يكن الخادم جاهزًا، تبقى المقتطفات على جهازك.",14));
+            panel.Children.Add(state);
             panel.Children.Add(Button("فتح صفحة رمز المساهمة",()=>System.Diagnostics.Process.Start(
                 new System.Diagnostics.ProcessStartInfo(SharedDialogueMemory.Origin){UseShellExecute=true})));
             panel.Children.Add(token);
-            panel.Children.Add(Button("تفعيل المساهمة",()=>{
+            var consent=new CheckBox{Content=new TextBlock{Text="أفهم ما سيُحفظ وأوافق على المساهمة الاختيارية عند نهاية جلساتي القادمة.",TextWrapping=TextWrapping.Wrap},IsChecked=false,MinHeight=44};
+            panel.Children.Add(consent);
+            panel.Children.Add(Button("أوافق وأفعّل المساهمة",()=>{
+                if(consent.IsChecked!=true){MessageBox.Show(dialog,"راجع شرح المساهمة واختر الموافقة أولًا.");return;}
                 string value=token.Password.Trim();
                 if(!System.Text.RegularExpressions.Regex.IsMatch(value,"^[a-f0-9]{64}$")){
                     MessageBox.Show(dialog,"تحقق من رمز المساهمة.");return;
                 }
-                SecureStore.Default.Save(LiveServices.SharedMemoryCredential,value);
-                dialog.Close();
+                try{LiveServices.EnableSharedMemory(value);state.Text=LiveServices.SharedMemoryStatus+" · تبدأ مع الجلسة القادمة.";}
+                catch{state.Text="تعذر حفظ الموافقة؛ المساهمة غير مفعلة.";}
+                token.Clear();
             }));
-            panel.Children.Add(Button("إيقاف المساهمة",()=>{
-                SecureStore.Default.Remove(LiveServices.SharedMemoryCredential);
-                dialog.Close();
+            panel.Children.Add(Button("إيقاف المساهمة وحذف المقتطفات المعلقة",()=>{
+                try{LiveServices.DisableSharedMemory();state.Text=LiveServices.SharedMemoryStatus;}
+                catch{state.Text="توقفت المساهمة الآن؛ تعذر حفظ الإيقاف، حاول مجددًا.";}
+                consent.IsChecked=false;token.Clear();
+            }));
+            panel.Children.Add(Button("إعادة محاولة المقتطفات المعلقة",async()=>{
+                await LiveServices.RetrySharedMemoryAsync();state.Text=LiveServices.SharedMemoryStatus;
             }));
             dialog.ShowDialog();
         }));
