@@ -40,7 +40,20 @@
     }
   }
 
-  window.GAMETRANSLATOR_PLATFORM = window.GAMETRANSLATOR_PLATFORM = {
+  // A disconnected adapter may report 0.0.0.0. Only a valid local IPv4
+  // may drive subnet discovery; do not probe an arbitrary public network.
+  function localIpv4(ip) {
+    var parts = String(ip || '').split('.');
+    if (parts.length !== 4) return false;
+    for (var i = 0; i < parts.length; i++) {
+      if (!/^\d{1,3}$/.test(parts[i]) || Number(parts[i]) > 255) return false;
+    }
+    var a = Number(parts[0]), b = Number(parts[1]);
+    return a === 10 || (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) || (a === 169 && b === 254);
+  }
+
+  window.GAMETRANSLATOR_PLATFORM = {
     backKey: 10009,
 
     init: function () {
@@ -85,17 +98,39 @@
 
     // TV'nin ağ adresi; bilgisayarı aramak için.
     localAddress: function (callback) {
+      // Samsung's public Network API reports the currently active adapter.
+      // Keep Tizen SystemInfo as a fallback for unsupported firmware.
+      try {
+        var ip = webapis.network.getIp();
+        if (localIpv4(ip)) return callback(ip);
+      } catch (e) {}
+      var done = false;
+      function finish(ip) {
+        if (done) return;
+        done = true;
+        callback(ip);
+      }
       function read(property, otherwise) {
+        var answered = false;
+        function next() {
+          if (answered) return;
+          answered = true;
+          otherwise();
+        }
         try {
           tizen.systeminfo.getPropertyValue(property, function (info) {
-            if (info && info.ipAddress) callback(info.ipAddress); else otherwise();
-          }, otherwise);
+            if (answered) return;
+            if (info && localIpv4(info.ipAddress)) {
+              answered = true;
+              finish(info.ipAddress);
+            } else next();
+          }, next);
         } catch (e) {
-          otherwise();
+          next();
         }
       }
       read('ETHERNET_NETWORK', function () {
-        read('WIFI_NETWORK', function () { callback(null); });
+        read('WIFI_NETWORK', function () { finish(null); });
       });
     },
 
@@ -105,9 +140,14 @@
         var pick = connected.length === 1 ? connected[0] : null;
         if (!pick && connected.length > 1) {
           try {
-            var current = tizen.tvwindow.getSource();
+            var current = tizen.tvwindow.getSource('MAIN');
             pick = connected.filter(function (s) { return s.number === current.number && current.type === 'HDMI'; })[0] || null;
           } catch (e) {}
+        }
+        // When the last active input was not HDMI, choose the first connected
+        // HDMI instead of leaving a disconnected default. The menu can override.
+        if (!pick && connected.length) {
+          pick = connected.slice().sort(function (a, b) { return a.number - b.number; })[0];
         }
         callback(pick ? pick.number : null, pick ? 'HDMI ' + pick.number : null);
       });

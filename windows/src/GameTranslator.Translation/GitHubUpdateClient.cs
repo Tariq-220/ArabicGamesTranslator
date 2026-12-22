@@ -25,8 +25,16 @@ public sealed class GitHubUpdateClient {
   using var stream=await response.Content.ReadAsStreamAsync(timeout.Token);using var memory=new MemoryStream();var bytes=new byte[8192];int n;
   while((n=await stream.ReadAsync(bytes,timeout.Token))>0){if(memory.Length+n>1024*1024)throw new InvalidDataException("Release metadata too large.");memory.Write(bytes,0,n);}
   using var json=JsonDocument.Parse(memory.ToArray());
-  return preview?json.RootElement.EnumerateArray().Select(root=>ReadRelease(root,current,true)).OfType<ReleaseDownload>()
-       .OrderByDescending(release=>release.Version).FirstOrDefault():ReadRelease(json.RootElement,current,false);
+  // Opting into preview expands the eligible releases; it must not strand users
+  // when a tested preview is promoted to the stable channel.
+  if(!preview)return ReadRelease(json.RootElement,current,false);
+  return json.RootElement.EnumerateArray().Select(root=>{
+      var isPreview=root.TryGetProperty("prerelease",out var flag)&&flag.GetBoolean();
+      return (Release:ReadRelease(root,current,isPreview),IsPreview:isPreview);
+  }).Where(candidate=>candidate.Release is not null)
+    .OrderByDescending(candidate=>candidate.Release!.Version)
+    .ThenBy(candidate=>candidate.IsPreview) // Stable wins a tie; neither can replace an already-installed equal version.
+    .Select(candidate=>candidate.Release).FirstOrDefault();
  }
  private ReleaseDownload? ReadRelease(JsonElement root,Version current,bool preview){
   if(root.TryGetProperty("draft",out var draft)&&draft.GetBoolean()||(root.TryGetProperty("prerelease",out var pre)&&pre.GetBoolean())!=preview)return null;

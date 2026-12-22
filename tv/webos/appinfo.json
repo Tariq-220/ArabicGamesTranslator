@@ -1,10 +1,10 @@
 {
   "id": "com.gametranslator.tv",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "vendor": "ArabicGames contributors; based on Sefflex and CouchSubs",
   "type": "web",
   "main": "index.html",
-  "title": "ArabicGames",
+  "title": "Dex Translator",
   "icon": "icon.png",
   "largeIcon": "largeIcon.png",
   "bgColor": "#000000",

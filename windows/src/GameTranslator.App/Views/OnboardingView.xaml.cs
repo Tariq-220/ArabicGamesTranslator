@@ -399,6 +399,10 @@ public partial class OnboardingView : UserControl
             var accountId = controller.AccountId;
             ChiakiLauncher.SyncConfig(host, accountId);
             await controller.RegisterAsync(host, digits);
+            // The obsolete Chiaki-based wizard explicitly exports its config;
+            // native Dex setup does not touch external Chiaki settings.
+            if(controller.Console is {} paired&&accountId is {Length:8})
+                GameTranslator.RemotePlay.Registration.ExportLegacyChiakiConfig(paired,accountId);
 
             PairStatusText.Text = $"✓ PS5 Konsolu Başarıyla Eşleşti! ({host}) TV kurulum adımına geçiliyor...";
             PairStatusText.Foreground = new SolidColorBrush(Color.FromRgb(16, 185, 129));

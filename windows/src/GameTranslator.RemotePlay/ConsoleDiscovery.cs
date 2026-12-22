@@ -23,11 +23,10 @@ public static class ConsoleDiscovery
                                      TaskCreationOptions.LongRunning, TaskScheduler.Default).WaitAsync(ct);
     }
 
-    /// <summary>Taramada bulunanlar arasından kayıtlı PS5'i seçer: tek PS5 varsa odur, birden çoksa adı tek eşleşen.
-    /// Emin olunamıyorsa null (yanlış konsola bağlanmaya çalışmaktansa adres değiştirilmez).</summary>
+    /// <summary>Only a unique recorded name match may change the remembered address.
+    /// A lone, differently named console is not proof that the registered device moved.</summary>
     internal static ConsoleInfo? PickMoved(IReadOnlyList<ConsoleInfo> found, string name)
     {
-        if (found.Count == 1) return found[0];
         var named = found.Where(c => c.Name == name).ToList();
         return named.Count == 1 ? named[0] : null;
     }
@@ -120,27 +119,8 @@ public static class ConsoleDiscovery
                     var remoteEp = new IPEndPoint(IPAddress.Any, 0);
                     var bytes = udp.Receive(ref remoteEp);
                     var text = System.Text.Encoding.UTF8.GetString(bytes);
-                    if (text.Contains("host-name", StringComparison.OrdinalIgnoreCase) ||
-                        text.Contains("host-id", StringComparison.OrdinalIgnoreCase) ||
-                        text.Contains("HTTP/1.1 200", StringComparison.OrdinalIgnoreCase))
-                    {
-                        var name = "PlayStation 5";
-                        var isAwake = true;
-                        var lines = text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
-                        foreach (var line in lines)
-                        {
-                            var colon = line.IndexOf(':');
-                            if (colon > 0)
-                            {
-                                var k = line[..colon].Trim().ToLowerInvariant();
-                                var v = line[(colon + 1)..].Trim();
-                                if (k == "host-name") name = v;
-                                if (k == "status-code" && v.Equals("standby", StringComparison.OrdinalIgnoreCase)) isAwake = false;
-                            }
-                        }
-                        var ipStr = remoteEp.Address.ToString();
-                        found[ipStr] = new ConsoleInfo(ipStr, name, isAwake);
-                    }
+                    if(ParseManagedResponse(remoteEp.Address.ToString(),text) is {} item)
+                        found[item.Host]=item;
                 }
                 catch (SocketException)
                 {
@@ -157,6 +137,39 @@ public static class ConsoleDiscovery
             // Soket açma hatası
         }
         return [.. found.Values.OrderBy(c => c.Host, StringComparer.Ordinal)];
+    }
+
+    public static bool IsPrivateIpv4(string host)
+    {
+        if(host.Split('.').Length!=4||!IPAddress.TryParse(host,out var ip)||
+            ip.AddressFamily!=AddressFamily.InterNetwork||ip.ToString()!=host)return false;
+        var b=ip.GetAddressBytes();
+        return b[0]==10||b[0]==192&&b[1]==168||b[0]==172&&b[1] is >=16 and <=31;
+    }
+
+    // PS5 DDP sends 200 when awake and 620 during rest mode; "status-code"
+    // is not required. Unrelated UDP messages must not become console candidates.
+    internal static ConsoleInfo? ParseManagedResponse(string host,string response)
+    {
+        if(!IsPrivateIpv4(host))return null;
+        var lines=response.Split(new[]{"\r\n","\n"},StringSplitOptions.RemoveEmptyEntries);
+        if(lines.Length==0)return null;
+        bool awake=lines[0].StartsWith("HTTP/1.1 200 ",StringComparison.OrdinalIgnoreCase);
+        bool standby=lines[0].StartsWith("HTTP/1.1 620 ",StringComparison.OrdinalIgnoreCase);
+        if(!awake&&!standby)return null;
+        string? name=null,type=null,protocol=null;
+        foreach(var line in lines.Skip(1)){
+            int split=line.IndexOf(':');if(split<=0)continue;
+            var key=line[..split].Trim();var value=line[(split+1)..].Trim();
+            if(key.Equals("host-name",StringComparison.OrdinalIgnoreCase))name=value;
+            if(key.Equals("host-type",StringComparison.OrdinalIgnoreCase))type=value;
+            if(key.Equals("device-discovery-protocol-version",StringComparison.OrdinalIgnoreCase))protocol=value;
+            if(key.Equals("status-code",StringComparison.OrdinalIgnoreCase)&&value.Equals("standby",StringComparison.OrdinalIgnoreCase))standby=true;
+        }
+        if(type is not null&&!type.Equals("PS5",StringComparison.OrdinalIgnoreCase))return null;
+        if(protocol is not null&&protocol!="00030010")return null;
+        if(string.IsNullOrWhiteSpace(name))return null;
+        return new(host,name,!standby);
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

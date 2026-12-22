@@ -7,7 +7,7 @@ $currentFile = Join-Path $root 'current.json'
 $previousFile = Join-Path $root 'previous.json'
 function Close-Translator {
     $apps = @(Get-Process -Name GameTranslator -ErrorAction SilentlyContinue | Where-Object {
-        $_.MainWindowTitle -like '*مترجم الألعاب بالعربية*' -or ($_.Path -and $_.Path.StartsWith($versions,[StringComparison]::OrdinalIgnoreCase))
+        ($_.MainWindowTitle -like '*مترجم الألعاب بالعربية*' -or $_.MainWindowTitle -like '*Dex — Xbox / PS5*' -or $_.MainWindowTitle -like '*Dex Translator*') -or ($_.Path -and $_.Path.StartsWith($versions,[StringComparison]::OrdinalIgnoreCase))
     })
     foreach ($app in $apps) {
         [void]$app.CloseMainWindow()
@@ -49,7 +49,7 @@ try {
     $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'manifest.json') -Raw | ConvertFrom-Json
     if ([string]$manifest.version -notmatch '^\d+\.\d+\.\d+$') { throw 'رقم الإصدار غير صالح.' }
     $old=if(Test-Path -LiteralPath $currentFile){Get-Content -LiteralPath $currentFile -Raw|ConvertFrom-Json}else{$null}
-    if($old -and $old.version -match '^\d+\.\d+\.\d+$' -and [version]$old.version -gt [version]$manifest.version){throw 'A newer version is installed. Open ArabicGames from the desktop shortcut; an old installer cannot replace it.'}
+    if($old -and $old.version -match '^\d+\.\d+\.\d+$' -and [version]$old.version -gt [version]$manifest.version){throw 'A newer version is installed. Open Dex Translator from the desktop shortcut; an old installer cannot replace it.'}
     if(-not $InstallRoot){$InstallRoot=if($old -and $old.root){[string]$old.root}else{$root}}
     if($ChooseLocation -and -not $TestMode){
         $picker=New-Object System.Windows.Forms.FolderBrowserDialog
@@ -82,7 +82,7 @@ try {
     Write-Shortcut $exe
     if (Test-Path -LiteralPath $currentFile) { Copy-Item -LiteralPath $currentFile -Destination $previousFile -Force }
     Write-Current @{ version=[string]$manifest.version; path=$target; root=$InstallRoot }
-    [void][System.Windows.Forms.MessageBox]::Show('اكتمل التثبيت. افتح المترجم من اختصار Dex على سطح المكتب. الإعدادات والمفاتيح والنماذج المحفوظة لم تُحذف.','مترجم الألعاب')
+    [void][System.Windows.Forms.MessageBox]::Show('اكتمل التثبيت. افتح المترجم من اختصار Dex على سطح المكتب. الإعدادات والمفاتيح والنماذج المحفوظة لم تُحذف.','Dex للترجمة')
     Start-Process -FilePath $exe -WorkingDirectory $target
 } catch {
     [void][System.Windows.Forms.MessageBox]::Show($_.Exception.Message,'لم يكتمل التثبيت')

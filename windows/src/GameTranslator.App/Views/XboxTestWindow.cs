@@ -20,7 +20,9 @@ public sealed class XboxTestWindow : Window
     private XboxPlayerWindow? xboxPlayer;
     private PlayStationPlayerWindow? playStationPlayer;
     private readonly System.Threading.CancellationTokenSource updateCancel=new();
-    private readonly TextBlock updateLabel=Label("جارٍ فحص قناة التحديث…");
+    private readonly TextBlock updateLabel=Label("لم يُفحص التحديث بعد.");
+    private readonly TextBlock updateChannelLabel=Label("",13);
+    private readonly TextBlock restoreLabel=Label("",13);
     private readonly Button updateButton=new(){Content="فحص التحديث",MinHeight=48,Margin=new Thickness(4)};
     private static readonly ReleaseDownload Windows0532 = new(
         new Version(0,5,32),
@@ -103,7 +105,7 @@ public sealed class XboxTestWindow : Window
         start.MinHeight=56;start.MinWidth=190;start.Tag="translation-start";windows.MinHeight=48;engineChoice.MinHeight=48;key.MinHeight=48;recordComparison.MinHeight=44;
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/GameTranslator;component/Theme/ArabicTestStyles.xaml",UriKind.Relative) });
         Icon=System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/GameTranslator;component/Assets/GameTranslator.ico"));
-        Title = "Dex — Xbox / PS5 — \u200E"+ArabicRelease.Version+"\u200E";
+        Title = "Dex Translator — Xbox / PS5 — \u200E"+ArabicRelease.Version+"\u200E";
         Width = 1120; Height = Math.Min(820,SystemParameters.WorkArea.Height); MinWidth = 700; MinHeight = 600;
         FlowDirection = FlowDirection.RightToLeft;
         FontFamily = new FontFamily("pack://application:,,,/GameTranslator;component/Assets/Fonts/#Noto Sans Arabic"); FontSize = 15;
@@ -111,26 +113,31 @@ public sealed class XboxTestWindow : Window
         Resources.Add(typeof(Slider),new Style(typeof(Slider)){Setters={new Setter(Slider.MinHeightProperty,44.0),new Setter(Slider.IsMoveToPointEnabledProperty,true)}});
         Resources.Add(typeof(ComboBoxItem),new Style(typeof(ComboBoxItem), (Style)FindResource(typeof(ComboBoxItem))){Setters={new Setter(ComboBoxItem.MinHeightProperty,44.0)}});
         var root = new StackPanel { Margin = new Thickness(24) };
-        root.Children.Add(Label("مترجم الألعاب بالعربية", 30));
+        root.Children.Add(Label("Dex للترجمة", 30));
         root.Children.Add(Button("ابدأ هنا — خطوات التفعيل وحل المشاكل",ShowActivationSteps));
         root.Children.Add(Button("ربط الشاشة: العنوان والخطوات",()=>MessageBox.Show(this,
             $"عنوان اللابتوب: {controller.ComputerAddress??"غير متصل"}\nالمنفذ: {controller.ServerPort}\n\nعلى شاشة Android / Google TV: OK ثم إعدادات الربط.\nفعّل مصدر كمبيوتر (بدون رمز الجوال).\nاكتب عنوان اللابتوب بدل عنوان الجوال، ثم حفظ وربط الجوال.\nاختر HDMI ثم عرض اللعبة وعودة للعب.\nمن اللابتوب اضغط اختبار الحروف العربية.\n\nالجهازان على نفس الشبكة الخاصة. لا تفتح منفذ الراوتر للإنترنت.",
             "ربط الشاشة باللابتوب",MessageBoxButton.OK,MessageBoxImage.Information)));
         root.Children.Add(updateLabel);root.Children.Add(updateButton);
+        updateButton.Tag="update-primary-action";
+        updateChannelLabel.Tag="update-channel-status";
+        restoreLabel.Tag="restore-status";
+        updateChannelLabel.Text=controller.PreviewUpdates?"قناة التحديث: Preview التجريبية":"قناة التحديث: المستقرة";
         updateButton.Click+=async(_,_)=>{if(checkingUpdate){activeUpdateDownload?.Cancel();return;}if(readyInstaller!=null)InstallReadyUpdate();else await CheckForUpdate();};
-        var automaticUpdates=new CheckBox{Content="فحص وتنزيل التحديث تلقائيًا خارج اللعب",IsChecked=controller.AutoUpdateEnabled,Margin=new Thickness(4),MinHeight=40};automaticUpdates.Checked+=(_,_)=>controller.AutoUpdateEnabled=true;automaticUpdates.Unchecked+=(_,_)=>controller.AutoUpdateEnabled=false;root.Children.Add(automaticUpdates);
-        var previewUpdates=new CheckBox{Content="تلقي تحديثات Dex التجريبية (Preview)",IsChecked=controller.PreviewUpdates,Margin=new Thickness(4),MinHeight=40};
+        var automaticUpdates=new CheckBox{Content="فحص وتنزيل التحديث تلقائيًا خارج اللعب",Tag="update-automatic-setting",IsChecked=controller.AutoUpdateEnabled,Margin=new Thickness(4),MinHeight=40};automaticUpdates.Checked+=(_,_)=>controller.AutoUpdateEnabled=true;automaticUpdates.Unchecked+=(_,_)=>controller.AutoUpdateEnabled=false;root.Children.Add(automaticUpdates);
+        var previewUpdates=new CheckBox{Content="تلقي تحديثات Dex التجريبية (Preview)",Tag="update-preview-setting",IsChecked=controller.PreviewUpdates,Margin=new Thickness(4),MinHeight=40};
         void SetUpdateChannel(bool enabled){
             controller.PreviewUpdates=enabled;
             readyInstaller=null;
             activeUpdateDownload?.Cancel();
             updateButton.Content="فحص التحديث";
-            updateLabel.Text=enabled?"قناة التحديث التجريبية مفعّلة.":"قناة التحديث المستقرة مفعّلة.";
+            updateChannelLabel.Text=enabled?"قناة التحديث: Preview التجريبية":"قناة التحديث: المستقرة";
+            updateLabel.Text="تغيّرت القناة. اضغط فحص التحديث.";
         }
         previewUpdates.Checked+=(_,_)=>SetUpdateChannel(true);
         previewUpdates.Unchecked+=(_,_)=>SetUpdateChannel(false);
         root.Children.Add(previewUpdates);
-        var rollbackInstalled=new Button{Content="الرجوع إلى النسخة السابقة المحفوظة",MinHeight=46,Margin=new Thickness(4)};
+        var rollbackInstalled=new Button{Content="استعادة النسخة السابقة المحفوظة",Tag="restore-previous-action",MinHeight=42,Margin=new Thickness(4)};
         rollbackInstalled.Click+=(_,_)=>RestorePreviousWindows();
         root.Children.Add(rollbackInstalled);
         if(!preview)Loaded+=async(_,_)=>{_=CommunityCorrections.RefreshAsync();if(controller.AutoUpdateEnabled)await CheckForUpdate();};
@@ -235,10 +242,10 @@ public sealed class XboxTestWindow : Window
         var androidPair=Button("Android / Google TV\nربط بالرمز",ShowTvCodePairing);
         androidPair.Tag="connection-android-tv";
         androidPair.ToolTip="افتح رمز الشاشة من تطبيق Dex أو استخدم اكتشاف الكمبيوتر / العنوان اليدوي على التلفزيون.";
-        var lgPair=Button("LG webOS\nاكتشاف وربط",()=>ShowTvConnections(TvBrand.Lg));
+        var lgPair=Button("LG webOS\nتجريبي · ربط بالرمز",()=>ShowTvConnections(TvBrand.Lg));
         lgPair.Tag="connection-lg-tv";
         lgPair.ToolTip="ربط تجريبي لشاشة LG مثبت عليها تطبيق Dex. يحتاج Developer Mode للتثبيت.";
-        var samsungPair=Button("Samsung Tizen\nاكتشاف وربط",()=>ShowTvConnections(TvBrand.Samsung));
+        var samsungPair=Button("Samsung Tizen\nتجريبي · ربط بالرمز",()=>ShowTvConnections(TvBrand.Samsung));
         samsungPair.Tag="connection-samsung-tv";
         samsungPair.ToolTip="ربط تجريبي لشاشة Samsung مثبت عليها نسخة المطوّر الموقّعة.";
         foreach(var item in new[]{androidPair,lgPair,samsungPair}){
@@ -250,7 +257,7 @@ public sealed class XboxTestWindow : Window
         platformHint.Foreground=Brushes.LightSteelBlue;platformHint.Margin=new Thickness(4,1,4,1);
         platformOptions.Children.Add(platformHint);
         root.Children.Add(platformOptions);
-        root.Children.Add(Button("تحميل تطبيق Android / Google TV (APK الشاشة)",()=>OpenUrl($"https://github.com/Tariq-220/ArabicGamesTranslator/releases/download/preview-{ArabicRelease.Version}/ArabicGames-TV-{ArabicRelease.TvVersion}.apk")));
+        root.Children.Add(Button("تحميل تطبيق Android / Google TV (APK الشاشة)",()=>OpenUrl("https://github.com/Tariq-220/ArabicGamesTranslator/releases")));
         root.Children.Add(Button("Monitor / شاشة ثانية — QR للجوال والتابلت",ShowSecondScreen));
         root.Children.Add(Button("Monitor — إظهار العربية على شاشة الكمبيوتر",()=>{show.IsChecked=true;DesktopSubtitleOverlay.IsOverlayEnabled=true;status.Text="الترجمة ستظهر فوق نافذة اللعب على اللابتوب. للشاشة المنفصلة امسح QR من الجوال أو التابلت.";}));
         root.Children.Add(Label("4 · شكل النص على اللابتوب — إعدادات شاشة TCL تعدل من ريموت الشاشة"));
@@ -291,8 +298,8 @@ public sealed class XboxTestWindow : Window
         var surface=Ink(18,28,40);var edge=Ink(40,57,73);var muted=Ink(163,180,197);var mint=Ink(154,241,211);
         Border Surface(UIElement child,double padding=10)=>new(){Child=child,Padding=new Thickness(padding),Background=surface,BorderBrush=edge,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(12)};
         var title=new StackPanel();
-        title.Children.Add(new TextBlock{Text="ديكس لترجمة الألعاب",FontSize=19,FontWeight=FontWeights.SemiBold,Margin=new Thickness(4,2,4,1)});
-        var buildLine=Label("DEX  /  WINDOWS   ·   ",12);
+        title.Children.Add(new TextBlock{Text="Dex للترجمة",FontSize=19,FontWeight=FontWeights.SemiBold,Margin=new Thickness(4,2,4,1)});
+        var buildLine=Label("DEX TRANSLATOR  /  WINDOWS   ·   ",12);
         buildLine.Inlines.Add(new System.Windows.Documents.Run(ArabicRelease.Version){FontFamily=new FontFamily("Segoe UI"),FlowDirection=FlowDirection.LeftToRight,Language=System.Windows.Markup.XmlLanguage.GetLanguage("en-US"),Tag="release-version"});
         buildLine.Foreground=mint;buildLine.Margin=new Thickness(4,0,4,3);title.Children.Add(buildLine);
         var brand=new DockPanel{LastChildFill=true};
@@ -464,16 +471,44 @@ public sealed class XboxTestWindow : Window
         appearance.Children.Add(Button("تصدير سجل المقارنة",()=>ComparisonExportDialog.Save(this,comparison.FilePath,text=>logState.Text=text)));
         appearance.Children.Add(Button("سجل النصوص المباشر — بحث ونسخ",()=>new LiveTranslationLogWindow(comparison.FilePath){Owner=this}.Show()));
         appearance.Children.Add(Button("التصحيحات والسجل",OpenHistory));
-        appearance.Children.Add(updateLabel);appearance.Children.Add(updateButton);appearance.Children.Add(automaticUpdates);
-        appearance.Children.Add(previewUpdates);
-        appearance.Children.Add(rollbackInstalled);
-        if(Version.Parse(ArabicRelease.Version)>Windows0532.Version){
-            var rollback=new Button{Content="الرجوع إلى Windows 0.5.32",MinHeight=46,Margin=new Thickness(4),Tag="rollback-0532"};
-            rollback.Click+=async(_,_)=>await RollbackAsync(rollback);
-            appearance.Children.Add(rollback);
+        var updatePage=new StackPanel{Tag="update-page"};
+        Border UpdateCard(string heading,Panel body,string tag,bool important=false){
+            var content=new StackPanel();
+            content.Children.Add(new TextBlock{Text=heading,FontSize=16,FontWeight=FontWeights.SemiBold,Foreground=important?mint:Brushes.White,Margin=new Thickness(4,1,4,3)});
+            content.Children.Add(body);
+            var card=Surface(content,7);card.Tag=tag;card.Margin=new Thickness(0,0,0,7);
+            if(important){card.Background=Ink(22,47,43);card.BorderBrush=Ink(48,87,75);}
+            return card;
         }
+        var currentUpdate=new StackPanel();
+        var installedVersion=new TextBlock{Text="Windows  "+ArabicRelease.Version,Tag="update-installed-version",FontSize=21,FontWeight=FontWeights.SemiBold,FlowDirection=FlowDirection.LeftToRight,Margin=new Thickness(4,1,4,3),Foreground=mint,HorizontalAlignment=HorizontalAlignment.Right};
+        currentUpdate.Children.Add(installedVersion);
+        updateChannelLabel.Foreground=muted;updateChannelLabel.Margin=new Thickness(4,1,4,2);currentUpdate.Children.Add(updateChannelLabel);
+        updateLabel.FontSize=13;updateLabel.Margin=new Thickness(4,2,4,5);currentUpdate.Children.Add(updateLabel);
+        updateButton.Uid="dex-primary";updateButton.Background=mint;updateButton.Foreground=Ink(18,55,37);
+        updateButton.MinHeight=42;updateButton.FontSize=14;updateButton.Margin=new Thickness(4,1,4,1);currentUpdate.Children.Add(updateButton);
+        updatePage.Children.Add(UpdateCard("الإصدار الحالي والتحديث",currentUpdate,"update-main-card",true));
+        var updateOptions=new StackPanel();
+        foreach(var choice in new[]{automaticUpdates,previewUpdates}){choice.MinHeight=32;choice.FontSize=13;choice.Margin=new Thickness(4,1,4,1);updateOptions.Children.Add(choice);}
+        updatePage.Children.Add(UpdateCard("إعدادات التحديث",updateOptions,"update-options-card"));
+        var recovery=new StackPanel();
+        restoreLabel.Foreground=muted;restoreLabel.Margin=new Thickness(4,1,4,3);
+        restoreLabel.Text=preview?"تتوفر عند وجود نسخة سابقة محفوظة.":DescribePreviousWindows();
+        recovery.Children.Add(restoreLabel);
+        rollbackInstalled.FontSize=14;rollbackInstalled.Margin=new Thickness(4,1,4,2);recovery.Children.Add(rollbackInstalled);
+        var keepData=Label("تبقى الإعدادات والسجل والمفاتيح في مكانها.",12);keepData.Foreground=muted;keepData.Margin=new Thickness(4,1,4,4);recovery.Children.Add(keepData);
+        if(Version.Parse(ArabicRelease.Version)>Windows0532.Version){
+            var rollback=new Button{Content="تنزيل النسخة الرسمية 0.5.32 للاستعادة",MinHeight=42,FontSize=13,Margin=new Thickness(4),Tag="rollback-0532"};
+            rollback.Click+=async(_,_)=>await RollbackAsync(rollback);
+            var fallbackBody=new StackPanel();
+            var fallbackNote=Label("خيار طوارئ أقدم بكثير، يحتاج تنزيلًا وتأكيدًا مستقلًا. لا يغيّر قناة التحديث.",12);
+            fallbackNote.Foreground=muted;fallbackBody.Children.Add(fallbackNote);fallbackBody.Children.Add(rollback);
+            recovery.Children.Add(new Expander{Header="نسخة الطوارئ 0.5.32",Tag="restore-emergency-options",Foreground=muted,Margin=new Thickness(4),Content=fallbackBody});
+        }
+        updatePage.Children.Add(UpdateCard("نسخة الاستعادة",recovery,"update-recovery-card"));
+        appearance.Children.Add(updatePage);
         var preferencesGroups=appearance.Children.Cast<UIElement>().ToArray();
-        int logIndex=Array.IndexOf(preferencesGroups,recordComparison),upIndex=Array.IndexOf(preferencesGroups,updateLabel);
+        int logIndex=Array.IndexOf(preferencesGroups,recordComparison),upIndex=Array.IndexOf(preferencesGroups,updatePage);
         var preferencesGrid=new Grid{FlowDirection=FlowDirection.RightToLeft};
         preferencesGrid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
         preferencesGrid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(192)});
@@ -497,7 +532,7 @@ public sealed class XboxTestWindow : Window
             categories.Children.Add(select);
             sections.Add((select,Surface(new ScrollViewer{Content=stack,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},10)));
         }
-        AddPreferenceSection("التحديث والرجوع",preferencesGroups.Skip(upIndex));
+        AddPreferenceSection("التحديث والاستعادة",preferencesGroups.Skip(upIndex));
         AddPreferenceSection("السجل والتصحيح",preferencesGroups.Skip(logIndex).Take(upIndex-logIndex));
         AddPreferenceSection("الذاكرة والحزم",preferencesGroups.Skip(1).Take(logIndex-1));
         ShowPreferences(0);
@@ -1005,27 +1040,43 @@ public sealed class XboxTestWindow : Window
         catch { updateLabel.Text="تعذر فحص أو تنزيل تحديث موثوق. ترجمة اللعبة مستمرة؛ حاول لاحقًا."; }
         finally{activeUpdateDownload=null;checkingUpdate=false;updateButton.IsEnabled=true;if(readyInstaller==null)updateButton.Content="فحص التحديث";}
     }
-    private async Task<string> StageUpdateAsync(GitHubUpdateClient client, ReleaseDownload release, string label, CancellationToken token)
+    private async Task<string> StageUpdateAsync(GitHubUpdateClient client, ReleaseDownload release, string label, CancellationToken token,TextBlock? additionalStatus=null)
     {
         var folder=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "ArabicGamesLauncher","downloads",release.Version+"-"+Guid.NewGuid().ToString("N"));
         var zip=System.IO.Path.Combine(folder,"update.zip");
-        await client.DownloadAsync(release,zip,new Progress<double>(value=>updateLabel.Text=$"{label} {release.Version}: {(int)(value*100)}%"),token);
+        await client.DownloadAsync(release,zip,new Progress<double>(value=>{
+            updateLabel.Text=$"{label} {release.Version}: {(int)(value*100)}%";
+            if(additionalStatus is not null)additionalStatus.Text=updateLabel.Text;
+        }),token);
         var extracted=System.IO.Path.Combine(folder,"package");
         await Task.Run(()=>GitHubUpdateClient.Extract(zip,extracted),token);
         token.ThrowIfCancellationRequested();
         return extracted;
     }
 
+    private string DescribePreviousWindows()
+    {
+        try{
+            var root=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ArabicGamesLauncher");
+            var pointer=System.IO.Path.Combine(root,"previous.json");
+            if(!System.IO.File.Exists(pointer))return "لا توجد نسخة سابقة مسجّلة على هذا الجهاز.";
+            using var data=System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(pointer));
+            if(data.RootElement.TryGetProperty("version",out var version)&&Version.TryParse(version.GetString(),out var parsed))
+                return "الإصدار السابق المسجّل: "+parsed;
+        }catch{}
+        return "توجد نسخة سابقة مسجّلة؛ يتحقق برنامج الاستعادة من صلاحيتها قبل الرجوع.";
+    }
+
     private void RestorePreviousWindows()
     {
         if(checkingUpdate||controller.IsRunning||controller.IsStarting){
-            updateLabel.Text="أنه جلسة اللعب والفحص الجاري قبل الرجوع.";
+            restoreLabel.Text=updateLabel.Text="أنه جلسة اللعب والفحص الجاري قبل الرجوع.";
             return;
         }
         var stateRoot=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ArabicGamesLauncher");
         if(!System.IO.File.Exists(System.IO.Path.Combine(stateRoot,"previous.json"))){
-            updateLabel.Text="لا توجد نسخة سابقة مسجّلة على هذا الجهاز.";
+            restoreLabel.Text=updateLabel.Text="لا توجد نسخة سابقة مسجّلة على هذا الجهاز.";
             return;
         }
         if(MessageBox.Show(this,"سيفتح Dex الإصدار السابق المحفوظ على هذا الجهاز. تبقى الإعدادات والسجل والمفاتيح في مكانها. هل تريد المتابعة؟","الرجوع إلى النسخة السابقة",
@@ -1044,13 +1095,13 @@ public sealed class XboxTestWindow : Window
             using var process=System.Diagnostics.Process.Start(launch)??throw new InvalidOperationException("Rollback did not start.");
             Close();
         }
-        catch{updateLabel.Text="تعذر تشغيل الرجوع إلى النسخة السابقة.";}
+        catch{restoreLabel.Text=updateLabel.Text="تعذر تشغيل الرجوع إلى النسخة السابقة.";}
     }
 
     private async Task RollbackAsync(Button rollback)
     {
         if(checkingUpdate||controller.IsRunning||controller.IsStarting){
-            updateLabel.Text="أنه جلسة اللعب والتنزيل الجاري قبل الرجوع إلى 0.5.32.";
+            restoreLabel.Text=updateLabel.Text="أنه جلسة اللعب والتنزيل الجاري قبل الرجوع إلى 0.5.32.";
             return;
         }
         var choice=MessageBox.Show(this,
@@ -1065,8 +1116,8 @@ public sealed class XboxTestWindow : Window
         using var operation=CancellationTokenSource.CreateLinkedTokenSource(updateCancel.Token);
         activeUpdateDownload=operation;
         try{
-            updateLabel.Text="جارٍ تنزيل حزمة الرجوع الرسمية 0.5.32…";
-            var extracted=await StageUpdateAsync(new GitHubUpdateClient(ArabicRelease.Repository),Windows0532,"تنزيل حزمة الرجوع",operation.Token);
+            restoreLabel.Text=updateLabel.Text="جارٍ تنزيل حزمة الرجوع الرسمية 0.5.32…";
+            var extracted=await StageUpdateAsync(new GitHubUpdateClient(ArabicRelease.Repository),Windows0532,"تنزيل حزمة الرجوع",operation.Token,restoreLabel);
             var installer=System.IO.Path.Combine(extracted,"Reading-Fix.ps1");
             // The verified 0.5.32 archive supplies the payload. Use our installer to authorize this one downgrade.
             using(var script=typeof(XboxTestWindow).Assembly.GetManifestResourceStream("Dex.Reading-Fix.ps1")
@@ -1077,15 +1128,15 @@ public sealed class XboxTestWindow : Window
             }
             operation.Token.ThrowIfCancellationRequested();
             if(controller.IsRunning||controller.IsStarting){
-                updateLabel.Text="أوقف الترجمة قبل تطبيق الرجوع إلى 0.5.32.";
+                restoreLabel.Text=updateLabel.Text="أوقف الترجمة قبل تطبيق الرجوع إلى 0.5.32.";
                 return;
             }
             RunUpdateInstaller(installer,rollbackTo0532:true);
         }
         catch(OperationCanceledException){
-            if(!updateCancel.IsCancellationRequested)updateLabel.Text="أُلغي تنزيل حزمة الرجوع. يمكنك المحاولة مرة أخرى.";
+            if(!updateCancel.IsCancellationRequested)restoreLabel.Text=updateLabel.Text="أُلغي تنزيل حزمة الرجوع. يمكنك المحاولة مرة أخرى.";
         }
-        catch{updateLabel.Text="تعذر التحقق من حزمة الرجوع أو تشغيل المثبت. النسخة الحالية ما زالت مسجلة.";}
+        catch{restoreLabel.Text=updateLabel.Text="تعذر التحقق من حزمة الرجوع أو تشغيل المثبت. النسخة الحالية ما زالت مسجلة.";}
         finally{
             activeUpdateDownload=null;
             checkingUpdate=false;
@@ -1096,11 +1147,24 @@ public sealed class XboxTestWindow : Window
 
     private void OpenPlayStationPlayer()
     {
-        if(!controller.HasAccount||controller.Console is null||!controller.NativePlayStationEnabled)ConfigurePlayStation();
+        bool currentNative=controller.PreferPlayStation&&controller.NativePlayStationEnabled&&controller.Settings.VideoSource==VideoSourceType.RemotePlay;
+        if((controller.IsRunning||controller.IsStarting)&&!currentNative){status.Text="أوقف ترجمة المصدر الحالي أولًا لفتح بث PS5.";return;}
+        if(playStationPlayer is {} existing&&currentNative&&controller.HasAccount&&controller.Console is not null){
+            existing.WindowState=WindowState.Normal;existing.Activate();return;
+        }
+        if(!controller.HasAccount||controller.Console is null||!controller.NativePlayStationEnabled)
+            if(!TryConfigurePlayStation())return;
         if(!controller.HasAccount||controller.Console is null||!controller.NativePlayStationEnabled)return;
-        controller.PreferPlayStation=true;controller.Settings=controller.Settings with{VideoSource=VideoSourceType.RemotePlay};
-        try{if(!controller.IsRunning)controller.StartSourcePreview();if(playStationPlayer is null){playStationPlayer=new PlayStationPlayerWindow(controller,()=>{WindowState=WindowState.Normal;Activate();}){Owner=this,CaptionsEnabled=controller.DesktopOverlayEnabled};playStationPlayer.Closed+=(_,_)=>playStationPlayer=null;playStationPlayer.Show();}else{playStationPlayer.WindowState=WindowState.Normal;playStationPlayer.Activate();}UpdateConsoleHelp();}
-        catch{status.Text="تعذر بدء فيديو PS5؛ تحقق من الاقتران والاتصال من زر PS5 المباشر.";}
+        controller.PreferPlayStation=true;
+        if(controller.Settings.VideoSource!=VideoSourceType.RemotePlay)controller.Settings=controller.Settings with{VideoSource=VideoSourceType.RemotePlay};
+        try {
+            if(!controller.IsRunning&&!controller.IsStarting)controller.StartSourcePreview();
+            if(playStationPlayer is null){
+                playStationPlayer=new PlayStationPlayerWindow(controller,()=>{WindowState=WindowState.Normal;Activate();}){Owner=this,CaptionsEnabled=controller.DesktopOverlayEnabled};
+                playStationPlayer.Closed+=(_,_)=>playStationPlayer=null;playStationPlayer.Show();
+            }else{playStationPlayer.WindowState=WindowState.Normal;playStationPlayer.Activate();}
+            UpdateConsoleHelp();
+        }catch{status.Text="تعذر بدء فيديو PS5؛ تحقق من الاقتران والاتصال من زر PS5 المباشر.";}
     }
     private void OpenXboxPlayer()
     {
@@ -1302,9 +1366,15 @@ public sealed class XboxTestWindow : Window
             ? "مصدر PS5: فعّل Settings > System > Remote Play > Enable Remote Play في الجهاز. افتح PS Remote Play على Windows وسجّل الدخول بحسابك الرسمي، ثم اختر PS5 وانتظر الفيديو. اضغط تحديث النوافذ إذا لم تُحدّد نافذته. ربط التلفزيون والمحركات كما هما؛ هذا ليس اتصالًا أصليًا داخل المترجم."
             : "مصدر Xbox: افتح جلسة Remote Play الرسمية واختر نافذة الفيديو. العب على HDMI مباشرة واجعل البث للقراءة فقط إذا رغبت.";
     }
-    private void ConfigurePlayStation(){
-        controller.Stop();controller.PreferPlayStation=true;controller.NativePlayStationEnabled=true;UpdateConsoleHelp();
-        new NativePlayStationWindow(controller){Owner=this}.ShowDialog();UpdateConsoleHelp();
+    private void ConfigurePlayStation()=>TryConfigurePlayStation();
+    private bool TryConfigurePlayStation()
+    {
+        if(controller.IsRunning||controller.IsStarting){status.Text="أوقف الترجمة أولًا قبل تغيير اقتران PS5.";return false;}
+        // The wizard may be cancelled. Don't stop another preview or select PS5
+        // until the explicit use-PS5 confirmation returns true.
+        if(new NativePlayStationWindow(controller){Owner=this}.ShowDialog()!=true)return false;
+        controller.StopSourcePreview();controller.PreferPlayStation=true;controller.NativePlayStationEnabled=true;UpdateConsoleHelp();
+        return true;
     }
     private void LaunchPlayStation()
     {
@@ -1558,39 +1628,58 @@ public sealed class XboxTestWindow : Window
         pair=Button("ربط بهذه الشاشة",async()=>{pair!.IsEnabled=false;message.Text="جارٍ التحقق من رمز الشاشة…";try{var host=await controller.PairScreenCodeAsync(code.Text);message.Text=host is null?"لم يكتمل الربط. افتح رمزًا جديدًا وتأكد من نفس الشبكة وإذن جدار الحماية، أو استخدم الاكتشاف / العنوان اليدوي.":"✓ تم الربط بالشاشة "+host;}catch(ArgumentException error){message.Text=error.Message;}catch{message.Text="تعذر الربط بالكود؛ الاكتشاف والربط اليدوي متاحان.";}finally{pair.IsEnabled=true;}});panel.Children.Add(pair);
         var window=new Window{Title="رمز الشاشة",Owner=this,Width=540,Height=360,Content=panel,Background=Background,Foreground=Foreground,FlowDirection=FlowDirection.RightToLeft};window.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("/GameTranslator;component/Theme/ArabicTestStyles.xaml",UriKind.Relative)});window.Show();
     }
-    private async void ShowTvConnections(TvBrand brand)
+    private void ShowTvConnections(TvBrand brand)
     {
-        // Brand-specific discovery uses the existing TV control implementation.
-        // Opening this sheet only discovers; the user must select a receiver to pair.
         bool lg=brand==TvBrand.Lg;
         string platform=lg?"LG webOS":"Samsung Tizen";
         var panel=new StackPanel{Margin=new Thickness(20)};
         panel.Children.Add(Label(platform+" · الربط التجريبي",20));
         panel.Children.Add(Label(lg
-            ?"ثبّت حزمة Dex للشاشة عبر Developer Mode أولًا، ثم اختر التلفزيون ووافق على طلب الاقتران إن ظهر."
-            :"تحتاج نسخة Tizen للمطوّر موقّعة بشهادة مناسبة للتلفزيون. ثبّت الحزمة أولًا، ثم اختر التلفزيون ووافق على طلب الاقتران إن ظهر.",14));
-        panel.Children.Add(Button(lg?"حزمة LG webOS وتعليمات التثبيت":"حزمة Samsung Tizen وتعليمات التوقيع والتثبيت",
-            ()=>OpenUrl(lg?"https://github.com/Tariq-220/ArabicGamesTranslator/releases/latest":"https://github.com/Tariq-220/ArabicGamesTranslator/releases")));
-        panel.Children.Add(Label("اكتشاف التلفزيون لا يثبّت التطبيق ولا يؤكد استقبال الترجمة. لم نختبر هذا المسار على شاشة فعلية.",12));
-        var info=Label("جارٍ البحث عن "+platform+" على الشبكة المحلية…");panel.Children.Add(info);
+            ?"1. ثبّت حزمة Dex للشاشة عبر Developer Mode.\n2. افتح Dex على التلفزيون واضغط عرض رمز الشاشة. أدخل الأرقام الثمانية هنا."
+            :"1. ثبّت حزمة Tizen للمطوّر الموقّعة بشهادة شاشة Samsung.\n2. افتح Dex على التلفزيون واضغط زر الاقتران الأزرق. أدخل الأرقام الستة هنا.",14));
+        panel.Children.Add(Button(lg?"تحميل حزمة LG وتعليمات التثبيت":"تحميل حزمة Samsung وتعليمات التثبيت",
+            ()=>OpenUrl("https://github.com/Tariq-220/ArabicGamesTranslator/releases")));
+        panel.Children.Add(Label("التحديث يدوي من الحزمة الخاصة بالشاشة؛ لا يوجد OTA أو استعادة تلقائية لهذا النظام.",12));
+        var code=new InputBox{MaxLength=lg?8:6,FontSize=26,FlowDirection=FlowDirection.LeftToRight,TextAlignment=TextAlignment.Center,Margin=new Thickness(4),Tag="experimental-tv-code"};
+        panel.Children.Add(code);
+        var message=Label("الكمبيوتر والتلفزيون على نفس الشبكة المحلية. الأرقام تخص التلفزيون، وليست كلمة مرور حسابك.");
+        panel.Children.Add(message);
+        Button? pair=null;
+        var lifetime=new CancellationTokenSource();
+        pair=Button("تحقق واربط الشاشة",async()=>{
+            pair!.IsEnabled=false;message.Text="جارٍ التحقق من الرمز…";
+            try {
+                var host=lg?await controller.PairScreenCodeAsync(code.Text,lifetime.Token,TvBrand.Lg)
+                    :await controller.PairTizenCodeAsync(code.Text,lifetime.Token);
+                message.Text=host is null?"لم يكتمل الربط. اعرض رمزًا جديدًا على التلفزيون وراجع الشبكة وإذن جدار الحماية."
+                    :"✓ تم التحقق من رمز الشاشة "+host+" — اختبر وصول الترجمة من صفحة التشغيل السريع.";
+            }catch(OperationCanceledException){message.Text="أُلغي الربط.";}
+            catch(ArgumentException error){message.Text=error.Message;}
+            catch(InvalidOperationException error){message.Text=error.Message;}
+            catch{message.Text="تعذر الربط. افتح رمزًا جديدًا، أو استخدم العرض في المتصفح كبديل.";}
+            finally{pair.IsEnabled=true;}
+        });
+        pair.Tag="experimental-tv-pair";panel.Children.Add(pair);
+        panel.Children.Add(Label("تجريبي: هذا المسار لم يُختبر على شاشة فعلية. قد تختلف صلاحية وضع المطوّر حسب الموديل؛ اختبار وصول العربية مطلوب.",12));
+        var info=Label("");panel.Children.Add(info);
         var found=new StackPanel();panel.Children.Add(found);
+        panel.Children.Add(Button("اكتشاف قديم / ربط يدوي (بديل)",async()=>{
+            found.Children.Clear();info.Text="جارٍ البحث عن "+platform+" على الشبكة المحلية…";
+            try {
+                var tvs=(await controller.DiscoverTvsAsync()).Where(tv=>tv.Brand==brand).ToArray();
+                if(lifetime.IsCancellationRequested)return;
+                info.Text=tvs.Length==0?"لم نجد شاشة "+platform+". تحقق من الشبكة.":"اختر الشاشة ووافق على طلب التلفزيون إن ظهر.";
+                foreach(var tv in tvs)found.Children.Add(Button(tv.Name+" — "+tv.Host,async()=>{
+                    try{await controller.PairAsync(tv);info.Text="حُفظ اختيار الشاشة. افتح Dex عليها واختبر وصول العربية؛ الحفظ وحده لا يؤكد الاتصال.";}
+                    catch{info.Text="تعذر الاقتران. تحقق من إذن الشاشة وتثبيت التطبيق والشبكة.";}
+                }));
+            }catch{info.Text="تعذر البحث؛ تحقق من الشبكة الخاصة وإذن جدار الحماية.";}
+        }));
         panel.Children.Add(Button("بديل · عرض الترجمة في متصفح شاشة ثانية (QR)",ShowSecondScreen));
-        var window=new Window{Title="ربط "+platform,Owner=this,Width=650,Height=590,Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},Background=Background,Foreground=Foreground,FlowDirection=FlowDirection.RightToLeft};
+        var window=new Window{Title="ربط "+platform,Owner=this,Width=650,Height=650,Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},Background=Background,Foreground=Foreground,FlowDirection=FlowDirection.RightToLeft};
         window.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("/GameTranslator;component/Theme/ArabicTestStyles.xaml",UriKind.Relative)});
+        window.Closed+=(_,_)=>{lifetime.Cancel();};
         window.Show();
-        try {
-            var tvs=(await controller.DiscoverTvsAsync()).Where(tv=>tv.Brand==brand).ToArray();
-            if(!window.IsVisible)return;
-            info.Text=tvs.Length==0?"لم نجد شاشة "+platform+". تأكد من الشبكة وشغّل الشاشة؛ قد يمنع الراوتر الاكتشاف.":"اختر الشاشة ثم وافق على طلب التلفزيون إن ظهر.";
-            foreach(var tv in tvs)found.Children.Add(Button(tv.Name+" — "+tv.Host,async()=>{
-                info.Text="جارٍ الاقتران؛ راقب طلب السماح على التلفزيون…";
-                try{
-                    await controller.PairAsync(tv);
-                    info.Text="حُفظ اختيار الشاشة. افتح تطبيق Dex عليها واختبر وصول العربية؛ الحفظ وحده لا يؤكد الاتصال.";
-                }
-                catch{info.Text="تعذر الاقتران. تحقق من إذن الشاشة وتثبيت تطبيقها والشبكة.";}
-            }));
-        }catch{info.Text="تعذر البحث عن الشاشات؛ تحقق من الشبكة الخاصة وإذن جدار الحماية.";}
     }
     private void ShowSecondScreen()
     {

@@ -1,15 +1,23 @@
-$ErrorActionPreference='Stop'
+﻿$ErrorActionPreference='Stop'
 Add-Type -TypeDefinition 'namespace System.Windows.Forms {public static class MessageBox {public static string Last;public static int Show(string text,string title){Last=text;return 0;}}}'
 function global:Add-Type { param($AssemblyName) }
 $global:TestDesktop=Join-Path $PSScriptRoot 'test-desktop'
 [void](New-Item -ItemType Directory -Path $global:TestDesktop -Force)
 function global:Join-Path {param([string]$Path,[string]$ChildPath) if(-not $Path){$Path=$global:TestDesktop};Microsoft.PowerShell.Management\Join-Path -Path $Path -ChildPath $ChildPath}
-function global:Get-Process {param($Name,$ErrorAction) @()}
+$global:MockTranslatorProcesses=@()
+function global:Get-Process {param($Name,$ErrorAction) @($global:MockTranslatorProcesses)}
+function New-MockTranslator([string]$Title) {
+ $process=[pscustomobject]@{MainWindowTitle=$Title;Path=$null;Closed=$false}
+ $process|Add-Member ScriptMethod CloseMainWindow {$this.Closed=$true;return $true}
+ $process|Add-Member ScriptMethod WaitForExit {param($ms) return $true}
+ return $process
+}
 function global:Start-Process {param($FilePath,$WorkingDirectory) $global:StartedExe=$FilePath}
 function global:New-Object {param($ComObject)
  if($ComObject -ne 'WScript.Shell'){throw 'Unexpected COM class'}
  $shell=[pscustomobject]@{}
  $shell|Add-Member ScriptMethod CreateShortcut {param($path)
+  $global:ShortcutName=[IO.Path]::GetFileName($path)
   $link=[pscustomobject]@{FullName=$path;TargetPath='';WorkingDirectory='';IconLocation='';Arguments=''}
   $link|Add-Member ScriptMethod Save {Set-Content -LiteralPath $this.FullName -Value $this.TargetPath}
   return $link
@@ -25,7 +33,16 @@ $files=@(Get-ChildItem -LiteralPath $payload -File | ForEach-Object { @{path=$_.
 @{version='0.4.7';files=$files}|ConvertTo-Json -Depth 5|Set-Content -LiteralPath (Join-Path $PSScriptRoot 'manifest.json') -Encoding UTF8
 $script=Join-Path $PSScriptRoot 'Install.ps1'
 $current=Join-Path $env:LOCALAPPDATA 'ArabicGamesLauncher/current.json'
+$legacyTitle=New-MockTranslator 'مترجم الألعاب بالعربية'
+$priorTitle=New-MockTranslator 'Dex — Xbox / PS5 — 0.5.47'
+$newTitle=New-MockTranslator 'Dex Translator — Xbox / PS5 — 0.5.48'
+$unrelatedTitle=New-MockTranslator 'Unrelated App'
+$global:MockTranslatorProcesses=@($legacyTitle,$priorTitle,$newTitle,$unrelatedTitle)
 & $script -TestMode
+if(-not $legacyTitle.Closed -or -not $priorTitle.Closed -or -not $newTitle.Closed -or $unrelatedTitle.Closed){throw 'Legacy/new application title compatibility failed'}
+if($global:ShortcutName -ne 'Dex.lnk'){throw 'Desktop shortcut identity changed'}
+$global:MockTranslatorProcesses=@()
+Write-Output 'PASS: old and new translator titles close safely; existing shortcut name retained'
 if(-not (Test-Path -LiteralPath $current)){throw 'First install failed: '+[System.Windows.Forms.MessageBox]::Last}
 $first=Get-Content -LiteralPath $current -Raw | ConvertFrom-Json
 if(-not (Test-Path -LiteralPath (Join-Path $first.path 'sample.dll'))){throw 'Payload was not copied'}

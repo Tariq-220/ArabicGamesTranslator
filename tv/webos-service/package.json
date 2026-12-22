@@ -1,0 +1,6 @@
+{
+  "name": "com.gametranslator.tv.pairing",
+  "version": "1.0.9",
+  "main": "service.js",
+  "description": "Dex webOS experimental local code pairing"
+}

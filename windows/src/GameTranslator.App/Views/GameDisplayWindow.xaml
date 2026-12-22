@@ -2,7 +2,7 @@
 <Window x:Class="GameTranslator.App.Views.GameDisplayWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="GameTranslator - Canlı Oyun &amp; TV Ekranı"
+        Title="Dex Translator - Canlı Oyun &amp; TV Ekranı"
         Width="1280" Height="750" MinWidth="640" MinHeight="360"
         WindowStartupLocation="CenterScreen"
         Background="#080B11" Foreground="White"

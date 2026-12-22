@@ -123,7 +123,8 @@ internal sealed class FakeServices : IAppServices
     }
 
     public Task<IReadOnlyList<ConsoleInfo>> DiscoverConsolesAsync() => Task.FromResult<IReadOnlyList<ConsoleInfo>>(Consoles);
-    public Task<byte[]> AccountIdFromRedirectAsync(Uri redirect) => Task.FromResult(Enumerable.Repeat((byte)1, 8).ToArray());
+    public byte[] LoginAccountId {get;set;}=Enumerable.Repeat((byte)1,8).ToArray();
+    public Task<byte[]> AccountIdFromRedirectAsync(Uri redirect) => Task.FromResult(LoginAccountId);
     public Task<RegisteredConsole> RegisterAsync(string host, byte[] accountId, uint pin)
     {
         if (RegisterError is not null) throw RegisterError;

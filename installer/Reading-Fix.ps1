@@ -19,7 +19,7 @@ try {
     if(Test-Path -LiteralPath $currentFile){$old=Get-Content -LiteralPath $currentFile -Raw | ConvertFrom-Json}
     if(-not $BasePath -and $old){$BasePath=[string]$old.path}
     if(-not $BasePath){
-        $running=@(Get-Process -Name GameTranslator -ErrorAction SilentlyContinue | Where-Object {$_.MainWindowTitle -like '*مترجم الألعاب بالعربية*'})
+        $running=@(Get-Process -Name GameTranslator -ErrorAction SilentlyContinue | Where-Object {($_.MainWindowTitle -like '*مترجم الألعاب بالعربية*' -or $_.MainWindowTitle -like '*Dex — Xbox / PS5*' -or $_.MainWindowTitle -like '*Dex Translator*')})
         if($running.Count -eq 1){$BasePath=Split-Path $running[0].Path}
     }
     if(-not $BasePath -and -not $TestMode){

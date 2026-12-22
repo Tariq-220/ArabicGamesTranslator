@@ -90,9 +90,10 @@ public interface ISubtitleCoverSender { void Cover(string source,TextBox box); }
 
 public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = null) : ISubtitleSender, ISubtitleCoverSender, IDisposable
 {
-    private sealed class Client(TcpClient tcp, bool viewer = false)
+    private sealed class Client(TcpClient tcp, bool viewer = false, string? tizenToken = null)
     {
         public TcpClient Tcp { get; } = tcp;
+        public string? TizenToken { get; } = tizenToken;
         /// <summary>OBS katmanı gibi TV olmayan izleyici: olayları alır ama "TV bağlı" sayısına katılmaz.</summary>
         public bool Viewer { get; } = viewer;
         public Stream Stream { get; } = tcp.GetStream();
@@ -113,6 +114,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     /// </summary>
     internal const string PingFrame = ": ping\n\nevent: ping\ndata: {}\n\n";
 
+    public TizenPinPairing TizenPairing { get; } = new();
     private readonly object gate = new();
     private readonly List<Client> clients = [];
     private TcpListener? listener;
@@ -176,6 +178,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
 
     public void Stop()
     {
+        TizenPairing.Stop();
         lanDiscovery?.Dispose();lanDiscovery=null;
         pingTimer?.Dispose();
         pingTimer = null;
@@ -345,6 +348,32 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
                 await tcp.GetStream().WriteAsync(Encoding.ASCII.GetBytes(optionsHead));
                 tcp.Dispose();
             }
+            else if (path.StartsWith("/dex-tizen/",StringComparison.Ordinal))
+            {
+                // Separate authenticated Samsung endpoints; Android/LG/OBS compatibility paths remain unchanged.
+                var q=ParseQuery(target);
+                if(method=="GET"&&path=="/dex-tizen/challenge"){
+                    var (status,nonce)=TizenPairing.RequestChallenge(q.GetValueOrDefault("device"),peer.Address);
+                    await RespondAndClose(tcp,TizenStatus(status),nonce is null?"":JsonSerializer.Serialize(new {nonce},JsonOptions));
+                }else if(method=="POST"&&path=="/dex-tizen/offer"){
+                    var (status,pair)=TizenPairing.Offer(q.GetValueOrDefault("device"),q.GetValueOrDefault("nonce"),q.GetValueOrDefault("proof"),peer.Address);
+                    if(pair is not null)CloseRevokedTizenClients();
+                    await RespondAndClose(tcp,TizenStatus(status),pair is null?"":JsonSerializer.Serialize(new {token=pair.Token,serverProof=pair.ServerProof},JsonOptions));
+                }else if(method=="GET"&&path=="/dex-tizen/resume"){
+                    var proof=TizenPairing.Resume(q.GetValueOrDefault("device"),q.GetValueOrDefault("nonce"),q.GetValueOrDefault("proof"));
+                    await RespondAndClose(tcp,proof is null?"403 Forbidden":"200 OK",proof is null?"":JsonSerializer.Serialize(new {serverProof=proof},JsonOptions));
+                }else if(method=="GET"&&path=="/dex-tizen/status"){
+                    await RespondAndClose(tcp,TizenPairing.IsPaired(q.GetValueOrDefault("token"))?"200 OK":"403 Forbidden");
+                }else if(method=="GET"&&path=="/dex-tizen/events"){
+                    var token=q.GetValueOrDefault("token");
+                    if(TizenPairing.IsPaired(token))await OpenStream(tcp,tizenToken:token);
+                    else await RespondAndClose(tcp,"403 Forbidden");
+                }else if(method=="POST"&&path=="/dex-tizen/forget"){
+                    bool forgotten=TizenPairing.Forget(q.GetValueOrDefault("token"));
+                    if(forgotten)CloseRevokedTizenClients();
+                    await RespondAndClose(tcp,forgotten?"200 OK":"403 Forbidden");
+                }else await RespondAndClose(tcp,"404 Not Found");
+            }
             else if (method == "GET" && path == "/events") await OpenStream(tcp, target.Contains("viewer=obs", StringComparison.Ordinal));
             else if (method == "GET" && path == "/obs") await RespondAndClose(tcp, ObsOverlay, "text/html; charset=utf-8");
             else if (method == "GET" && path == "/screen") await RespondAndClose(tcp, Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(ObsOverlay).Replace("</head>","<style>html,body{background:#0b111c!important}</style></head>")), "text/html; charset=utf-8");
@@ -413,7 +442,31 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
         tcp.Dispose();
     }
 
-    private async Task OpenStream(TcpClient tcp, bool viewer = false)
+    private static string TizenStatus(int status)=>status switch {
+        200=>"200 OK",400=>"400 Bad Request",403=>"403 Forbidden",429=>"429 Too Many Requests",_=>"404 Not Found"
+    };
+    private static Dictionary<string,string> ParseQuery(string target)
+    {
+        var result=new Dictionary<string,string>(StringComparer.Ordinal);
+        var split=target.IndexOf('?');
+        if(split<0)return result;
+        foreach(var part in target[(split+1)..].Split('&')){
+            int equals=part.IndexOf('=');
+            if(equals<=0)continue;
+            string key=Uri.UnescapeDataString(part[..equals]),value=Uri.UnescapeDataString(part[(equals+1)..]);
+            if(!result.TryAdd(key,value))return new(StringComparer.Ordinal);
+        }
+        return result;
+    }
+    public void RevokeTizenPairing(){TizenPairing.Revoke();CloseRevokedTizenClients();}
+    private void CloseRevokedTizenClients()
+    {
+        List<Client> revoked;
+        lock(gate)revoked=[..clients.Where(c=>c.TizenToken is not null&&!TizenPairing.IsPaired(c.TizenToken))];
+        foreach(var client in revoked)Remove(client);
+    }
+
+    private async Task OpenStream(TcpClient tcp, bool viewer = false, string? tizenToken = null)
     {
         var head = new StringBuilder()
             .Append("HTTP/1.1 200 OK\r\n")
@@ -425,7 +478,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
             .Append("Access-Control-Allow-Headers: *\r\n\r\n")
             .Append("retry: 2000\n\n")
             .Append(": ping\n\n");
-        var client = new Client(tcp, viewer);
+        var client = new Client(tcp, viewer,tizenToken);
         if (!viewer && tcp.Client.RemoteEndPoint is IPEndPoint ep && ep.Address.ToString() is { } ip && ip != "127.0.0.1" && ip != "::1")
         {
             LastClientAddress = ip;
@@ -439,6 +492,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
                 var remaining=item.Until-Environment.TickCount64;
                 if(remaining>0)head.Append(AreaFrame(item.Caption with{DurationMs=(int)remaining}));
             }
+            if(tizenToken is not null&&!TizenPairing.IsPaired(tizenToken)){client.Tcp.Dispose();return;}
             clients.Add(client);
             count = TvCount();
         }

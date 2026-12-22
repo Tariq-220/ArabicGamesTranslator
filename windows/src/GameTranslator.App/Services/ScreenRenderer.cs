@@ -174,7 +174,7 @@ public static class ScreenRenderer
                 ("01-quick",5,1366,750,false),("02-first-run",5,1366,750,true),
                 ("03-cards",2,1366,750,false),("04-engines",1,1366,750,false),
                 ("05-connection",3,1366,750,false),("06-settings",4,1366,750,false),
-                ("07-cards-compact",2,1090,650,false),("08-quick-compact",5,1090,650,false),("09-caption-style",2,1366,750,false),("10-live",2,1366,750,false),("11-memory",4,1366,750,false),("12-log-settings",4,1366,750,false),("13-edit-card",2,1090,650,false),("14-connection-compact",3,1090,650,false)}){
+                ("07-cards-compact",2,1090,650,false),("08-quick-compact",5,1090,650,false),("09-caption-style",2,1366,750,false),("10-live",2,1366,750,false),("11-memory",4,1366,750,false),("12-log-settings",4,1366,750,false),("13-edit-card",2,1090,650,false),("14-connection-compact",3,1090,650,false),("17-update-compact",4,1090,650,false)}){
                 XboxTestWindow? window=null;
                 try{
                 var controller=Demo(OnboardingStep.Done);
@@ -190,6 +190,9 @@ public static class ScreenRenderer
                 var tabs=LogicalElements(grid).OfType<System.Windows.Controls.TabControl>().Single(x=>Equals(x.Tag,"dex-setup-pages"));
                 tabs.SelectedIndex=index;
                 window.Show();window.UpdateLayout();
+                if(!window.Title.StartsWith("Dex Translator",StringComparison.Ordinal)||
+                    XboxPlayerWindow.PlayerTitle!="Xbox — ArabicGames")
+                    throw new InvalidOperationException("Display branding changed or the saved Xbox capture-window identity was renamed.");
                 if(name=="13-edit-card"){
                     var cards=(System.Windows.Controls.ComboBox)LogicalElements(grid).Single(x=>Equals(x.Tag,"reading-card-picker"));
                     var firstOptional=Array.FindIndex(original.Areas,a=>a.Kind==ReadingAreaKind.Menu);
@@ -250,6 +253,26 @@ public static class ScreenRenderer
                         if(choice is not System.Windows.Controls.Button button||!button.IsVisible||!button.Focusable||Bounds(button).Height<40)
                             throw new InvalidOperationException($"Review case {name}: platform pairing choice is clipped or not accessible.");
                     }
+                    foreach(var (choice,length,title,shot) in new[]{
+                        (lg,8,"LG webOS","15-lg-pair"),
+                        (samsung,6,"Samsung Tizen","16-samsung-pair")}){
+                        var before=controller.Settings;
+                        ((System.Windows.Controls.Button)choice).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                        var pairWindow=window.OwnedWindows.Cast<Window>().Single(w=>w.Title=="ربط "+title);
+                        try {
+                            pairWindow.UpdateLayout();
+                            var code=LogicalElements(pairWindow).OfType<System.Windows.Controls.TextBox>().Single(x=>Equals(x.Tag,"experimental-tv-code"));
+                            var action=LogicalElements(pairWindow).OfType<System.Windows.Controls.Button>().Single(x=>Equals(x.Tag,"experimental-tv-pair"));
+                            if(code.MaxLength!=length||!code.IsVisible||!action.IsVisible||!action.Focusable)
+                                throw new InvalidOperationException("Experimental "+title+" code dialog is incomplete.");
+                            if(!Equals(before,controller.Settings))throw new InvalidOperationException("Opening the pairing dialog changed settings.");
+                            if(name=="05-connection"){
+                                var image=new RenderTargetBitmap((int)pairWindow.ActualWidth,(int)pairWindow.ActualHeight,96,96,PixelFormats.Pbgra32);image.Render(pairWindow);
+                                var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(image));
+                                using var output=File.Create(Path.Combine(folder,shot+".png"));encoder.Save(output);
+                            }
+                        }finally{pairWindow.Close();}
+                    }
                     if(!original.Areas.SequenceEqual(controller.CaptureReadingLayout().Areas))
                         throw new InvalidOperationException("Connection platform controls changed reading geometry.");
                 }
@@ -307,6 +330,26 @@ public static class ScreenRenderer
                         if(tabs.SelectedIndex!=target)throw new InvalidOperationException($"Status shortcut {tag} did not open page {target}.");
                     }
                     ClickStatus("status-open-source",0);
+                    if(name=="01-quick"){
+                        // Exercise the real modal entry point, cancel without confirming
+                        // any step, and confirm the active source remains untouched.
+                        var priorSettings=controller.Settings;
+                        bool priorPs=controller.PreferPlayStation,priorNative=controller.NativePlayStationEnabled;
+                        var configure=LogicalElements(grid).OfType<System.Windows.Controls.Button>().Single(b=>Equals(b.Content,"PS5 — اقتران مباشر"));
+                        bool closedModal=false;
+                        var closeModal=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(25)};
+                        closeModal.Tick+=(_,_)=>{
+                            var wizard=Application.Current.Windows.OfType<NativePlayStationWindow>().FirstOrDefault(w=>w.IsVisible);
+                            if(wizard is null)return;
+                            closeModal.Stop();closedModal=true;wizard.Close();
+                        };
+                        try{
+                            closeModal.Start();
+                            configure.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                        }finally{closeModal.Stop();}
+                        if(!closedModal||!Equals(priorSettings,controller.Settings)||priorPs!=controller.PreferPlayStation||priorNative!=controller.NativePlayStationEnabled)
+                            throw new InvalidOperationException("Cancelling direct PS5 configuration changed source selection or saved settings.");
+                    }
                     ClickStatus("status-open-screen",3);
                     ClickStatus("status-open-engine",1);
                     ClickStatus("status-open-desktop",5);
@@ -325,6 +368,36 @@ public static class ScreenRenderer
                     tabs.SelectedIndex=5;
                     ((System.Windows.Controls.ScrollViewer)Tagged("quick-rows")).ScrollToTop();
                     window.UpdateLayout();
+                }
+                if(name is "06-settings" or "17-update-compact"){
+                    AssertSeparate("update-main-card","update-options-card");
+                    AssertSeparate("update-options-card","update-recovery-card");
+                    var version=(System.Windows.Controls.TextBlock)Tagged("update-installed-version");
+                    if(!version.Text.Contains(ArabicRelease.Version,StringComparison.Ordinal))
+                        throw new InvalidOperationException("Update page must show the installed version.");
+                    var updatePage=Tagged("update-page");
+                    DependencyObject? ancestor=updatePage;
+                    while(ancestor is not null&&ancestor is not System.Windows.Controls.ScrollViewer)
+                        ancestor=VisualTreeHelper.GetParent(ancestor);
+                    if(ancestor is not System.Windows.Controls.ScrollViewer scroll)
+                        throw new InvalidOperationException("Update actions must be accessible in a scrollable page.");
+                    void AssertReachable(string tag){
+                        var action=Tagged(tag);
+                        action.BringIntoView();window.UpdateLayout();
+                        var viewport=Bounds(scroll);var pos=Bounds(action);
+                        if(!action.IsVisible||!action.Focusable||pos.Width<30||pos.Height<25||pos.Top<viewport.Top-2||pos.Bottom>viewport.Bottom+2)
+                            throw new InvalidOperationException($"Update action {tag} is clipped or not accessible.");
+                    }
+                    foreach(var tag in new[]{"update-primary-action","update-automatic-setting","update-preview-setting","restore-previous-action"})
+                        AssertReachable(tag);
+                    if(Version.Parse(ArabicRelease.Version)>new Version(0,5,32)){
+                        var emergency=(System.Windows.Controls.Expander)Tagged("restore-emergency-options");
+                        if(emergency.IsExpanded)throw new InvalidOperationException("Emergency downgrade should be separate from normal restore.");
+                        emergency.IsExpanded=true;window.UpdateLayout();
+                        AssertReachable("rollback-0532");
+                        emergency.IsExpanded=false;
+                    }
+                    scroll.ScrollToTop();window.UpdateLayout();
                 }
                 if(name is "11-memory" or "12-log-settings"){
                     var button=(System.Windows.Controls.Button)Tagged(name=="11-memory"?"settings-section-2":"settings-section-1");

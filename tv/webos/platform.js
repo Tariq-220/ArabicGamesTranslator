@@ -79,7 +79,7 @@
           var hdmi = devices.filter(function (d) { return /^HDMI_/.test(d.id); });
           // Konsol dinlenme modundayken giriş etkin görünmez ama etiketi kalır; etkin olan tercih edilir.
           var consoles = hdmi.filter(function (d) {
-            return d.spdSourceDeviceInfo === 'GAME' || /playstation|ps5/i.test((d.label || '') + ' ' + (d.spdProductDescription || ''));
+            return d.spdSourceDeviceInfo === 'GAME' || /playstation|ps[45]|xbox/i.test((d.label || '') + ' ' + (d.spdProductDescription || ''));
           });
           var pick = consoles.filter(function (d) { return d.activate; })[0] || consoles[0] ||
             hdmi.filter(function (d) { return d.activate; })[0];
@@ -89,31 +89,6 @@
         // Köprü nesnesi çöpe gitmesin diye geri çağrı gelene kadar tutulur.
         window.__eimBridge = bridge;
         setTimeout(function () { finish(null); }, 3000);
-      } catch (e) {
-        finish(null);
-      }
-    },
-
-    localAddress: function (callback) {
-      var done = false;
-      function finish(ip) {
-        if (done) return;
-        done = true;
-        callback(ip);
-      }
-      try {
-        var bridge = new PalmServiceBridge();
-        bridge.onservicecallback = function (msg) {
-          try {
-            var res = JSON.parse(msg) || {};
-            var ip = (res.wired && res.wired.ipAddress) || (res.wifi && res.wifi.ipAddress);
-            if (ip && /^\d+\.\d+\.\d+\.\d+$/.test(ip)) return finish(ip);
-          } catch (e) {}
-          finish(null);
-        };
-        bridge.call('luna://com.palm.connectionmanager/getStatus', '{}');
-        window.__netBridge = bridge;
-        setTimeout(function () { finish(null); }, 2000);
       } catch (e) {
         finish(null);
       }
@@ -145,6 +120,28 @@
       } catch (e) {
         finish(null);
       }
+    },
+
+    // Experimental, opt-in pairing: no network listener until the app requests
+    // this subscription. The service supplies the code and authenticated PC.
+    startCodePairing: function (callback) {
+      this.stopCodePairing();
+      try {
+        var bridge = new PalmServiceBridge();
+        bridge.onservicecallback = function (raw) {
+          var result;
+          try { result = JSON.parse(raw); } catch (e) { result = { returnValue: false }; }
+          callback(result);
+        };
+        this.pairBridge = bridge;
+        bridge.call('luna://com.gametranslator.tv.pairing/pair', '{"subscribe":true}');
+      } catch (e) { callback({ returnValue: false }); }
+    },
+
+    stopCodePairing: function () {
+      if (!this.pairBridge) return;
+      try { this.pairBridge.cancel(); } catch (e) {}
+      this.pairBridge = null;
     },
 
     exit: function () {

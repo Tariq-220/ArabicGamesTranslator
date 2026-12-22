@@ -249,26 +249,26 @@ public sealed class StreamSession : IStreamSession
             ScheduleReconnect(current, new DisconnectReason(DisconnectKind.Other, failure ?? "session could not be started"));
             return;
         }
-        box = started;
+        Volatile.Write(ref box,started);
     }
 
     /// <summary>Geçerli oturumu kapatır. Kapatma join içerdiği için kuyruğu bekletmemek adına arka planda yapılır.</summary>
     private void CloseBox()
     {
         if (box is not { } closing) return;
-        box = null;
+        Volatile.Write(ref box,null);
         Task.Run(closing.TearDown);
     }
 
     /// <summary>Yerel kütüphanenin iş parçacığından çağrılır.</summary>
-    private void Handle(int eventType, int quitReason, string? text, int eventGeneration)
+    private void Handle(int eventType, int quitReason, string? text, SessionBox eventBox)
     {
         switch (eventType)
         {
             case NativeMethods.EventConnected:
                 queue.Post(() =>
                 {
-                    if (box?.Generation != eventGeneration) return;
+                    if (!IsCurrent(eventBox.Generation)||!ReferenceEquals(box,eventBox)) return;
                     policy.Reset();
                     Emit(SessionState.Streaming);
                 });
@@ -277,7 +277,7 @@ public sealed class StreamSession : IStreamSession
                 // Kol girdisi göndermediğimiz için şifre giremeyiz; yeniden denemek de aynı yere çıkar.
                 queue.Post(() =>
                 {
-                    if (box?.Generation != eventGeneration) return;
+                    if (!IsCurrent(eventBox.Generation)||!ReferenceEquals(box,eventBox)) return;
                     Bump(running: false);
                     CloseBox();
                     Emit(SessionState.Disconnected(DisconnectKind.LoginPasscode));
@@ -289,9 +289,9 @@ public sealed class StreamSession : IStreamSession
                 queue.Post(() =>
                 {
                     // Eski bir oturumun (ör. ReconnectNow ile kapatılanın) kapanma olayı yeni oturumu etkilemez.
-                    if (box?.Generation != eventGeneration) return;
+                    if (!IsCurrent(eventBox.Generation)||!ReferenceEquals(box,eventBox)) return;
                     CloseBox();
-                    ScheduleReconnect(eventGeneration, reason);
+                    ScheduleReconnect(eventBox.Generation, reason);
                 });
                 break;
         }
@@ -375,6 +375,7 @@ public sealed class StreamSession : IStreamSession
             }
         }
 
+        private bool IsCurrent()=>owner.IsCurrent(Generation)&&ReferenceEquals(Volatile.Read(ref owner.box),this);
         private static SessionBox? From(nint user) => user == 0 ? null : GCHandle.FromIntPtr(user).Target as SessionBox;
 
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
@@ -382,8 +383,8 @@ public sealed class StreamSession : IStreamSession
         {
             try
             {
-                if (From(user) is { } box && bgra != null && width > 0 && height > 0)
-                    box.owner.delivery.Offer((nint)bgra, width, height, stride);
+                if (From(user) is { } box && bgra != null && width > 0 && height > 0 && stride>=4L*width && box.IsCurrent())
+                    box.owner.delivery.Offer((nint)bgra,width,height,stride,box.IsCurrent);
             }
             catch (Exception error) { RemotePlayLog.Write(0, $"frame: {error.Message}"); }
         }
@@ -394,7 +395,7 @@ public sealed class StreamSession : IStreamSession
             try
             {
                 if (From(user) is { } box)
-                    box.owner.Handle(eventType, quitReason, NativeMethods.Utf8(reasonText), box.Generation);
+                    box.owner.Handle(eventType, quitReason, NativeMethods.Utf8(reasonText), box);
             }
             catch (Exception error) { RemotePlayLog.Write(0, $"event: {error.Message}"); }
         }
@@ -426,7 +427,7 @@ internal sealed class FrameDelivery : IDisposable
     // Monitor.Wait/Pulse gerektiği için Lock değil düz nesne.
     private readonly object gate = new();
     private readonly Thread thread;
-    private Frame? pending;
+    private (Frame Frame,Func<bool>? IsCurrent)? pending;
     private bool busy;
     private bool closed;
 
@@ -438,17 +439,19 @@ internal sealed class FrameDelivery : IDisposable
     }
 
     /// <summary>Tampon yalnız bu çağrı süresince geçerlidir.</summary>
-    public void Offer(nint bgra, int width, int height, int stride)
+    public void Offer(nint bgra,int width,int height,int stride,Func<bool>? isCurrent=null)
     {
+        if(isCurrent?.Invoke()==false)return;
         lock (gate)
         {
             if (closed || busy || pending is not null) return;
         }
-        var frame = Frame.Copy(bgra, width, height, stride);
+        var frame = Frame.Copy(bgra,width,height,stride);
+        if(isCurrent?.Invoke()==false)return;
         lock (gate)
         {
-            if (closed || pending is not null) return;
-            pending = frame;
+            if (closed || busy || pending is not null) return;
+            pending = (frame,isCurrent);
             Monitor.Pulse(gate);
         }
     }
@@ -457,16 +460,17 @@ internal sealed class FrameDelivery : IDisposable
     {
         while (true)
         {
-            Frame frame;
+            (Frame Frame,Func<bool>? IsCurrent) frame;
             lock (gate)
             {
                 while (pending is null && !closed) Monitor.Wait(gate);
                 if (closed) return;
-                frame = pending!;
+                if(pending is not {} available)continue;
+                frame = available;
                 pending = null;
                 busy = true;
             }
-            try { deliver(frame); }
+            try { if(frame.IsCurrent?.Invoke()!=false)deliver(frame.Frame); }
             catch (Exception error) { RemotePlayLog.Write(0, $"FrameReceived handler: {error}"); }
             lock (gate) busy = false;
         }

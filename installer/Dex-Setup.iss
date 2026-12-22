@@ -7,7 +7,7 @@
 
 [Setup]
 AppId=DexArabicGamesInstaller
-AppName=Dex
+AppName=Dex Translator
 AppVersion={#DexVersion}
 DefaultDirName={localappdata}\ArabicGamesLauncher
 CreateAppDir=no
@@ -16,6 +16,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 OutputDir=..\out
 OutputBaseFilename=Dex-Setup
+SetupIconFile=..\windows\src\GameTranslator.App\Assets\GameTranslator.ico
 Compression=lzma2/fast
 SolidCompression=yes
 DisableProgramGroupPage=yes
@@ -35,7 +36,7 @@ begin
     ExpandConstant('{tmp}\dex-payload\Install.ps1') + '"';
   if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
       Params, '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
-    RaiseException('Could not start the Dex installer.');
+    RaiseException('Could not start the Dex Translator installer.');
   if ExitCode <> 0 then
-    RaiseException('Dex installation did not finish. The previous installed version remains available.');
+    RaiseException('Dex Translator installation did not finish. The previous installed version remains available.');
 end;

@@ -182,3 +182,17 @@ html, body {
 /* ArabicGames: Arabic shaping and compact controls, without mirroring HDMI. */
 #subtitle,#subtitle-cover,#screen {direction:rtl;unicode-bidi:plaintext;font-family:"Noto Sans Arabic","Segoe UI",Arial,sans-serif;}
 #panel {direction:rtl;max-width:560px;font-family:Arial,sans-serif;}
+
+
+/* Independent experimental area channel, below the existing dialogue overlay. */
+#dex-areas { position:absolute; top:0; left:0; width:100%; height:100%; z-index:8; pointer-events:none; }
+.dex-area { position:absolute; overflow:hidden; box-sizing:border-box; }
+.dex-area-image { position:absolute; width:100%; height:100%; top:0; left:0; }
+.dex-area-cell {
+  position:absolute; box-sizing:border-box; display:flex; display:-webkit-flex;
+  -webkit-flex-direction:column; flex-direction:column;
+  -webkit-justify-content:center; justify-content:center;
+  overflow:hidden; white-space:pre-line; word-wrap:break-word; line-height:1.1;
+  direction:rtl; unicode-bidi:plaintext; color:white; text-shadow:0 1px 2px black;
+  font-family:"Noto Sans Arabic", "Segoe UI", Arial, sans-serif;
+}

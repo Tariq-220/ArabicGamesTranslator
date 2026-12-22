@@ -15,7 +15,7 @@ public enum TvBrand
 }
 
 /// <param name="Brand">Eski kayıtlarda marka yoktur; hepsi LG'dir.</param>
-public sealed record LgTv(string Name, string Host, TvBrand Brand = TvBrand.Lg);
+public sealed record LgTv(string Name, string Host, TvBrand Brand = TvBrand.Lg, bool CodePaired = false);
 
 /// <summary>Yerel ağdaki LG webOS TV'leri SSDP ile bulur.</summary>
 public static class LgDiscovery

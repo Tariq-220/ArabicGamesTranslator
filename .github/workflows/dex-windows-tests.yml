@@ -5,6 +5,11 @@ on:
     paths:
       - 'windows/**'
       - 'design/**'
+      - 'tv/**'
+      - 'scripts/test-webos-*.js'
+      - 'scripts/test-samsung-*.js'
+      - 'installer/**'
+      - 'release/**'
       - 'release/version.json'
       - 'scripts/build-windows-ps5-native.sh'
       - '.github/workflows/dex-windows-tests.yml'
@@ -13,7 +18,7 @@ permissions:
   contents: read
 concurrency:
   group: dex-windows-tests-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   tests:
     runs-on: windows-latest
@@ -25,6 +30,19 @@ jobs:
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
         with:
           dotnet-version: '10.0.x'
+      - name: Shift-left TV pairing, receiver and distribution contract checks
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          foreach($script in 'test-samsung-platform.js','test-samsung-pairing.js','test-webos-pairing.js','test-webos-areas.js') {
+            node "scripts/$script"
+            if($LASTEXITCODE -ne 0){throw "$script failed"}
+          }
+          python scripts/test-branding-icons.py --hash-only
+          if($LASTEXITCODE -ne 0){throw 'Branding identity check failed'}
+          python -m unittest discover -s release -p test_verify_distribution.py
+          if($LASTEXITCODE -ne 0){throw 'Distribution fixture failed'}
+          ./installer/Test-Installer.ps1
       - uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e
         with:
           msystem: UCRT64
@@ -78,7 +96,7 @@ jobs:
           $p=Start-Process $exe -ArgumentList '--render-dex-review',$folder -PassThru
           if(-not $p.WaitForExit(120000)){Stop-Process -Id $p.Id -Force;throw 'Dex UI review timed out'}
           if($p.ExitCode -ne 0){Get-Content (Join-Path $folder 'errors.txt') -ErrorAction SilentlyContinue;throw 'Dex UI review failed'}
-          if((Get-ChildItem $folder -Filter '*.png').Count -ne 14){throw 'Missing Dex UI previews'}
+          if((Get-ChildItem $folder -Filter '*.png').Count -ne 17){throw 'Missing Dex UI previews'}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

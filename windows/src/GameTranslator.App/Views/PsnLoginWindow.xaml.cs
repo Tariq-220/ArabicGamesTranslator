@@ -43,9 +43,12 @@ public partial class PsnLoginWindow : Window
         // süreci bitince silinebilir; silinemeyen klasörü bir sonraki giriş temizler.
         environment.BrowserProcessExited += (_, _) => TryDelete(folder);
         if(closed)return;await Browser.EnsureCoreWebView2Async(environment);if(closed)return;
-        Browser.CoreWebView2.NavigationStarting += OnNavigation;
-        Browser.CoreWebView2.Navigate(PsnAccount.AuthorizeWithState(state).AbsoluteUri);
-        Browser.CoreWebView2.Settings.AreDevToolsEnabled=false;
+        var web=Browser.CoreWebView2;
+        web.Settings.AreDevToolsEnabled=false;
+        web.Settings.AreHostObjectsAllowed=false;
+        web.Settings.IsWebMessageEnabled=false;
+        web.NavigationStarting += OnNavigation;
+        web.Navigate(PsnAccount.AuthorizeWithState(state).AbsoluteUri);
     }
 
     private static void DeleteLeftovers(string root)

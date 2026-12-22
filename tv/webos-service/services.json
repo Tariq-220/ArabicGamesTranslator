@@ -1,0 +1,9 @@
+{
+  "id": "com.gametranslator.tv.pairing",
+  "description": "Dex LAN code pairing",
+  "services": [{
+    "name": "com.gametranslator.tv.pairing",
+    "description": "Waits for an explicitly entered screen pairing code",
+    "commands": [{"name":"pair","description":"Start a time-limited pairing subscription"}]
+  }]
+}

@@ -84,7 +84,7 @@ public static class Registration
         }
 
         NativeMethods.EnsureInitialized();
-        RemotePlayLog.Write(2, $"PS5 kaydı başlıyor: {host}, hesap kimliği {Convert.ToBase64String(accountId)}");
+        RemotePlayLog.Write(2, $"PS5 registration started: {host}");
         for (var attempt = 1; ; attempt++)
         {
             var errors = new List<string>();
@@ -109,14 +109,6 @@ public static class Registration
                                                        new ReadOnlySpan<byte>(output.RegistKey, 0x10).ToArray(),
                                                        new ReadOnlySpan<byte>(output.Morning, 0x10).ToArray());
                 RemotePlayLog.Write(2, $"PS5 kaydı tamam ({host}): {registered.Name}");
-                try
-                {
-                    string b64 = Convert.ToBase64String(accountId);
-                    string keyHex = Convert.ToHexString(registered.RegistKey);
-                    string morningHex = Convert.ToHexString(registered.Morning);
-                    WriteChiakiConfig(host, keyHex, morningHex, b64);
-                }
-                catch { }
                 return registered;
             }
 
@@ -181,7 +173,7 @@ public static class Registration
             StandardErrorEncoding = Encoding.UTF8
         };
 
-        RemotePlayLog.Write(2, $"ps5-register başlatılıyor: {host}, PIN: {pin:D8}");
+        RemotePlayLog.Write(2, $"ps5-register started: {host}");
         using var process = new Process { StartInfo = psi };
         var outputLines = new List<string>();
         process.OutputDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) lock (outputLines) outputLines.Add(e.Data); };
@@ -231,7 +223,6 @@ public static class Registration
                     byte[] registKeyBytes = Encoding.ASCII.GetBytes(registKey.PadRight(16)[..16]);
                     byte[] morningBytes = Encoding.ASCII.GetBytes((rpKey.Length > 0 ? rpKey : registKey).PadRight(16)[..16]);
 
-                    WriteChiakiConfig(host, registKey, rpKey, b64Account);
                     return new RegisteredConsole(host, "PlayStation 5", registKeyBytes, morningBytes);
                 }
             }
@@ -291,6 +282,15 @@ public static class Registration
             if (File.Exists(c)) return Path.GetFullPath(c);
         }
         return null;
+    }
+
+    /// <summary>Legacy Chiaki-based setup only. Native Dex uses its encrypted
+    /// application store and must not write a separate external config.</summary>
+    public static void ExportLegacyChiakiConfig(RegisteredConsole registered,byte[] accountId)
+    {
+        if(accountId.Length!=8)throw new ArgumentException("PSN account id must be 8 bytes",nameof(accountId));
+        WriteChiakiConfig(registered.Host,Convert.ToHexString(registered.RegistKey),
+            Convert.ToHexString(registered.Morning),Convert.ToBase64String(accountId));
     }
 
     private static void WriteChiakiConfig(string host, string registKey, string? rpKey, string b64Account)

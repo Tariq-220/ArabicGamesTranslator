@@ -96,6 +96,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         step = OnboardingStep.Done;
         server.TvPresentationEnabled=!DesktopOnly;
         server.ClientsChanged += OnClientsChanged;
+        ConfigureTizenPersistence();
         server.CoverRequested+=box=>post(()=>LiveCoverShown?.Invoke(box));
         _ = Task.Run(async () =>
         {
@@ -229,17 +230,27 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public async Task CompletePsnLoginAsync(Uri redirect)
     {
         var id = await services.AccountIdFromRedirectAsync(redirect);
-        accountId = id;
-        store.Save(StoreKeys.AccountId, id);
-        Changed(nameof(HasAccount), nameof(CanAdvance));
+        SavePsnAccount(id);
     }
 
     public async Task CompletePsnLoginWithCodeAsync(string code)
     {
         var id = await PsnAccount.AccountIdAsync(code);
-        accountId = id;
-        store.Save(StoreKeys.AccountId, id);
-        Changed(nameof(HasAccount), nameof(CanAdvance));
+        SavePsnAccount(id);
+    }
+
+    private void SavePsnAccount(byte[] id)
+    {
+        if(id.Length!=8||id.SequenceEqual(System.Text.Encoding.ASCII.GetBytes("GTPS5ACC")))
+            throw new PsnAccountException(PsnLoginFailure.BadResponse);
+        // Registration keys are bound to the paired PSN user.
+        if(accountId is null||!accountId.SequenceEqual(id)){
+            if(settings.VideoSource==VideoSourceType.RemotePlay){StopSourcePreview();if(isRunning)Stop();}
+            if(console is not null){store.Remove(StoreKeys.Console);console=null;}
+        }
+        store.Save(StoreKeys.AccountId,id);
+        accountId=id;
+        Changed(nameof(HasAccount),nameof(Console),nameof(CanAdvance),nameof(Ps5StatusText),nameof(Ps5Tone));
     }
 
     public async Task<string> InstallAndroidTvAppAsync(string host, Action<TvInstallEvent> onEvent)
@@ -248,6 +259,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                   ?? throw new FileNotFoundException("Android TV APK paketi (tv-app\\gametranslator-androidtv_1.0.0.apk) bulunamadı.");
         var version = await services.InstallAndroidAppAsync(host, app, onEvent);
         var target = new LgTv("Android TV", host, TvBrand.AndroidTv);
+        server.RevokeTizenPairing();
         tv = target;
         store.Save(StoreKeys.Tv, target);
         store.Save(StoreKeys.TvAppVersion, version);
@@ -269,8 +281,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
 
     public async Task RegisterAsync(string host, string pin)
     {
-        var digits = new string([.. pin.Where(char.IsDigit)]);
-        if (digits.Length != 8 || !uint.TryParse(digits, out var value)) throw Error(AppError.InvalidPin);
+        if (Registration.ParsePin(pin) is not {} value) throw Error(AppError.InvalidPin);
         if (accountId is null || accountId.Length!=8 || accountId.SequenceEqual(System.Text.Encoding.ASCII.GetBytes("GTPS5ACC"))) throw Error(AppError.MissingAccount);
         RegisteredConsole registered;
         try
@@ -300,6 +311,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         var kind = error.Failure switch
         {
             RegistrationFailure.WrongAccount => AppError.WrongAccount,
+            RegistrationFailure.WrongCode => AppError.InvalidPin,
             RegistrationFailure.NoAnswer => AppError.ConsoleNoAnswer,
             RegistrationFailure.InUse => AppError.ConsoleInUse,
             RegistrationFailure.ConsoleCrashed => AppError.ConsoleCrashed,
@@ -318,13 +330,41 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     {
         try { await StartServerAsync(); }
         catch (SocketException) { return; }
-        if (tv is not null && TvClients == 0 && tv.Brand != TvBrand.AndroidTv) keeper?.Reconnect();
+        if (tv is { CodePaired: false } && TvClients == 0 && tv.Brand != TvBrand.AndroidTv) keeper?.Reconnect();
     }
 
 
-    public async Task<string?> PairScreenCodeAsync(string code,CancellationToken token=default){
+    public async Task<string?> PairScreenCodeAsync(string code,CancellationToken token=default,TvBrand brand=TvBrand.AndroidTv){
+        if(brand is not (TvBrand.AndroidTv or TvBrand.Lg))throw new ArgumentException("هذا النوع من الشاشات لا يدعم رمز AGTV.");
         await StartServerAsync();var host=await TvCodePairing.ConnectAsync(code,ServerPort,token);if(host is null)return null;
-        tv=new LgTv("Android / Google TV",host,TvBrand.AndroidTv);store.Save(StoreKeys.Tv,tv);tvAppMissing=false;Changed(nameof(Tv),nameof(TvStatusText),nameof(TvTone));server.SendStyle(PresentationStyle);return host;
+        server.RevokeTizenPairing();
+        bool lg=brand==TvBrand.Lg;
+        if(lg){keeper?.Stop();keeper=null;store.Remove(StoreKeys.TvKey);}
+        tv=new LgTv(lg?"LG webOS":"Android / Google TV",host,brand,CodePaired:lg);
+        store.Save(StoreKeys.Tv,tv);tvAppMissing=false;
+        Changed(nameof(Tv),nameof(TvStatusText),nameof(TvTone),nameof(CanInstallTvApp));
+        server.SendStyle(PresentationStyle);return host;
+    }
+
+    private const string TizenSessionKey = "tizenPairingSession";
+    private void ConfigureTizenPersistence()
+    {
+        if(tv is {Brand:TvBrand.Samsung,CodePaired:true})
+            server.TizenPairing.Restore(store.Load<TizenPinPairing.Saved>(TizenSessionKey));
+        server.TizenPairing.SessionChanged += value=>{
+            if(value is null)store.Remove(TizenSessionKey);else store.Save(TizenSessionKey,value);
+        };
+    }
+    public async Task<string?> PairTizenCodeAsync(string code,CancellationToken token=default){
+        await StartServerAsync();
+        if(ServerPort!=DefaultServerPort)throw new InvalidOperationException("منفذ ربط سامسونج 8787 مستخدم من تطبيق آخر.");
+        var paired=await server.TizenPairing.PairAsync(code,cancellationToken:token);
+        if(paired is null)return null;
+        keeper?.Stop();keeper=null;
+        tv=new LgTv("Samsung Tizen",paired.Host,TvBrand.Samsung,CodePaired:true);
+        store.Save(StoreKeys.Tv,tv);store.Remove(StoreKeys.TvKey);tvAppMissing=false;
+        Changed(nameof(Tv),nameof(TvStatusText),nameof(TvTone));server.SendStyle(PresentationStyle);
+        return paired.Host;
     }
 
     public async Task PairAsync(LgTv target)
@@ -341,6 +381,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         }
         if (tv?.Brand != target.Brand || (target.Brand != TvBrand.AndroidTv && tv?.Host != target.Host))
             store.Remove(StoreKeys.TvAppVersion);
+        server.RevokeTizenPairing();
         tv = target;
         store.Save(StoreKeys.Tv, target);
         if (!string.IsNullOrEmpty(pairing.Key))
@@ -394,7 +435,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     /// </summary>
     public async Task RefreshTvAppAsync()
     {
-        if (tv is not { } target || refreshingTvApp) return;
+        if (tv is not { CodePaired: false } target || refreshingTvApp) return;
         refreshingTvApp = true;
         try
         {
@@ -587,6 +628,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
 
     private async Task OpenTvAppAfterInstallAsync(LgTv target)
     {
+        if (target.CodePaired) return; // TV receiver is opened manually after code pairing.
         if (keeper is not null)
         {
             keeper.Reconnect();
@@ -845,6 +887,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public void ResetSetup()
     {
         Stop();
+        server.RevokeTizenPairing();
         foreach (var key in new[] { StoreKeys.AccountId, StoreKeys.Console, StoreKeys.Tv, StoreKeys.TvKey, StoreKeys.TvDevKey, StoreKeys.TvAppVersion }) store.Remove(key);
         accountId = null;
         console = null;
@@ -869,10 +912,20 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         StopSourcePreview();
         UpdateCaptureRate();
         var preview=services.MakeStream(console,accountId,settings);
-        preview.FrameReceived+=PublishPreview;
-        previewSession=preview;preview.Start();
+        bool native=settings.VideoSource==VideoSourceType.RemotePlay;
+        preview.FrameReceived+=frame=>{if(ReferenceEquals(Volatile.Read(ref previewSession),preview))PublishPreview(frame);};
+        if(native){
+            preview.StateChanged+=state=>post(()=>{if(ReferenceEquals(previewSession,preview)){SessionState=state;UpdateTroubleClocks();}});
+            preview.ConsoleMoved+=moved=>post(()=>{if(ReferenceEquals(previewSession,preview))ConsoleMoved(moved);});
+        }
+        Volatile.Write(ref previewSession,preview);
+        try{preview.Start();}catch{StopSourcePreview();throw;}
     }
-    public void StopSourcePreview(){previewSession?.Stop();previewSession?.Dispose();previewSession=null;}
+    public void StopSourcePreview(){
+        var old=Interlocked.Exchange(ref previewSession,null);
+        old?.Stop();old?.Dispose();
+        if(old is not null){Volatile.Write(ref pendingPreview,null);LastFrame=null;}
+    }
 
     public async Task StartAsync()
     {
@@ -892,14 +945,10 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             if (settings.Dubbing.Enabled && DubbingInstalled) MakeDubber()?.Prepare();
 
             var stream = services.MakeStream(console, accountId, settings);
-            stream.StateChanged += state => post(() => SessionStateChanged(state));
-            stream.ConsoleMoved += moved => post(() => ConsoleMoved(moved));
-            stream.FrameReceived += HandleFrame;
-            stream.Start();
-            session = stream;
+            AttachSession(stream);
 
             // TV uygulamasını başlat ve açık tut; TV kapalıysa açıldığında bağlanır.
-            if (tv != null)
+            if (tv is { CodePaired: false })
             {
                 var running = server;
                 var tvKeeper = services.MakeKeeper(tv, store.Load<string>(StoreKeys.TvKey), new Dictionary<string, string> { ["server"] = ServerAddress(tv) },
@@ -923,9 +972,10 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     {
         StopAreaSession();
         translationQueue?.Dispose();translationQueue=null;
-        session?.Stop();
-        session?.Dispose();
-        session = null;
+        var oldSession=Interlocked.Exchange(ref session,null);
+        oldSession?.Stop();
+        oldSession?.Dispose();
+        Volatile.Write(ref pendingPreview,null);
         keeper?.Stop();
         keeper = null;
         pipeline?.Reset();
@@ -954,23 +1004,31 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public void RestartStream()
     {
         if (!isRunning) return;
-        session?.Stop();
-        session?.Dispose();
-        session = null;
+        var oldSession=Interlocked.Exchange(ref session,null);
+        oldSession?.Stop();
+        oldSession?.Dispose();
+        Volatile.Write(ref pendingPreview,null);
         LastFrame = null;
 
         var stream = services.MakeStream(console, accountId, settings);
-        stream.StateChanged += state => post(() => SessionStateChanged(state));
-        stream.ConsoleMoved += moved => post(() => ConsoleMoved(moved));
-        stream.FrameReceived += HandleFrame;
-        stream.Start();
-        session = stream;
+        AttachSession(stream);
     }
 
     /// <summary>Bilgisayar uykudan uyanınca bağlantıları hemen yenile.</summary>
+    private void AttachSession(IStreamSession stream)
+    {
+        // Callbacks from a stopped/replaced stream must not affect the new OCR session.
+        stream.StateChanged+=state=>post(()=>{if(ReferenceEquals(session,stream))SessionStateChanged(state);});
+        stream.ConsoleMoved+=moved=>post(()=>{if(ReferenceEquals(session,stream))ConsoleMoved(moved);});
+        stream.FrameReceived+=frame=>{if(ReferenceEquals(Volatile.Read(ref session),stream))HandleFrame(frame);};
+        Volatile.Write(ref session,stream);
+        try{stream.Start();}catch{Interlocked.CompareExchange(ref session,null,stream);stream.Dispose();throw;}
+    }
+
     public void SystemResumed()
     {
         session?.ReconnectNow();
+        if(settings.VideoSource==VideoSourceType.RemotePlay)previewSession?.ReconnectNow();
         keeper?.Reconnect();
     }
 
@@ -1518,6 +1576,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             server.ClientsChanged -= OnClientsChanged;
             server = new SubtitleServer(0){TvPresentationEnabled=!DesktopOnly};
             server.ClientsChanged += OnClientsChanged;
+            ConfigureTizenPersistence();
             ServerPort = await server.StartAsync();
         }
         serverStarted = true;

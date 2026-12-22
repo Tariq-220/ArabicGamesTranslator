@@ -50,13 +50,20 @@ jobs:
         run: dotnet test windows/tests/GameTranslator.Translation.Tests/GameTranslator.Translation.Tests.csproj -c Release -r win-x64 --filter "FullyQualifiedName~RecoveryTests_074|FullyQualifiedName~SceneAndDialogueTests_073|FullyQualifiedName~DialogueAndNoticeTests_072|FullyQualifiedName~MessageRegressionTests_071|FullyQualifiedName~DialogueRecoveryTests_069|FullyQualifiedName~ReadingStabilityTests_068|FullyQualifiedName~ReadingRegressionTests_067|FullyQualifiedName~ReadingStabilityTests_066|FullyQualifiedName~LatencyRecoveryTests_065|FullyQualifiedName~LatencyRecoveryTests_064|FullyQualifiedName~LatencyRecoveryTests_063|FullyQualifiedName~ArabicDesktopUpdateTests|FullyQualifiedName~ServiceImprovementTests|FullyQualifiedName~DeepLTranslatorTests|FullyQualifiedName~ReadingRecoveryTests|FullyQualifiedName~ModelCompatibilityTests|FullyQualifiedName~ReviewedDialogueTests|FullyQualifiedName~GitHubUpdateTests|FullyQualifiedName~GoogleAndProfileTests|FullyQualifiedName~CloudFailureTests|FullyQualifiedName~ComparisonLogTests|FullyQualifiedName~DialogueProfileTests|FullyQualifiedName~CommunityCorrectionsTests|FullyQualifiedName~ReviewedLanguageTests|FullyQualifiedName~EngineComparisonTests|FullyQualifiedName~ComparisonLogExporterTests|FullyQualifiedName~ReadingModesTests|FullyQualifiedName~DialogueReadingRegressionTests|FullyQualifiedName~DeepLRebuildTests|FullyQualifiedName~ArabicOutputQualityTests|FullyQualifiedName~ArabicSpeakerTests|FullyQualifiedName~LocalSpeakerPresentationTests|FullyQualifiedName~SpatialBatchTests|FullyQualifiedName~ArabicGamePackTests"
       - name: Reading guard regression tests
         run: dotnet test windows/tests/GameTranslator.Core.Tests/GameTranslator.Core.Tests.csproj -c Release --filter "FullyQualifiedName~RecoveryTests_074|FullyQualifiedName~SceneAndDialogueTests_073|FullyQualifiedName~DialogueAndNoticeTests_072|FullyQualifiedName~MessageRegressionTests_071|FullyQualifiedName~DialogueRecoveryTests_069|FullyQualifiedName~ReadingStabilityTests_068|FullyQualifiedName~ReadingRegressionTests_067|FullyQualifiedName~ReadingStabilityTests_066|FullyQualifiedName~LatencyRecoveryTests_065|FullyQualifiedName~LatencyRecoveryTests_064|FullyQualifiedName~LatencyRecoveryTests_063|FullyQualifiedName~LatencyRecoveryTests_062|FullyQualifiedName~LatencyRecoveryTests_061|FullyQualifiedName~MetricsPipelineTests|FullyQualifiedName~ReadingFilterOrderTests|FullyQualifiedName~LocalRequestPolicyTests|FullyQualifiedName~SubtitleServerTests|FullyQualifiedName~ConsoleWindowSelectionTests|FullyQualifiedName~RereadGuardTests|FullyQualifiedName~ReadSchedulerTests|FullyQualifiedName~ReviewedLookup|FullyQualifiedName~RereadGuardPrevents|FullyQualifiedName~SubtitlePipelineTests|FullyQualifiedName~SubtitleStabilizerTests|FullyQualifiedName~ReadingAreaTests|FullyQualifiedName~TranslationWorkQueueTests|FullyQualifiedName~XboxNavigationTests|FullyQualifiedName~LanDiscoveryTests|FullyQualifiedName~TranslationIsolationTests|FullyQualifiedName~SpellScoringTests|FullyQualifiedName~CaptionPresentationTests"
-      - name: Package Arabic LG webOS companion
+      - name: Validate LG experimental pairing
+        run: |
+          node scripts/test-webos-pairing.js
+          node scripts/test-webos-areas.js
+      - name: Package Arabic LG webOS companion (experimental)
         if: inputs.prepare_preview != true
-        run: python scripts/package-ipk.py --version auto --out-dir tv/packages
+        run: |
+          npm install -g @webos-tools/cli@3.2.6 --no-audit --no-fund --ignore-scripts
+          python scripts/package-ipk.py --version auto --out-dir tv/packages
       - name: Package experimental Samsung developer kit
         if: inputs.prepare_preview != true
         run: |
           node scripts/test-samsung-platform.js
+          node scripts/test-samsung-pairing.js
           python scripts/package-samsung.py
       - name: Stage verified native PS5 engine
         shell: pwsh
@@ -122,6 +129,24 @@ jobs:
       - name: Package release and source
         if: inputs.hotfix_only != true
         run: python release/package_windows.py --publish publish --runtime bundled-runtime --output out
+      - name: Verify real distribution and OTA layouts before any release upload
+        if: inputs.hotfix_only != true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $info=Get-Content release/version.json -Raw|ConvertFrom-Json
+          $update="out/ArabicGames-Windows-$($info.version)-Update.zip"
+          Compress-Archive -Path out/reading-fix/* -DestinationPath $update
+          python scripts/test-branding-icons.py --hash-only
+          if($LASTEXITCODE -ne 0){throw 'Branding identity check failed'}
+          python -m unittest discover -s release -p test_verify_distribution.py
+          if($LASTEXITCODE -ne 0){throw 'Distribution fixture tests failed'}
+          python release/verify_distribution.py --version $info.version --full "out/ArabicGames-Windows-$($info.version)-Full-Install.zip" --update $update
+          if($LASTEXITCODE -ne 0){throw 'Distribution archive validation failed'}
+          ./installer/Test-Installer.ps1
+          if($LASTEXITCODE -ne 0){throw 'Installer regression failed'}
+          $artifacts=@(Get-ChildItem out/*.zip,out/*.exe,tv/packages/*.ipk,tv/packages/*.wgt,tv/packages/*Developer-Kit.zip -File | Sort-Object Name -Unique)
+          $artifacts | ForEach-Object { ((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()+"  "+$_.Name) } | Set-Content out/SHA256SUMS.txt -Encoding ascii
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: inputs.hotfix_only != true
         with:
@@ -130,15 +155,23 @@ jobs:
           path: |
             out/
             tv/packages/*.ipk
-      - name: Publish GitHub release
+            tv/packages/*.wgt
+            tv/packages/*Developer-Kit.zip
+      - name: Prepare stable draft (do not publish)
         if: github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.hotfix_only != true
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $info=Get-Content release/version.json -Raw|ConvertFrom-Json
-          Compress-Archive -Path out/reading-fix/* -DestinationPath "out/ArabicGames-Windows-$($info.version)-Update.zip"
-          gh release create "v$($info.version)" "out/ArabicGames-Windows-$($info.version)-Full-Install.zip" "out/ArabicGames-Windows-$($info.version)-Update.zip" out/SHA256SUMS.txt out/ArabicGames-Enable-AutoUpdate.zip tv/packages/*.ipk tv/packages/*.wgt tv/packages/*Developer-Kit.zip out/ArabicGames-Arabic-Guide.zip --repo '${{ github.repository }}' --target '${{ github.sha }}' --draft --title "ArabicGames $($info.version) — assembling all platforms" --notes-file release/NOTES.md
+          $assets=@("out/ArabicGames-Windows-$($info.version)-Full-Install.zip","out/Dex-Setup-$($info.version).exe","out/ArabicGames-Enable-AutoUpdate.zip","out/ArabicGames-Arabic-Guide.zip")
+          if(-not $info.windowsFullUpgradeRequired){$assets+= "out/ArabicGames-Windows-$($info.version)-Update.zip"}
+          # The legacy updater prefers the small repair whenever both assets
+          # exist. A full-required release intentionally exposes only the full
+          # installer, especially when receiver packages or dependencies changed.
+          $assets+=@(Get-ChildItem tv/packages/*.ipk,tv/packages/*Developer-Kit.zip -File | ForEach-Object FullName)
+          $assets | ForEach-Object { ((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower()+"  "+(Split-Path $_ -Leaf)) } | Set-Content out/SHA256SUMS.txt -Encoding ascii
+          gh release create "v$($info.version)" @assets out/SHA256SUMS.txt --repo '${{ github.repository }}' --target '${{ github.sha }}' --draft --title "Dex Translator $($info.version) — Dex للترجمة" --notes-file release/NOTES.md
           if($LASTEXITCODE -ne 0){throw 'Release upload failed'}
 
       - name: Prepare separate GitHub preview downloads
@@ -150,11 +183,10 @@ jobs:
           $info=Get-Content release/version.json -Raw|ConvertFrom-Json
           $tag="preview-$($info.version)"
           $update="out/ArabicGames-Windows-$($info.version)-Update.zip"
-          Compress-Archive -Path out/reading-fix/* -DestinationPath $update
           gh release view $tag --repo '${{ github.repository }}' --json isDraft > preview-state.json 2>$null
           if($LASTEXITCODE -eq 0){if(-not((Get-Content preview-state.json -Raw|ConvertFrom-Json).isDraft)){throw 'Published previews are immutable'}}
-          else{gh release create $tag --repo '${{ github.repository }}' --target '${{ github.sha }}' --draft --prerelease --title "ArabicGames $($info.version) — نسخة تجربة" --notes-file release/NOTES.md}
-          $archives=Get-ChildItem out/*.zip | Sort-Object Name
+          else{gh release create $tag --repo '${{ github.repository }}' --target '${{ github.sha }}' --draft --prerelease --title "Dex Translator $($info.version) — نسخة تجربة" --notes-file release/NOTES.md}
+          $archives=Get-ChildItem out/*.zip | Where-Object { -not $info.windowsFullUpgradeRequired -or $_.Name -ne (Split-Path $update -Leaf) } | Sort-Object Name
           $archives | ForEach-Object { ((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()+"  "+$_.Name) } | Set-Content out/SHA256SUMS.txt -Encoding ascii
           $assets=@($archives.FullName)+@((Resolve-Path out/SHA256SUMS.txt).Path)
           gh release upload $tag @assets --repo '${{ github.repository }}' --clobber

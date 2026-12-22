@@ -6,7 +6,7 @@
   'use strict';
 
   // TV uygulamasının sürümü: appinfo.json, tv-tizen/config.xml ve tv-android/app/build.gradle ile aynı tutulur.
-  var APP_VERSION = '1.0.8';
+  var APP_VERSION = '1.0.9';
   var t = window.t;
   var config = window.GAMETRANSLATOR_CONFIG || window.GAMETRANSLATOR_CONFIG || {};
   var platform = window.GAMETRANSLATOR_PLATFORM || window.GAMETRANSLATOR_PLATFORM;
@@ -122,6 +122,8 @@
       showHdmi(hdmiPort);
     }
     if (params.server && params.server !== server) {
+      if (platform.startTizenPairing) save('pairingMode',platform.tizenEventUrl(params.server)?'tizen-code':'legacy');
+      else if (platform.startCodePairing) save('pairingMode', 'legacy');
       save('server', params.server);
       connect(params.server);
     }
@@ -512,8 +514,11 @@
 
   // --- Sunucu bağlantısı (Server-Sent Events) ---
 
+  var areaReceiver=window.createDexAreaReceiver($('dex-areas'),document);
   function onEvent(name, handler) {
-    eventSource.addEventListener(name, function (e) {
+    var source=eventSource;
+    source.addEventListener(name, function (e) {
+      if (source!==eventSource) return;
       var data;
       try {
         data = JSON.parse(e.data);
@@ -529,9 +534,77 @@
     });
   }
 
+  // This hook is present only on LG webOS. The shared Samsung renderer
+  // continues to use its own independent connection path.
+  var codePairingActive = false;
+  function stopCodePairing() {
+    if (!codePairingActive) return;
+    codePairingActive = false;
+    if (platform.stopCodePairing) platform.stopCodePairing();
+  }
+  function startCodePairing() {
+    if (!platform.startCodePairing) return false;
+    stopCodePairing();
+    codePairingActive = true;
+    cancelScan();
+    showPanel(false);
+    setStatus('st-conn', 'جارٍ تجهيز رمز الشاشة (تجريبي)…', 'muted');
+    platform.startCodePairing(function (result) {
+      if (!codePairingActive) return;
+      if (result.returnValue !== true) {
+        stopCodePairing();
+        setStatus('st-conn', 'تعذّر الربط بالرمز؛ جرّب الزر الأزرق أو اكتشاف LG من الكمبيوتر.', 'bad');
+      } else if (result.code && /^[0-9]{8}$/.test(result.code)) {
+        setStatus('st-conn', 'رمز الشاشة: ' + result.code + ' · صالح 5 دقائق', 'ok');
+      } else if (result.address && /^http:\/\/\d{1,3}(\.\d{1,3}){3}:\d{1,5}$/.test(result.address)) {
+        save('server', result.address);
+        save('pairingMode', 'code');
+        stopCodePairing();
+        connect(result.address);
+        showPanel(true);
+      }
+    });
+    return true;
+  }
+  window.addEventListener('pagehide', stopCodePairing);
+  // Independent Samsung initiated PIN pairing. The feature hook is absent on LG.
+  var tizenPairingActive = false;
+  function stopTizenPairing() {
+    if (!tizenPairingActive) return;
+    tizenPairingActive = false;
+    platform.stopTizenPairing();
+  }
+  function startTizenPairing(force) {
+    if (!platform.startTizenPairing) return false;
+    stopTizenPairing();
+    if (eventSource) { eventSource.close(); eventSource = null; }
+    tizenPairingActive = true; server = null; cancelScan();
+    showPanel(false);
+    setStatus('st-conn','جارٍ تجهيز رمز Samsung (تجريبي)…','muted');
+    platform.startTizenPairing(function (result) {
+      if (!tizenPairingActive) return;
+      if (result.error) {
+        stopTizenPairing();
+        setStatus('st-conn','الربط بالرمز غير مدعوم هنا؛ افتح التطبيق من Windows أو جرّب الزر الأزرق.','bad');
+      } else if (result.code) {
+        setStatus('st-conn','رمز Samsung: '+result.code+' · صالح 5 دقائق','ok');
+      } else if (result.reconnecting) {
+        setStatus('st-conn','جارٍ البحث عن الكمبيوتر المقترن… إذا تعذّر الاتصال اضغط الأزرق للربط مجددًا.','muted');
+      } else if (result.address) {
+        save('server', result.address); save('pairingMode','tizen-code');
+        stopTizenPairing(); connect(result.address); showPanel(true);
+      }
+    },!!force);
+    return true;
+  }
+  window.addEventListener('pagehide', stopTizenPairing);
+
+
   function connect(address) {
+    stopCodePairing(); stopTizenPairing();
     if (demoRunning()) stopDemo();
     if (eventSource) eventSource.close();
+    areaReceiver.reset();
     if (address !== server) failures = 0;
     server = address;
     $('waiting').className = 'hidden';
@@ -541,15 +614,19 @@
       return;
     }
     setStatus('st-conn', t('connecting'), 'muted');
-    eventSource = new EventSource(address + '/events');
+    eventSource = new EventSource((platform.tizenEventUrl && platform.tizenEventUrl(address)) || address + '/events');
+    var connectedSource=eventSource;
     eventSource.onopen = function () {
+      if (eventSource!==connectedSource) return;
+      areaReceiver.reset();
       failures = 0;
       cancelScan();
       clearTimeout(dropTimer);
       dropTimer = null;
-      setStatus('st-conn', t('connected'), 'ok');
+      if (!codePairingActive) setStatus('st-conn', t('connected'), 'ok');
     };
     eventSource.onerror = function () {
+      if (eventSource!==connectedSource) return;
       // Bağlantı kısa süre içinde geri gelmezse eski altyazı ekranda asılı kalmasın. Bir anlık kopma yazıyı silmez.
       diag.drops++;
       renderDiag();
@@ -558,9 +635,10 @@
           dropTimer = null;
           hideSubtitle('drop');
           hideScreen();
+          areaReceiver.reset();
         }, DROP_HIDE_MS);
       }
-      setStatus('st-conn', t('reconnecting'), 'bad');
+      if (!codePairingActive) setStatus('st-conn', t('reconnecting'), 'bad');
       // Bilgisayarın adresi değişmiş olabilir.
       noteFailure();
     };
@@ -572,6 +650,8 @@
     onEvent('clear', onClear);
     onEvent('screen', function (data) { showScreen(data.items, data.duration); });
     onEvent('screen-clear', hideScreen);
+    onEvent('area', function (data) { areaReceiver.receive(data); });
+    onEvent('areas-clear', areaReceiver.clear);
     onEvent('style', applyStyle);
     onEvent('speech', function (data) { if (data.url) playSpeech(server + data.url); });
     onEvent('speech-stop', stopSpeech);
@@ -632,14 +712,23 @@
     }, delay);
   }
 
+  var scanGeneration=0;
   function cancelScan() {
     clearTimeout(scanTimer);
     scanTimer = null;
+    scanning = false;
+    scanGeneration++;
   }
 
   // Bağlantı hatası: kayıtlı adres art arda birkaç kez yanıt vermediyse ağ hemen taranır, yoksa bir süre beklenir.
   function noteFailure() {
     failures++;
+    if (codePairingActive || tizenPairingActive) return;
+    if (platform.startCodePairing && load('pairingMode') === 'code') return;
+    if (platform.startTizenPairing && load('pairingMode') === 'tizen-code') {
+      if (++failures >= FAILS_BEFORE_SCAN) startTizenPairing(false);
+      return;
+    }
     scheduleScan(failures >= FAILS_BEFORE_SCAN ? SCAN_SOON_MS : SCAN_PAUSE_MS);
   }
 
@@ -699,16 +788,19 @@
   }
 
   function scanForServer() {
-    if (scanning) return;
+    if (scanning || codePairingActive || tizenPairingActive) return;
     cancelScan();
     scanning = true;
+    var generation=scanGeneration;
     scanSubnets(function (subnets) {
+      if (generation!==scanGeneration) return;
       var addresses = [];
       for (var s = 0; s < subnets.length; s++) {
         for (var host = 1; host <= 254; host++) addresses.push('http://' + subnets[s] + '.' + host + ':' + SERVER_PORT);
       }
       var next = 0, active = 0, found = false;
       function pump() {
+        if (generation!==scanGeneration) return;
         while (!found && active < SCAN_PARALLEL && next < addresses.length) {
           active++;
           tryAddress(addresses[next++]);
@@ -721,7 +813,7 @@
       function tryAddress(address) {
         probe(address, function (ok) {
           active--;
-          if (found) return;
+          if (found || generation!==scanGeneration) return;
           if (!ok) return pump();
           found = true;
           scanning = false;
@@ -811,6 +903,7 @@
   }
 
   function hidePanel() {
+    stopCodePairing();
     $('panel').className = 'hidden';
     if (!server && !demoRunning()) $('waiting').className = '';
   }
@@ -845,7 +938,9 @@
     } else if (code === KEY.GREEN) {
       togglePanel();
     } else if (code === KEY.BLUE) {
-      if (demoRunning()) stopDemo(); else startDemo();
+      if (platform.startTizenPairing) { if (demoRunning()) stopDemo(); startTizenPairing(true); }
+      else if (platform.startCodePairing) { if (demoRunning()) stopDemo(); startCodePairing(); }
+      else if (demoRunning()) stopDemo(); else startDemo();
     } else if (code === KEY.OK && $('waiting').className !== 'hidden') {
       startDemo();
     } else if (code === KEY.OK && !demoRunning()) {
@@ -866,6 +961,7 @@
 
   platform.init();
   window.applyI18n();
+  if (platform.startCodePairing || platform.startTizenPairing) $('keys').textContent += ' · الأزرق: ربط الشاشة بالرمز (تجريبي)';
   formatKeys();
   var savedBottom = load('bottom') || load('appBottom');
   if (savedBottom) setBottom(Number(savedBottom));
@@ -878,9 +974,12 @@
   var address = initial.server || load('server') || config.server;
   applyParams(initial);
   if (!server) {
-    if (address) connect(address); else $('waiting').className = '';
+    if (platform.startTizenPairing) { startTizenPairing(false); }
+    else if (address) connect(address); else $('waiting').className = '';
   }
-  if (!server) scanForServer();
+  if (tizenPairingActive) { /* Samsung scans with PIN, never the unpaired hello flow. */ }
+  else if (!server && platform.startCodePairing) { startCodePairing(); }
+  else if (!server) scanForServer();
   // Bekleme ekranı açıksa panel kendiliğinden açılmaz; yeşil tuşla açılabilir.
-  if (server) showPanel(true); else hidePanel();
+  if (server) showPanel(true); else if (!codePairingActive && !tizenPairingActive && !platform.startCodePairing) hidePanel();
 })();

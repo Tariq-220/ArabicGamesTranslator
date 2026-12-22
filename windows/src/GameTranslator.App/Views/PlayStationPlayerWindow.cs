@@ -7,6 +7,7 @@ using System.Windows.Threading;
 using GameTranslator.App.Controls;
 using GameTranslator.Core;
 using GameTranslator.Shell;
+using GameTranslator.RemotePlay;
 using Frame=GameTranslator.Core.Frame;
 using TextBox=GameTranslator.Core.TextBox;
 namespace GameTranslator.App.Views;
@@ -33,7 +34,7 @@ public sealed class PlayStationPlayerWindow:Window
     private bool NativeSource=>controller.Settings.VideoSource==VideoSourceType.RemotePlay;
     public PlayStationPlayerWindow(AppController controller,Action settings)
     {
-        this.controller=controller;Title="PS5 — البث داخل مترجم الألعاب";Width=1100;Height=700;MinWidth=640;MinHeight=420;Background=Brushes.Black;Foreground=Brushes.White;
+        this.controller=controller;Title="PS5 — Dex Translator";Width=1100;Height=700;MinWidth=640;MinHeight=420;Background=Brushes.Black;Foreground=Brushes.White;
         var root=new DockPanel();var controls=new WrapPanel{FlowDirection=FlowDirection.RightToLeft,Background=new SolidColorBrush(Color.FromRgb(15,23,36))};
         void Button(string text,Action action){var b=new Button{Content=text,Padding=new Thickness(10),Margin=new Thickness(4),MinHeight=42};b.Click+=(_,_)=>action();controls.Children.Add(b);}
         Button("إعدادات الترجمة · البث مستمر",settings);
@@ -48,6 +49,7 @@ public sealed class PlayStationPlayerWindow:Window
         frames.Tick+=(_,_)=>Refresh();Loaded+=(_,_)=>frames.Start();Closed+=(_,_)=>{
             closed=true;frames.Stop();controller.VideoFrameObserved-=OfferFrame;pending.Close();
             controller.LiveSubtitleShown-=Dialogue;controller.LiveSubtitleRenewed-=RenewDialogue;controller.LiveCoverShown-=Cover;controller.SubtitlesCleared-=ClearDialogue;controller.AreaCaptionShown-=Area;controller.AreasCleared-=ClearAreas;
+            if(NativeSource&&!controller.IsRunning&&!controller.IsStarting)controller.StopSourcePreview();
         };
     }
     private void OfferFrame(Frame frame)
@@ -60,6 +62,19 @@ public sealed class PlayStationPlayerWindow:Window
         if(!NativeSource){pending.Clear();if(bitmap is not null){image.Source=null;bitmap=null;}ClearDialogue();ClearAreas();if(status.Text!="تم تغيير مصدر اللعبة.")status.Text="تم تغيير مصدر اللعبة.";return;}
         foreach(var key in captions.Where(x=>Environment.TickCount64>=x.Value.Until).Select(x=>x.Key).ToArray())Remove(key);
         if(!IsVisible||WindowState==WindowState.Minimized)return;
+        if(controller.SessionState.Phase!=SessionPhase.Streaming){
+            pending.Clear();if(bitmap is not null){bitmap=null;image.Source=null;ClearDialogue();ClearAreas();}
+            var message=controller.SessionState.Phase==SessionPhase.Connecting?"جارٍ الاتصال بـ PS5…":controller.SessionState.Reason?.Kind switch {
+                DisconnectKind.LoginPasscode=>"PS5 يطلب رمز دخول مستخدم الجهاز؛ أكمل دخوله على PS5 ثم أعد الاتصال.",
+                DisconnectKind.Refused=>"رفض PS5 الاتصال؛ تحقق من الحساب والاقتران وتمكين اللعب عن بُعد.",
+                DisconnectKind.InUse=>"جلسة Remote Play أخرى تعمل؛ أغلقها ثم أعد المحاولة.",
+                DisconnectKind.ConsoleAsleep=>"PS5 في وضع الراحة أو لا يستجيب؛ شغّله وتحقق من إعدادات الشبكة.",
+                DisconnectKind.Stopped=>"بانتظار فيديو PS5…",
+                _=>"انقطع اتصال PS5؛ جارٍ محاولة إعادة الاتصال."
+            };
+            if(status.Text!=message)status.Text=message;
+            return;
+        }
         if(pending.Take() is not {} frame)return;
         try{
             if(bitmap is null||bitmap.PixelWidth!=frame.Width||bitmap.PixelHeight!=frame.Height){
