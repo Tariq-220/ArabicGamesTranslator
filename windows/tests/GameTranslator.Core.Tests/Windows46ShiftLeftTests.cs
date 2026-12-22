@@ -48,6 +48,47 @@ public class Windows46ShiftLeftTests
         await Wait(()=>shown.Any(c=>!c.Clear&&c.Panel!.Cells.Any(x=>!x.Heading&&x.Text.Length>0)));
         Assert.Contains("Are you still coming to meet us?",engine.Calls);
     }
+    private sealed class HeaderOnlyUntilRecovery(bool recover):ITextReader
+    {
+        public int RecoveryReads;
+        public string Read(Frame frame)=>ReadSpatial(frame).Text;
+        public Reading ReadSpatial(Frame frame)
+        {
+            if(frame.Width>=500){
+                RecoveryReads++;
+                if(recover)return new([new("Lucia",new(.25,.17,.65,.22)),new("Are you still coming to meet us?",new(.17,.28,.82,.39))]);
+            }
+            return new([Row("Lucia",.04)]);
+        }
+    }
+    private static Frame SmallNotice()
+    {
+        var f=Frame.Blank(800,600);
+        for(int y=385;y<465;y++)for(int x=510;x<735;x++)for(int c=0;c<3;c++)f.Pixels[y*f.Stride+x*4+c]=235;
+        return f;
+    }
+    [Fact]
+    public async Task HeaderOnlyOcrRecoversVisibleBodyWithinSelectedNotice()
+    {
+        long at=100;var engine=new Engine();var reader=new HeaderOnlyUntilRecovery(true);
+        var card=ReadingArea.Notification() with{Source=new(.60,.96,.58,.98),IntervalMs=450};
+        using var session=new ReadingAreaSession([card],()=>reader,engine,()=>at);
+        session.SetTiming(new(SettleMs:0));
+        await session.ProcessAsync(SmallNotice());
+        await Wait(()=>engine.Calls.Any(x=>x.Contains("Are you still coming to meet us?")));
+        Assert.Equal(1,reader.RecoveryReads);
+    }
+    [Fact]
+    public async Task RepeatedHeaderOnlyFramesDoNotCauseUnboundedRecovery()
+    {
+        long at=100;var engine=new Engine();var reader=new HeaderOnlyUntilRecovery(false);
+        var card=ReadingArea.Notification() with{Source=new(.60,.96,.58,.98),IntervalMs=16};
+        using var session=new ReadingAreaSession([card],()=>reader,engine,()=>at);
+        session.SetTiming(new(SettleMs:0));
+        for(int i=0;i<5;i++){await session.ProcessAsync(SmallNotice());at+=50;}
+        Assert.Equal(1,reader.RecoveryReads);
+        Assert.Empty(engine.Calls);
+    }
     [Fact]
     public void NewIncomingCardDoesNotKeepReturningThePreviousMessage()
     {

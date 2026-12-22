@@ -20,7 +20,7 @@ public sealed class ReadingAreaSession : IDisposable
         public bool PrioritizeMapRead;
         public Frame? ProvenMapCrop;
         public (CropRegion Search,CropRegion Card,Frame Frame,Reading Reading)? RecoveredMap;
-        public long PhoneFallbackAt=long.MinValue/2,FullPhoneUntil=long.MinValue/2,NotificationFallbackAt=long.MinValue/2;
+        public long PhoneFallbackAt=long.MinValue/2,FullPhoneUntil=long.MinValue/2,NotificationFallbackAt=long.MinValue/2,NoticeRecoveryAt=long.MinValue/2;
         public CancellationTokenSource? ActiveTranslation;
         public long MapEvidenceAt=long.MinValue/2,MapProofAt=long.MinValue/2;public int Misses;public long MissingSince;public bool Busy, Visible,ConfirmNotification,ConfirmPhone,StrongPhone;public long RetryAt;public int Failures;
         public CropRegion? Output;public PanelLayout? Panel,LastPanel,LastSourcePanel;public Frame? PanelFrame;public long LastEmit;public string LastRejected="";
@@ -131,7 +131,7 @@ public sealed class ReadingAreaSession : IDisposable
             var crop=frame.Crop((int)(source.Left*frame.Width),(int)(source.Top*frame.Height),
                 Math.Max(1,(int)((source.Right-source.Left)*frame.Width)),Math.Max(1,(int)((source.Bottom-source.Top)*frame.Height)));
             var boundedNotice=source.Bottom-source.Top<=.45&&(source.Right-source.Left)*(source.Bottom-source.Top)<=.20;
-            Frame? fullPhone=null;var selectedSource=actualSource;bool locatedPhone=false,locatedNotification=false,verifyNotification=false;
+            Frame? fullPhone=null,fullNotice=null;var selectedSource=actualSource;bool locatedPhone=false,locatedNotification=false,verifyNotification=false;
             if(s.Area.Kind==ReadingAreaKind.Phone&&s.Area.Structured&&s.Area.AutoDetect){
                 fullPhone=crop;locatedPhone=now()<s.FullPhoneUntil;
                 if(now()>=s.FullPhoneUntil){var detected=SpatialText.FindPhone(crop);var phone=s.Phone.Locate(detected,now());
@@ -143,6 +143,7 @@ public sealed class ReadingAreaSession : IDisposable
                 }
             }
             if(s.Area.Kind==ReadingAreaKind.Notification&&s.Area.Structured&&s.Area.AutoDetect){
+                if(boundedNotice)fullNotice=crop;
                 var message=SpatialText.FindMessage(crop);
                 if(message is null){message=SpatialText.FindCompactMessage(crop);verifyNotification=message is not null;}
                 if(message is null&&boundedNotice){message=SpatialText.FindExtendedMessage(crop);verifyNotification=message is not null;}
@@ -172,6 +173,21 @@ public sealed class ReadingAreaSession : IDisposable
                 if(fullEvidence){reading=complete;crop=fullPhone;actualSource=selectedSource;s.FullPhoneUntil=now()+1500;}
             }
             if(fullPhone is not null&&crop==fullPhone&&PhoneReadingEvidence.Accepts(crop,reading,source,false,false))s.FullPhoneUntil=now()+1500;
+            // A header-only read is not evidence that the message body is absent.
+            // Retry once in the selected card ROI, never the full screen, and
+            // validate the recovered spatial text against the original pixels.
+            if(fullNotice is not null&&!NotificationReadingEvidence.HasBody(reading)&&
+                (locatedNotification||verifyNotification)&&now()-s.NoticeRecoveryAt>=400&&
+                (crop!=fullNotice||Math.Max(fullNotice.Width,fullNotice.Height)<=600)){
+                s.NoticeRecoveryAt=now();
+                var recoveryFrame=Math.Max(fullNotice.Width,fullNotice.Height)<=600?fullNotice.Scaled(2).Fit(1000):fullNotice;
+                var recovered=s.Reader.ReadSpatial(recoveryFrame);
+                if(NotificationReadingEvidence.Accepts(fullNotice,recovered,(text,b)=>dialogue?.Invoke(text,b.PlacedIn(selectedSource))??false,boundedCard:true)){
+                    reading=recovered;crop=fullNotice;actualSource=selectedSource;unchanged=false;
+                    locatedNotification=true;verifyNotification=true;
+                    Trace?.Invoke(new(s.Area.Id,s.Area.Name,"","","notification_ocr_recovered"));
+                }
+            }
             lock(gate){if(disposed||!states.Contains(s))return;}
             if(ReuseIdenticalFrames&&!unchanged){s.CachedReading=reading;s.CachedAt=now();s.CachedFrame=crop;}
             if(s.Area.Kind==ReadingAreaKind.Notification&&!NotificationReadingEvidence.HasBody(reading)){
