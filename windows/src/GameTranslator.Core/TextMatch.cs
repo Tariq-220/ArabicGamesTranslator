@@ -9,6 +9,18 @@ namespace GameTranslator.Core;
 public static class TextMatch
 {
     public static bool DifferentSpeakers(string a,string b){var x=CaptionAppearance.SplitSpeaker(a).Name;var y=CaptionAppearance.SplitSpeaker(b).Name;return x.Length>0&&y.Length>0&&!x.Equals(y,StringComparison.OrdinalIgnoreCase);}
+    internal static bool MeaningChanged(string a,string b)
+    {
+        if(string.IsNullOrWhiteSpace(a)||string.IsNullOrWhiteSpace(b))return false;
+        // Only standalone numbers in clean complete text count; a digit
+        // embedded in a damaged OCR word is not a new utterance.
+        if(!SubtitleStabilizer.LooksClean(a)||!SubtitleStabilizer.LooksClean(b))return false;
+        static string Digits(string s)=>string.Join(" ",System.Text.RegularExpressions.Regex.Matches(s,@"\b\d+\b").Select(m=>m.Value));
+        var x=Digits(a);var y=Digits(b);
+        if(x.Length>0&&y.Length>0&&x!=y)return true;
+        static bool Negated(string s)=>System.Text.RegularExpressions.Regex.IsMatch(s,@"\b(?:not|never|cannot|dont|cant|wont|didnt|doesnt|isnt|arent|wasnt|werent|shouldnt|couldnt|wouldnt)\b|n['’]t\b",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        return Negated(a)!=Negated(b);
+    }
     /// <summary>Küçük harf, yalnız harf/rakam, tek boşluk.</summary>
     public static string Normalize(string s)
     {
@@ -50,7 +62,7 @@ public static class TextMatch
     /// </summary>
     public static bool IsSameSubtitle(string reread, string sent)
     {
-        if(DifferentSpeakers(reread,sent))return false;
+        if(DifferentSpeakers(reread,sent)||MeaningChanged(reread,sent))return false;
         var rows = sent.Split('\n');
         var flat = string.Join(' ', rows);
         var x = CleanWords(reread);
@@ -82,7 +94,7 @@ public static class TextMatch
     /// </summary>
     public static bool IsRevision(string newText, string oldText)
     {
-        if(DifferentSpeakers(newText,oldText))return false;
+        if(DifferentSpeakers(newText,oldText)||MeaningChanged(newText,oldText))return false;
         var x = Normalize(newText);
         var y = Normalize(oldText);
         if (x.Length == 0 || y.Length == 0) return false;
@@ -109,7 +121,7 @@ public static class TextMatch
     /// </summary>
     public static bool IsWorseReread(string reread, string sent)
     {
-        if(DifferentSpeakers(reread,sent))return false;
+        if(DifferentSpeakers(reread,sent)||MeaningChanged(reread,sent))return false;
         var a = Normalize(reread);
         var b = Normalize(sent);
         var x = CleanWords(a);
@@ -139,6 +151,7 @@ public static class TextMatch
     /// <summary><paramref name="newText"/>, <paramref name="oldText"/>'in sonuna sözcük eklenmiş hali mi (daktilo efekti; satırın başı okunmamışsa başına eklenmiş hali).</summary>
     public static bool IsGrowth(string newText, string oldText)
     {
+        if(MeaningChanged(newText,oldText))return false;
         var x = Normalize(newText).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
         var y = Normalize(oldText).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
         if (y.Count == 0 || x.Count <= y.Count) return false;

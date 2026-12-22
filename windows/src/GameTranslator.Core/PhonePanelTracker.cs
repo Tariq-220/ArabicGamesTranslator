@@ -52,7 +52,7 @@ public sealed class PhonePanelTracker
     public bool MatchesCurrentPage(PanelLayout next)=>current is not null&&next.Cells.Any(n=>Body(n)&&current.Cells.Any(p=>Body(p)&&(Same(p,n)&&Shift(p.Box,n.Box)<.06||SameBubble(p.Box,n.Box)&&PartialReread(n.Source,p.Source,true))));
     public PanelLayout? Observe(PanelLayout next,long at)
     {
-        bool Content(PanelCell c)=>next.Kind=="notification"?(!c.Heading||!next.Cells.Any(x=>!x.Heading)&&NotificationReadingEvidence.IsSystemNotice(c.Source)):Body(c);
+        bool Content(PanelCell c)=>next.Kind=="notification"?(!c.Heading&&NotificationReadingEvidence.IsBody(c.Source)||NotificationReadingEvidence.IsSystemNotice(c.Source)):Body(c);
         bool headerChanged=current?.Cells.FirstOrDefault(c=>c.Heading) is {} oldHeader&&next.Cells.FirstOrDefault(c=>c.Heading) is {} newHeader&&!Same(oldHeader,newHeader)&&!TextMatch.IsSimilar(TextMatch.Normalize(oldHeader.Source),TextMatch.Normalize(newHeader.Source),.72);
         if(!next.Cells.Any(Content))return !headerChanged&&next.Kind=="phone"&&current is not null&&at-lastContentAt<=900?current:null;
         lastContentAt=at;
@@ -69,6 +69,10 @@ public sealed class PhonePanelTracker
         var shared=next.Cells.Count(n=>Content(n)&&current.Cells.Any(p=>Same(p,n)&&Shift(p.Box,n.Box)<.06));
         bool newPage=headerChanged||shared==0;
         if(newPage){
+            // An incoming notification is one already-validated message,
+            // not a scrolling chat page. Do not show the old message while
+            // waiting for an additional OCR cycle of a short-lived notice.
+            if(next.Kind=="notification"){current=next;pending=null;seen.Clear();colorVotes.Clear();foreach(var c in next.Cells)seen[Key(c)]=at;return next;}
             if(pending is null)newPageAt=at;
             var samePending=pending is not null&&pending.Cells.Where(Content).Any(p=>next.Cells.Any(n=>Content(n)&&Same(p,n)&&Shift(p.Box,n.Box)<.06));
             if(!samePending){pending=next;pendingAt=at;confirmations=1;return at-newPageAt>600?null:current;}

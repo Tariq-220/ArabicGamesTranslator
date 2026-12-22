@@ -174,6 +174,10 @@ public sealed class ReadingAreaSession : IDisposable
             if(fullPhone is not null&&crop==fullPhone&&PhoneReadingEvidence.Accepts(crop,reading,source,false,false))s.FullPhoneUntil=now()+1500;
             lock(gate){if(disposed||!states.Contains(s))return;}
             if(ReuseIdenticalFrames&&!unchanged){s.CachedReading=reading;s.CachedAt=now();s.CachedFrame=crop;}
+            if(s.Area.Kind==ReadingAreaKind.Notification&&!NotificationReadingEvidence.HasBody(reading)){
+                var rejected=Key(reading.Text);if(rejected.Length>0&&s.LastRejected!=rejected){s.LastRejected=rejected;Trace?.Invoke(new(s.Area.Id,s.Area.Name,reading.Text,"","ignored_notice_no_body"));}
+                Observe(s,"",null,crop);return;
+            }
             if(verifyNotification&&!NotificationReadingEvidence.Accepts(crop,reading,(text,b)=>dialogue?.Invoke(text,b.PlacedIn(actualSource))??false,boundedCard:locatedNotification||boundedNotice)){
                 var rejected=Key(reading.Text);if(s.LastRejected!=rejected){s.LastRejected=rejected;Trace?.Invoke(new(s.Area.Id,s.Area.Name,reading.Text,"","ignored_unverified_notification"));}
                 Status?.Invoke(s.Area.Id,"اكتُشف شكل محتمل؛ بانتظار نص رسالة واضح داخل بطاقة تنبيه مؤكدة.");Observe(s,"",null,crop);return;
@@ -367,7 +371,9 @@ public sealed class ReadingAreaSession : IDisposable
                     lock(gate){s.MapEvidenceAt=s.MapProofAt=now();s.SourceReading=reading;s.ProvenMapCrop=crop;s.PrioritizeMapRead=true;s.ConfirmedMapTitle=title;}
                 }
             }
-            Observe(s,panel is {Cells.Count:>0}?string.Join("\n",panel.Cells.Select(c=>c.Source)):reading.Text.Trim(),!s.Area.Structured&&panel?.Kind!="map"&&s.Area.Kind!=ReadingAreaKind.Controls||panel is {Cells.Count:0}?null:panel,crop,selectionChanged);
+            Observe(s,panel is {Cells.Count:>0}?string.Join("\n",panel.Cells.Select(c=>c.Source)):reading.Text.Trim(),!s.Area.Structured&&panel?.Kind!="map"&&s.Area.Kind!=ReadingAreaKind.Controls||panel is {Cells.Count:0}?null:panel,crop,selectionChanged,
+                verifiedNotice&&s.Area.AutoDetect&&locatedNotification,
+                s.Area.Kind==ReadingAreaKind.Menu&&s.Area.AutoDetect&&MenuReading.IsCheats(reading));
             if(!earlyPhoneRead&&verifiedPhone&&s.Area.Kind==ReadingAreaKind.Phone){
                 lock(gate)s.ConfirmPhone=s.Phone.AwaitingPageConfirmation||
                     s.Candidate.Length>0&&s.Candidate!=s.Sent&&!s.Busy&&s.Failures==0&&now()-s.Since<timing.SettleMs;
@@ -682,7 +688,7 @@ public sealed class ReadingAreaSession : IDisposable
         return oldSource!.Cells.Where(c=>!c.Heading).All(c=>oldDisplay.Cells.Any(d=>Key(d.Source)==Key(c.Source)&&!string.IsNullOrWhiteSpace(d.Text)));
     }
 
-    private void Observe(State s,string text,PanelLayout? panel,Frame frame,bool confirmedMapSwitch=false)
+    private void Observe(State s,string text,PanelLayout? panel,Frame frame,bool confirmedMapSwitch=false,bool confirmedNotice=false,bool confirmedCheats=false)
     {
         AreaCaption? clear=null,renewed=null;CancellationTokenSource? cancelled=null;bool start=false;
         lock(gate)
@@ -697,7 +703,15 @@ public sealed class ReadingAreaSession : IDisposable
             }
             else
             {
-                s.Misses=0;s.Seen=at;s.Panel=panel;s.PanelFrame=frame;
+                s.Misses=0;s.Seen=at;
+                if(s.Area.Kind==ReadingAreaKind.Notification&&s.Panel is {Kind:"notification"} previous&&panel is {Kind:"notification"} incoming&&
+                    previous.Cells.Any(c=>!c.Heading&&NotificationReadingEvidence.IsBody(c.Source))&&
+                    incoming.Cells.Any(c=>!c.Heading&&NotificationReadingEvidence.IsBody(c.Source))&&
+                    !incoming.Cells.Where(c=>!c.Heading).Any(c=>previous.Cells.Any(p=>!p.Heading&&PhonePanelTracker.Same(p,c)))){
+                    cancelled=s.ActiveTranslation;s.Generation++;s.Sent=s.Candidate=s.LastResult="";s.LastPanel=s.LastSourcePanel=null;
+                    if(s.Visible){s.Visible=false;clear=Make(s,"",true);}
+                }
+                s.Panel=panel;s.PanelFrame=frame;
                 if(!TextMatch.IsSimilar(TextMatch.Normalize(text),TextMatch.Normalize(s.Candidate),.94)||s.Failures>0&&Key(text)!=Key(s.Candidate))
                 {s.Candidate=text;s.Since=at;s.RetryAt=0;s.Failures=0;s.TranslationError="";s.ConfirmNotification=s.Area.Kind==ReadingAreaKind.Notification;}
                 var cellsChanged=panel is not null&&s.LastSourcePanel is not null&&(!panel.Cells.Select(c=>c.Source).SequenceEqual(s.LastSourcePanel.Cells.Select(c=>c.Source))||MapOverlayMoved(s.Area,panel,s.LastSourcePanel)||s.Area.UsesMapOverlay&&SourceMoved(s));
@@ -705,7 +719,7 @@ public sealed class ReadingAreaSession : IDisposable
                 bool layoutNoise=s.Area.Kind==ReadingAreaKind.MapCard&&s.Visible&&
                     MapReadOnlyChangedLayout(s.LastSourcePanel,panel,s.LastPanel)&&
                     (!s.Area.UsesMapOverlay||!SignificantMapMotion(s));
-                if(!layoutNoise&&(s.Area.Kind==ReadingAreaKind.Tip||confirmedMapSwitch||s.PrioritizeMapRead||at-s.Since>=timing.SettleMs||(panel is {Cells.Count:>0}?panel.Cells.All(c=>s.Cache.ContainsKey(Key(c.Source))):s.Cache.ContainsKey(Key(text))))&&(s.Candidate!=s.Sent||cellsChanged)&&!s.Busy&&at>=s.RetryAt){s.Busy=true;start=true;s.PrioritizeMapRead=false;}
+                if(!layoutNoise&&(s.Area.Kind==ReadingAreaKind.Tip||confirmedMapSwitch||confirmedNotice||confirmedCheats||s.PrioritizeMapRead||at-s.Since>=timing.SettleMs||(panel is {Cells.Count:>0}?panel.Cells.All(c=>s.Cache.ContainsKey(Key(c.Source))):s.Cache.ContainsKey(Key(text))))&&(s.Candidate!=s.Sent||cellsChanged)&&!s.Busy&&at>=s.RetryAt){s.Busy=true;start=true;s.PrioritizeMapRead=false;}
                 if(s.Visible&&s.LastResult.Length>0&&(SharesVisibleContent(s.LastPanel,s.Panel,s.Sent==s.Candidate)||s.Area.Kind==ReadingAreaKind.MapCard&&SameMapProse(s.LastSourcePanel,panel))&&at-s.LastEmit>=s.Area.DurationMs/2){s.LastEmit=at;s.Revision++;renewed=Make(s,s.LastResult) with{Panel=s.LastPanel,Appearance=Presentation(s.Area,s.LastPanel),MapMask=s.Area.UsesMapOverlay};}
             }
         }
@@ -895,7 +909,14 @@ public sealed class ReadingAreaSession : IDisposable
         }
         catch(OperationCanceledException) { }
         catch(Exception error){if(!lifetime.IsCancellationRequested){var reason=error is TranslatorException failure?failure.Status.ToString()+(failure.DetailCode is {} detail?";detail="+detail:""):error.GetType().Name;lock(gate){if(s.Generation!=generation)return;s.TranslationError=reason;s.RetryAt=now()+1000;}Status?.Invoke(s.Area.Id,"تعذر طلب الترجمة: "+reason);Trace?.Invoke(new(s.Area.Id,s.Area.Name,source,"","failed",(int)Math.Clamp(now()-started,0,int.MaxValue),reason));Failed?.Invoke(s.Area.Id,reason);}}
-        finally {lock(gate){s.Busy=false;s.ActiveTranslation=null;}}
+        finally {
+            bool restart=false;
+            lock(gate){
+                s.Busy=false;s.ActiveTranslation=null;
+                if(!disposed&&states.Contains(s)&&s.Area.Kind==ReadingAreaKind.Notification&&s.Generation!=generation&&s.Misses==0&&s.Candidate.Length>0&&now()-s.Seen<=650){s.Busy=true;restart=true;}
+            }
+            if(restart)_=Task.Run(()=>Translate(s));
+        }
     }
     private static void RememberRejected(State s,string source){if(s.RejectedPieces.Count>=128)s.RejectedPieces.Remove(s.RejectedPieces.First());s.RejectedPieces.Add(Key(source));}
     internal static string VisibleCellTranslation(PanelCell cell,IReadOnlyDictionary<string,string> cache,PanelLayout? oldSource,PanelLayout? oldDisplay,bool phone)

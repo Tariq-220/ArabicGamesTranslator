@@ -126,7 +126,7 @@ public sealed class SubtitleStabilizer(double similarity = 0.85, int stableFrame
         }
 
         emptySince = null;
-        if (TextMatch.IsSimilar(text, candidate, similarity))
+        if (!TextMatch.MeaningChanged(rawText,candidateRaw)&&TextMatch.IsSimilar(text, candidate, similarity))
         {
             candidateCount++;
         }
@@ -148,7 +148,7 @@ public sealed class SubtitleStabilizer(double similarity = 0.85, int stableFrame
             : candidateCount >= stableFrames || (EndsSentence(rawText) && (!cleanFastPathOnly || LooksClean(rawText)));
         ready = ready && sampleTime-candidateSince>=MinimumStableMs;
         // Gönderilenin gürültülü yeniden okuması yeni satır değildir; TV'de aynı cümle iki kez görünmesin.
-        if (!TextMatch.DifferentSpeakers(rawText,sentRaw)&&IsSame(text, sent)) return StabilizerAction.None;
+        if (!TextMatch.DifferentSpeakers(rawText,sentRaw)&&!TextMatch.MeaningChanged(rawText,sentRaw)&&IsSame(text, sent)) return StabilizerAction.None;
         if (!ready)
         {
             if (garbled) garbledPending = rawText.Trim();
@@ -164,7 +164,7 @@ public sealed class SubtitleStabilizer(double similarity = 0.85, int stableFrame
         }
 
         // Az önce kalkan satır geri geldiyse okuma birkaç kare kaçmıştır: çevirisi yeniden gösterilir, yeniden çevrilmez.
-        var index = history.FindLastIndex(h => time - h.LeftAt <= RestoreWithinMs && IsSame(text, h.Rows));
+        var index = history.FindLastIndex(h => time - h.LeftAt <= RestoreWithinMs && !TextMatch.MeaningChanged(rawText,h.Raw) && IsSame(text, h.Rows));
         if (index >= 0)
         {
             var back = history[index];

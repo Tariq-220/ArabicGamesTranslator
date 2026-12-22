@@ -46,22 +46,40 @@ internal static class TipReading
             double row=glyph*(lines*1.30+.38);
             metrics.Add((glyph,row));total+=row;
         }
-        double fitted=Math.Min(.11,Math.Min(total,source.Bottom-source.Top+.013));
+        // Keep a compact card for short messages, but reserve actual Arabic
+        // line height when a longer message wraps instead of crushing it.
+        double fitted=Math.Min(.16,Math.Min(total,Math.Max(.08,source.Bottom-source.Top+.028)));
         double aboveTop=source.Top-.008-fitted,belowTop=source.Bottom+.008;
         double top=below?belowTop:aboveTop;
         if(top<0||top+fitted>1)top=below?aboveTop:belowTop;
         if(top<0||top+fitted>1)return null;
         double y=.003;
         var result=new List<PanelCell>();
+        var body=cells.Where(c=>!c.Heading).ToArray();
+        if(body.Length==0)body=cells;
+        var surface=body.OrderByDescending(c=>body.Count(b=>ColorDistance(c.Background,b.Background)<=32)).First().Background;
         for(int i=0;i<cells.Length;i++){
             var (glyph,row)=metrics[i];double end=y+row;
             result.Add(cells[i] with{Box=new(.032,.035+.93*(i==0?0:y/total),.968,.035+.93*(i+1==cells.Length?1:end/total)),
-                Bubble=false,LineHeight=glyph/total*(cells[i].Heading ? .92 : 1)});
+                Bubble=false,LineHeight=glyph/total*(cells[i].Heading ? .92 : 1),
+                Background=surface,
+                Foreground=!cells[i].Heading&&ColorDistance(cells[i].Background,surface)>32?Contrast(surface):cells[i].Foreground});
             y=end;
         }
         int pw=Math.Max(1,(int)((right-left)*width)),ph=Math.Max(1,(int)(fitted*height));
-        return (new(pw,ph,"notification",NoticePlate(pw,ph,cells.FirstOrDefault(c=>!c.Heading)?.Background??cells[0].Background),result),
+        return (new(pw,ph,"notification",NoticePlate(pw,ph,surface),result),
             new(top,top+fitted,left,right));
+    }
+
+    private static int ColorDistance(string a,string b){
+        if(!CaptionAppearance.IsColor(a)||!CaptionAppearance.IsColor(b))return 255;
+        int x=Convert.ToInt32(a[1..],16),y=Convert.ToInt32(b[1..],16);
+        return Math.Max(Math.Abs((x>>16)-(y>>16)),Math.Max(Math.Abs(((x>>8)&255)-((y>>8)&255)),Math.Abs((x&255)-(y&255))));
+    }
+    private static string Contrast(string color){
+        if(!CaptionAppearance.IsColor(color))return "#20232A";
+        int v=Convert.ToInt32(color[1..],16);
+        return ((v>>16)*.299+((v>>8)&255)*.587+(v&255)*.114)>154?"#20232A":"#FFFFFF";
     }
 
     private static string NoticePlate(int width,int height,string sampled)
