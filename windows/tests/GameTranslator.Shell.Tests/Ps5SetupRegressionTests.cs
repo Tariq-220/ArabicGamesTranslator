@@ -28,6 +28,44 @@ public class Ps5SetupRegressionTests
     }
 
     [Fact]
+    public async Task ForgetPlayStationRemovesOnlyAccountAndConsole()
+    {
+        var services=new FakeServices();var store=new MemoryStore();
+        store.Save(StoreKeys.TvKey,"test-tv-key");
+        using var controller=AppControllerTests.Make(services,store);
+        await controller.CompletePsnLoginAsync(Redirect);
+        await controller.RegisterAsync("192.168.1.253","12345678");
+        controller.ForgetPlayStation();
+        Assert.Null(controller.AccountId);Assert.Null(controller.Console);
+        Assert.Null(store.Load<byte[]>(StoreKeys.AccountId));
+        Assert.Null(store.Load<RegisteredConsole>(StoreKeys.Console));
+        Assert.Equal("test-tv-key",store.Load<string>(StoreKeys.TvKey));
+    }
+
+    [Fact]
+    public async Task ForgetDuringLoginCannotRestoreOldIdentity()
+    {
+        var services=new FakeServices();var store=new MemoryStore();
+        var completion=new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        services.LoginOverride=()=>completion.Task;
+        using var controller=AppControllerTests.Make(services,store);
+        var pending=controller.CompletePsnLoginAsync(Redirect);
+        controller.ForgetPlayStation();
+        completion.SetResult(Enumerable.Repeat((byte)3,8).ToArray());
+        await Assert.ThrowsAsync<OperationCanceledException>(()=>pending);
+        Assert.Null(controller.AccountId);Assert.Null(store.Load<byte[]>(StoreKeys.AccountId));
+    }
+
+    [Fact]
+    public async Task AuthErrorDoesNotCarryRawProviderDetail()
+    {
+        var services=new FakeServices();services.LoginOverride=()=>Task.FromException<byte[]>(new PsnAccountException(PsnLoginFailure.Refused,403,"fixture-sensitive-value"));
+        using var controller=AppControllerTests.Make(services);
+        var error=await Assert.ThrowsAsync<PsnAccountException>(()=>controller.CompletePsnLoginAsync(Redirect));
+        Assert.Equal(403,error.StatusCode);Assert.Null(error.Detail);Assert.DoesNotContain("fixture-sensitive-value",error.ToString());
+    }
+
+    [Fact]
     public async Task WrongCodeAndMixedTextCannotMasqueradeAsValidPin()
     {
         var services=new FakeServices();using var controller=AppControllerTests.Make(services);

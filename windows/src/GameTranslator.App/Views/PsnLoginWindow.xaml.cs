@@ -47,6 +47,9 @@ public partial class PsnLoginWindow : Window
         web.Settings.AreDevToolsEnabled=false;
         web.Settings.AreHostObjectsAllowed=false;
         web.Settings.IsWebMessageEnabled=false;
+        web.NewWindowRequested+=(_,e)=>e.Handled=true;
+        web.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
+        web.DownloadStarting+=(_,e)=>e.Cancel=true;
         web.NavigationStarting += OnNavigation;
         web.Navigate(PsnAccount.AuthorizeWithState(state).AbsoluteUri);
     }

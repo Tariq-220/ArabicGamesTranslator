@@ -149,6 +149,11 @@ public sealed class XboxTestWindow : Window
         var consoleDetails=new StackPanel();consoleDetails.Children.Add(consoleHelp);UpdateConsoleHelp();
         consoleDetails.Children.Add(Button("بديل: قراءة Sony Remote Play الخارجي",LaunchPlayStation));
         consoleDetails.Children.Add(Button("خطوات ربط PS5 الرسمية",()=>OpenUrl("https://remoteplay.dl.playstation.net/remoteplay/lang/en/ps5_win.html")));
+        consoleDetails.Children.Add(Button("مسح جلسة Xbox المحلية",async()=>await ClearXboxLogin()));
+        consoleDetails.Children.Add(Button("نسيان حساب واقتران PlayStation",()=>{
+            if(MessageBox.Show(this,"سيُحذف معرّف حساب PSN واقتران جهاز PlayStation من Dex فقط، وتبقى إعداداتك والشاشة والترجمات.","نسيان PlayStation",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+            playStationPlayer?.Close();controller.ForgetPlayStation();UpdateConsoleHelp();status.Text="تم نسيان بيانات اقتران PlayStation المحلية.";
+        }));
         root.Children.Add(sourceInstruction);
         consoleDetails.Children.Add(Label("المحركات السحابية ترسل النص المقروء للمزوّد؛ اختر نافذة اللعبة لتجنّب قراءة إشعاراتك. QuickMT المحلي لا يحتاج خدمة ترجمة سحابية."));
         var pick = new StackPanel(); windows.Width=double.NaN;windows.MinWidth=0;windows.MaxWidth=double.PositiveInfinity;windows.HorizontalAlignment=HorizontalAlignment.Stretch;pick.Children.Add(windows);pick.Children.Add(Button("تحديث النوافذ", RefreshWindows)); capturePicker=pick;pick.Visibility=DirectPs5?Visibility.Collapsed:Visibility.Visible;root.Children.Add(pick);
@@ -1229,6 +1234,14 @@ public sealed class XboxTestWindow : Window
             UpdateConsoleHelp();
         }catch{status.Text="تعذر بدء فيديو PS5؛ تحقق من الاقتران والاتصال من زر PS5 المباشر.";}
     }
+    private async Task ClearXboxLogin()
+    {
+        if(xboxPlayer is not {} player){status.Text="افتح نافذة Xbox أولًا، ثم اختر مسح جلسة Xbox المحلية.";return;}
+        if(MessageBox.Show(this,"يتم مسح جلسة Microsoft المحفوظة في متصفح Xbox داخل Dex فقط. ستحتاج إلى تسجيل الدخول مجددًا.","مسح جلسة Xbox",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+        controller.Stop();controller.StopSourcePreview();controller.ClearLastFrame();
+        status.Text=await player.ClearXboxLoginAsync()?"تم مسح جلسة Xbox المحلية.":"تعذر تأكيد مسح الجلسة؛ أغلق نافذة تسجيل الدخول ثم أعد المحاولة.";
+    }
+
     private void OpenXboxPlayer()
     {
         playStationPlayer?.Close();controller.Stop();controller.PreferPlayStation=false;controller.NativePlayStationEnabled=false;

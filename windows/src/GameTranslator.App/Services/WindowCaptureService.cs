@@ -36,7 +36,7 @@ public static class WindowCaptureService
             Volatile.Write(ref player.Picture,screen is {} bounds?new(bounds,Environment.TickCount64):null);
     }
 
-    internal static Frame ApplyPlayerPicture(IntPtr handle,Frame frame)
+    internal static Frame? ApplyPlayerPicture(IntPtr handle,Frame frame)
     {
         if(!InternalPlayers.TryGetValue(handle,out var player))return frame;
         var now=Environment.TickCount64;
@@ -45,17 +45,18 @@ public static class WindowCaptureService
         if(size is null||size.Width!=frame.Width||size.Height!=frame.Height)
             Volatile.Write(ref player.LatestDimensions,new FrameDimensions(frame.Width,frame.Height));
         var picture=Volatile.Read(ref player.Picture);
-        if(picture is null||now-picture.MeasuredAt>2500)return frame;
+        // Internal Xbox capture is fail-closed until the current gameplay video is verified.
+        if(picture is null||now-picture.MeasuredAt>2500)return null;
         var cached=Volatile.Read(ref player.Projection);
         if(cached is not null&&ReferenceEquals(cached.Input,picture)&&cached.Width==frame.Width&&cached.Height==frame.Height)
             return WithVideoPicture(frame,cached.Bounds);
 
-        if(!CaptureBounds(handle,frame.Width,frame.Height,out var bounds))return frame;
+        if(!CaptureBounds(handle,frame.Width,frame.Height,out var bounds))return null;
 
         var screen=picture.Screen;
         double left=(screen.Left-bounds.Left)/frame.Width,top=(screen.Top-bounds.Top)/frame.Height;
         double right=(screen.Right-bounds.Left)/frame.Width,bottom=(screen.Bottom-bounds.Top)/frame.Height;
-        if(left<-.01||top<-.01||right>1.01||bottom>1.01||right-left<.25||bottom-top<.25)return frame;
+        if(left<-.01||top<-.01||right>1.01||bottom>1.01||right-left<.25||bottom-top<.25)return null;
         var projected=new TextBox(Math.Clamp(left,0,1),Math.Clamp(top,0,1),Math.Clamp(right,0,1),Math.Clamp(bottom,0,1));
         Volatile.Write(ref player.Projection,new PictureProjection(picture,frame.Width,frame.Height,projected));
         return WithVideoPicture(frame,projected);
@@ -292,7 +293,7 @@ public static class WindowCaptureService
 
     [DllImport("user32.dll")]private static extern IntPtr GetForegroundWindow();
     public static bool SetupUiIsForeground(){
-        var window=GetForegroundWindow();GetWindowThreadProcessId(window,out var pid);if(pid==Environment.ProcessId)return !InternalPlayers.ContainsKey(window);
+        var window=GetForegroundWindow();GetWindowThreadProcessId(window,out var pid);if(pid==Environment.ProcessId)return !InternalPlayers.TryGetValue(window,out var player)||Volatile.Read(ref player.Picture) is not {} picture||Environment.TickCount64-picture.MeasuredAt>2500;
         try{using var process=System.Diagnostics.Process.GetProcessById((int)pid);return process.ProcessName.Equals("explorer",StringComparison.OrdinalIgnoreCase);}catch{return false;}
     }
 

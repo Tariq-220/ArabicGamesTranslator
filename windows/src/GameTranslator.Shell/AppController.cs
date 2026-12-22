@@ -227,16 +227,34 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         if (step > OnboardingStep.Welcome) Step = step - 1;
     }
 
+    private long psnIdentityEpoch;
     public async Task CompletePsnLoginAsync(Uri redirect)
     {
-        var id = await services.AccountIdFromRedirectAsync(redirect);
+        var epoch=Interlocked.Increment(ref psnIdentityEpoch);
+        byte[] id;
+        try{id=await services.AccountIdFromRedirectAsync(redirect);}
+        catch(PsnAccountException error){throw new PsnAccountException(error.Failure,error.StatusCode);}
+        if(epoch!=Volatile.Read(ref psnIdentityEpoch))throw new OperationCanceledException();
         SavePsnAccount(id);
     }
 
     public async Task CompletePsnLoginWithCodeAsync(string code)
     {
-        var id = await PsnAccount.AccountIdAsync(code);
+        var epoch=Interlocked.Increment(ref psnIdentityEpoch);
+        byte[] id;
+        try{id=await PsnAccount.AccountIdAsync(code);}
+        catch(PsnAccountException error){throw new PsnAccountException(error.Failure,error.StatusCode);}
+        if(epoch!=Volatile.Read(ref psnIdentityEpoch))throw new OperationCanceledException();
         SavePsnAccount(id);
+    }
+
+    public void ForgetPlayStation()
+    {
+        Interlocked.Increment(ref psnIdentityEpoch);
+        if(settings.VideoSource==VideoSourceType.RemotePlay){StopSourcePreview();if(isRunning)Stop();ClearLastFrame();}
+        store.Remove(StoreKeys.AccountId);store.Remove(StoreKeys.Console);
+        accountId=null;console=null;
+        Changed(nameof(HasAccount),nameof(Console),nameof(CanAdvance),nameof(Ps5StatusText),nameof(Ps5Tone));
     }
 
     private void SavePsnAccount(byte[] id)
@@ -283,6 +301,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     {
         if (Registration.ParsePin(pin) is not {} value) throw Error(AppError.InvalidPin);
         if (accountId is null || accountId.Length!=8 || accountId.SequenceEqual(System.Text.Encoding.ASCII.GetBytes("GTPS5ACC"))) throw Error(AppError.MissingAccount);
+        var epoch=Volatile.Read(ref psnIdentityEpoch);
         RegisteredConsole registered;
         try
         {
@@ -299,6 +318,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             await OfferFirewallAsync();
             throw;
         }
+        if(epoch!=Volatile.Read(ref psnIdentityEpoch))throw new OperationCanceledException();
         ClearFirewallPrompt();
         console = registered;
         store.Save(StoreKeys.Console, registered);
@@ -886,6 +906,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     /// <summary>Kurulumu baştan başlatır (kayıtlı her şeyi siler).</summary>
     public void ResetSetup()
     {
+        Interlocked.Increment(ref psnIdentityEpoch);
         Stop();
         server.RevokeTizenPairing();
         foreach (var key in new[] { StoreKeys.AccountId, StoreKeys.Console, StoreKeys.Tv, StoreKeys.TvKey, StoreKeys.TvDevKey, StoreKeys.TvAppVersion }) store.Remove(key);

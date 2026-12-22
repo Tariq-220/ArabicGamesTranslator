@@ -26,7 +26,11 @@ public sealed class XboxPlayerWindow : Window
     private IntPtr playerHandle;
     private readonly System.Windows.Threading.DispatcherTimer pictureTimer=new(System.Windows.Threading.DispatcherPriority.Background)
         {Interval=TimeSpan.FromMilliseconds(1000)};
-    private bool measuringPicture;
+    private bool measuringPicture,navigationPending;
+    private ulong navigationId;
+    private int authPopups;
+    private long pictureEpoch;
+    private void InvalidatePicture(){pictureEpoch++;WindowCaptureService.SetPlayerPicture(playerHandle,null);}
     public XboxPlayerWindow()
     {
         Title=PlayerTitle;Width=1100;Height=700;MinWidth=640;MinHeight=400;
@@ -45,7 +49,24 @@ public sealed class XboxPlayerWindow : Window
         var convert=composition.TransformFromDevice;
         return new Rect(convert.Transform(px.TopLeft),convert.Transform(px.BottomRight));
     }
-    public async Task PauseForRecordingAsync(){if(closing||browser.CoreWebView2 is not {} web)return;RecordingPaused=true;try{await web.ExecuteScriptAsync("window.__arabicGamesDisconnect?.();document.querySelectorAll('video').forEach(v=>{v.pause();if(v.srcObject)v.srcObject.getTracks().forEach(t=>t.stop());});");}catch{}web.Navigate("about:blank");message.Text="تم تحرير جلسة Remote Play للتجربة. سجّل من Xbox، ثم افتح البث من المترجم لاستئنافه. تسجيل Microsoft محفوظ.";message.Visibility=Visibility.Visible;}
+    public async Task PauseForRecordingAsync(){if(closing||browser.CoreWebView2 is not {} web)return;RecordingPaused=true;InvalidatePicture();try{await web.ExecuteScriptAsync("window.__arabicGamesDisconnect?.();document.querySelectorAll('video').forEach(v=>{v.pause();if(v.srcObject)v.srcObject.getTracks().forEach(t=>t.stop());});");}catch{}web.Navigate("about:blank");message.Text="تم تحرير جلسة Remote Play للتجربة. سجّل من Xbox، ثم افتح البث من المترجم لاستئنافه. تسجيل Microsoft محفوظ.";message.Visibility=Visibility.Visible;}
+    internal async Task<bool> ClearXboxLoginAsync()
+    {
+        if(closing||authPopups>0||browser.CoreWebView2 is not {} web)return false;
+        RecordingPaused=true;InvalidatePicture();
+        var completed=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void NavDone(object? sender,CoreWebView2NavigationCompletedEventArgs args){if(web.Source=="about:blank")completed.TrySetResult(args.IsSuccess);}
+        web.NavigationCompleted+=NavDone;
+        bool cleared=false;
+        try{
+            web.Navigate("about:blank");
+            if(!await completed.Task.WaitAsync(TimeSpan.FromSeconds(10)))return false;
+            await web.Profile.ClearBrowsingDataAsync();cleared=true;
+        }catch{return false;}
+        finally{try{web.NavigationCompleted-=NavDone;}catch{}}
+        if(cleared&&!closing)Close();return cleared;
+    }
+
     public void ResumeAfterRecording(){if(!RecordingPaused||closing)return;RecordingPaused=false;message.Visibility=Visibility.Collapsed;browser.CoreWebView2?.Navigate("https://play.xbox.com/remoteplay");}
     private async Task Open()
     {
@@ -56,20 +77,24 @@ public sealed class XboxPlayerWindow : Window
         var web=browser.CoreWebView2;
         web.Settings.AreDevToolsEnabled=false;web.Settings.AreHostObjectsAllowed=false;web.Settings.IsWebMessageEnabled=false;
         web.NavigationStarting+=(_,e)=>{
-            if(RecordingPaused&&e.Uri=="about:blank"||XboxNavigation.Allowed(e.Uri))return;e.Cancel=true;
-            if(Uri.TryCreate(e.Uri,UriKind.Absolute,out var url)&&url.Scheme=="https")
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url.AbsoluteUri){UseShellExecute=true});
+            InvalidatePicture();
+            if(RecordingPaused&&e.Uri=="about:blank"||XboxNavigation.Allowed(e.Uri)){navigationId=e.NavigationId;navigationPending=true;return;}
+            e.Cancel=true;message.Visibility=Visibility.Visible;message.Text="تم إيقاف انتقال خارج صفحات Microsoft الآمنة.";
         };
+        web.NavigationCompleted+=(_,e)=>{if(e.NavigationId==navigationId){navigationPending=false;InvalidatePicture();if(e.IsSuccess)message.Visibility=Visibility.Collapsed;}};
+        web.DownloadStarting+=(_,e)=>e.Cancel=true;
         web.NewWindowRequested+=async(_,e)=>{
             e.Handled=true;if(e.Uri!="about:blank"&&!XboxNavigation.Allowed(e.Uri))return;
-            var deferral=e.GetDeferral();
+            var deferral=e.GetDeferral();authPopups++;InvalidatePicture();
             var content=new WebView2();var popup=new Window{Owner=this,Title="تسجيل Microsoft — ArabicGames",Width=540,Height=720,Content=content};
-            popup.Closed+=(_,_)=>content.Dispose();popup.Show();
+            popup.Closed+=(_,_)=>{try{content.Dispose();}finally{authPopups=Math.Max(0,authPopups-1);InvalidatePicture();}};popup.Show();
             try{
                 await content.EnsureCoreWebView2Async(environment);
                 var auth=content.CoreWebView2;auth.Settings.AreHostObjectsAllowed=false;auth.Settings.IsWebMessageEnabled=false;auth.Settings.AreDevToolsEnabled=false;
                 auth.NavigationStarting+=(_,navigation)=>{if(navigation.Uri!="about:blank"&&!XboxNavigation.Allowed(navigation.Uri))navigation.Cancel=true;};
                 auth.NewWindowRequested+=(_,navigation)=>navigation.Handled=true;
+                auth.PermissionRequested+=(_,permission)=>permission.State=CoreWebView2PermissionState.Deny;
+                auth.DownloadStarting+=(_,download)=>download.Cancel=true;
                 auth.WindowCloseRequested+=(_,_)=>popup.Close();
                 e.NewWindow=auth;
             }catch{popup.Close();message.Visibility=Visibility.Visible;message.Text="تعذر فتح نافذة Microsoft. أغلق تسجيل الدخول وأعد المحاولة.";}
@@ -77,10 +102,11 @@ public sealed class XboxPlayerWindow : Window
         };
         web.PermissionRequested+=(_,e)=>{
             // Translation consumes video only; microphone and camera are never required.
-            if(e.PermissionKind is CoreWebView2PermissionKind.Microphone or CoreWebView2PermissionKind.Camera)e.State=CoreWebView2PermissionState.Deny;
+            e.State=CoreWebView2PermissionState.Deny;
         };
         await web.AddScriptToExecuteOnDocumentCreatedAsync("""
         (()=>{try {
+          if(window.top!==window || location.origin!=='https://play.xbox.com')return;
           if(typeof RTCPeerConnection==='function'){
             const peers=new Set(),Native=window.RTCPeerConnection;
             window.RTCPeerConnection=new Proxy(Native,{construct(target,args){const pc=Reflect.construct(target,args);peers.add(pc);pc.addEventListener('connectionstatechange',()=>{if(pc.connectionState==='closed')peers.delete(pc);});return pc;}});
@@ -101,9 +127,9 @@ public sealed class XboxPlayerWindow : Window
 
     private async Task MeasureVideoPicture()
     {
-        if(measuringPicture||closing||RecordingPaused||!WindowCaptureService.IsCapturingPlayer(playerHandle)||
-           browser.CoreWebView2 is not {} web||!XboxNavigation.Allowed(web.Source)||browser.ActualWidth<1||browser.ActualHeight<1)return;
-        measuringPicture=true;
+        if(measuringPicture||closing||RecordingPaused||navigationPending||authPopups>0||
+           browser.CoreWebView2 is not {} web||!XboxNavigation.Gameplay(web.Source)||browser.ActualWidth<1||browser.ActualHeight<1)return;
+        measuringPicture=true;var epoch=pictureEpoch;
         try{
             var json=await web.ExecuteScriptAsync("""
             (() => {
@@ -121,7 +147,7 @@ public sealed class XboxPlayerWindow : Window
                 return [x/innerWidth,y/innerHeight,w/innerWidth,h/innerHeight];
             })()
             """);
-            if(closing)return;
+            if(closing||epoch!=pictureEpoch||navigationPending||authPopups>0||!XboxNavigation.Gameplay(web.Source))return;
             var m=System.Text.Json.JsonSerializer.Deserialize<double[]?>(json);
             if(m is not {Length:4}||m.Any(value=>!double.IsFinite(value))||m[2]<=0||m[3]<=0){
                 WindowCaptureService.SetPlayerPicture(playerHandle,null);

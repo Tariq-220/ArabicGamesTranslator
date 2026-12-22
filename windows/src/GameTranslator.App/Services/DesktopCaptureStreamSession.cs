@@ -56,8 +56,8 @@ public sealed class DesktopCaptureStreamSession : IStreamSession
     {
         int emittedStreaming=0;
         GraphicsWindowCapture? graphics=null;IntPtr graphicsTarget=IntPtr.Zero;bool graphicsMonitor=false,attempted=false;long graphicsStarted=0,lastCompatibilityCheck=0;
-        void Emit(Frame frame){
-            if(token.IsCancellationRequested||!running)return;
+        void Emit(Frame? frame){
+            if(frame is null||token.IsCancellationRequested||!running)return;
             if(Interlocked.Exchange(ref emittedStreaming,1)==0)StateChanged?.Invoke(SessionState.Streaming);
             FrameReceived?.Invoke(frame);
         }

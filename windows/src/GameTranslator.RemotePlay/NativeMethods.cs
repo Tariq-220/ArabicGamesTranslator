@@ -175,7 +175,7 @@ public static class RemotePlayLog
     internal static string SafeDiagnostic(string message)
     {
         if(message.Length>1500)return "[native diagnostic omitted]";
-        if(System.Text.RegularExpressions.Regex.IsMatch(message,@"(?i)authorization|bearer\s|access[_ -]?token|refresh[_ -]?token|regist[_ -]?key|rp[_ -]?key|morning|account[_ -]?id|psn[_ -]?id|hesap\s+kimliğ[iı]|\bpin\s*[:=]|eşleştirme\s+kodu|kayıt\s+anahtarı|رمز\s+الاقتران|معرّ?ف\s+الحساب|مفتاح\s+الاقتران|[?&](?:code|token|state)=|\b[0-9a-f]{32,}\b"))return "[credential diagnostic omitted]";
+        if(System.Text.RegularExpressions.Regex.IsMatch(message,@"(?i)https?://|authorization|bearer\s|client[_ -]?secret|user[_ -]?id|access[_ -]?token|refresh[_ -]?token|regist[_ -]?key|rp[_ -]?key|morning|account[_ -]?id|psn[_ -]?id|hesap\s+kimliğ[iı]|\bpin\s*[:=]|eşleştirme\s+kodu|kayıt\s+anahtarı|رمز\s+الاقتران|معرّ?ف\s+الحساب|مفتاح\s+الاقتران|[?&](?:code|token|state)=|\b[0-9a-f]{32,}\b"))return "[credential diagnostic omitted]";
         if(System.Text.RegularExpressions.Regex.IsMatch(message,@"(?i)^\s*(?:0x)?[0-9a-f]{4,16}[: ]\s*(?:[0-9a-f]{2}[ :\-]+){4,}"))return "";
         return message;
     }

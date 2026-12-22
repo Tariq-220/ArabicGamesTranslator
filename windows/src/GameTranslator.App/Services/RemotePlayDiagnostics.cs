@@ -25,7 +25,7 @@ internal static class RemotePlayDiagnostics
         new Thread(WriteLoop) { IsBackground = true, Name = "remoteplay.log" }.Start();
     }
 
-    public static void Note(string line) => Lines.TryAdd($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {line}");
+    public static void Note(string line) => RemotePlayLog.Note(line);
 
     private static void WriteLoop()
     {
