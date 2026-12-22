@@ -27,13 +27,13 @@ jobs:
           dotnet-version: '10.0.x'
       - uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
           install: >-
-            git make diffutils mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-ninja mingw-w64-x86_64-openssl mingw-w64-x86_64-nasm
-            mingw-w64-x86_64-python mingw-w64-x86_64-python-protobuf
-            mingw-w64-x86_64-libevent mingw-w64-x86_64-miniupnpc mingw-w64-x86_64-json-c
+            git make diffutils mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-openssl mingw-w64-ucrt-x86_64-nasm
+            mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-python-protobuf
+            mingw-w64-ucrt-x86_64-libevent mingw-w64-ucrt-x86_64-miniupnpc mingw-w64-ucrt-x86_64-json-c
       - name: Build pinned native runtime and run its decoder tests
         shell: msys2 {0}
         run: bash scripts/build-windows-ps5-native.sh
