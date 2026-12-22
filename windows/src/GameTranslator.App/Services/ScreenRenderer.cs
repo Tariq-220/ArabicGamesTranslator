@@ -71,8 +71,37 @@ public static class ScreenRenderer
             File.AppendAllText(Path.Combine(folder,"ocr-probe.txt"),"\nPhone evidence "+(realPhone?"genuine phone shown":"gameplay/HUD rejected without provider call")+": "+reading.Text.Replace('\n',' '));
         }
     }
+    private static void VerifyRoundedNotificationPlate(PanelLayout panel,string probe)
+    {
+        // Auto-placed notifications intentionally carry a synthetic rounded RGBA
+        // plate. Unlike cropped source images, every opaque pixel must be the
+        // sampled notification colour; the translated text is drawn separately.
+        if(panel.Kind!="notification"||panel.Image is not {} image)
+            throw new InvalidOperationException($"{probe}: expected a generated rounded notification plate, got {panel.Kind}, image present={panel.Image is not null}.");
+        var bytes=Convert.FromBase64String(image);
+        if(bytes.Length<33||!bytes.AsSpan(0,8).SequenceEqual(new byte[]{137,80,78,71,13,10,26,10})||bytes[24]!=8||bytes[25]!=6)
+            throw new InvalidOperationException($"{probe}: generated plate is not an 8-bit RGBA PNG.");
+        using var encoded=new MemoryStream(bytes);
+        var decoded=new PngBitmapDecoder(encoded,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad).Frames[0];
+        var bitmap=new FormatConvertedBitmap(decoded,PixelFormats.Bgra32,null,0);
+        int width=bitmap.PixelWidth,height=bitmap.PixelHeight,stride=width*4;
+        double scale=Math.Min(1,Math.Min(512d/panel.Width,180d/panel.Height));
+        if(width!=Math.Max(1,(int)Math.Round(panel.Width*scale))||height!=Math.Max(1,(int)Math.Round(panel.Height*scale)))
+            throw new InvalidOperationException($"{probe}: plate dimensions {width}x{height} do not match panel {panel.Width}x{panel.Height}.");
+        var pixels=new byte[stride*height];bitmap.CopyPixels(pixels,stride,0);
+        int Alpha(int x,int y)=>pixels[y*stride+x*4+3];
+        if(Alpha(0,0)!=0||Alpha(width-1,0)!=0||Alpha(0,height-1)!=0||Alpha(width-1,height-1)!=0||Alpha(width/2,height/2)!=255)
+            throw new InvalidOperationException($"{probe}: plate corners must be transparent and centre opaque; alpha corners={Alpha(0,0)},{Alpha(width-1,0)},{Alpha(0,height-1)},{Alpha(width-1,height-1)}, centre={Alpha(width/2,height/2)}.");
+        var sampled=panel.Cells.FirstOrDefault(cell=>!cell.Heading)?.Background;
+        if(!CaptionAppearance.IsColor(sampled))throw new InvalidOperationException($"{probe}: notification lacks a valid sampled body colour.");
+        int rgb=Convert.ToInt32(sampled![1..],16);
+        for(int i=0;i<pixels.Length;i+=4)
+            if(pixels[i+3]==255&&(pixels[i]!=(byte)rgb||pixels[i+1]!=(byte)(rgb>>8)||pixels[i+2]!=(byte)(rgb>>16)))
+                throw new InvalidOperationException($"{probe}: opaque plate includes pixels other than sampled body colour {sampled}; a source image or text may be baked into it.");
+    }
     private static void VerifyClippedNotification(WindowsOcrReader reader,string folder,bool tall=false)
     {
+        string probe=tall?"Tall selected-box notification":"Edge-clipped notification";
         var source=tall?new CropRegion(.55,.99,.78,.99):new CropRegion(.65,.99,.68,.99);int x=(int)(source.Left*1280),y=(int)(source.Top*720),w=(int)((source.Right-source.Left)*1280),h=(int)((source.Bottom-source.Top)*720);
         var drawing=new DrawingVisual();using(var dc=drawing.RenderOpen()){
             dc.DrawRectangle(Brushes.DarkSlateBlue,null,new Rect(0,0,1280,720));dc.DrawRectangle(Brushes.White,null,new Rect(x,y,w,h));
@@ -80,15 +109,23 @@ public static class ScreenRenderer
             Text("Randy",14);Text("You are looking for",70);Text("something like this.",106);
         }
         var bitmap=new RenderTargetBitmap(1280,720,96,96,PixelFormats.Pbgra32);bitmap.Render(drawing);var pixels=new byte[1280*720*4];bitmap.CopyPixels(pixels,1280*4,0);var frame=new Frame(pixels,1280,720,1280*4);
-        var crop=RegionCropper.Crop(frame,source);if(SpatialText.FindMessage(crop) is not null||(SpatialText.FindExtendedMessage(crop) is null)!=tall)throw new InvalidOperationException("Notification probe must exercise the selected clipped-card path.");
+        var crop=RegionCropper.Crop(frame,source);if(SpatialText.FindMessage(crop) is not null||(SpatialText.FindExtendedMessage(crop) is null)!=tall)throw new InvalidOperationException($"{probe}: must exercise the selected clipped-card path.");
         long at=0;var engine=new EvidenceTranslator();using var session=new ReadingAreaSession([ReadingArea.Notification() with{Source=source}],()=>reader,engine,()=>at);
         var shown=new TaskCompletionSource<AreaCaption>(TaskCreationOptions.RunContinuationsAsynchronously);session.Caption+=c=>{if(!c.Clear&&c.Panel?.Kind is "notification" or "source-notification" or "map")shown.TrySetResult(c);};
-        session.ProcessAsync(frame).GetAwaiter().GetResult();at=500;session.ProcessAsync(frame).GetAwaiter().GetResult();shown.Task.WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
-        if(engine.Calls==0)throw new InvalidOperationException("A real OCR notification must reach translation.");
-        var delivered=shown.Task.GetAwaiter().GetResult();
-        if(delivered.Panel is not {Image:null}||delivered.Output.Bottom>=source.Top+.05||
-           !delivered.Panel.Cells.Any(cell=>!cell.Heading&&cell.Text.Length>0))
-            throw new InvalidOperationException("Paired TV alert must appear above the source with a translated body.");
+        var traces=new System.Collections.Concurrent.ConcurrentQueue<AreaTrace>();session.Trace+=traces.Enqueue;
+        AreaCaption delivered;
+        try{
+            session.ProcessAsync(frame).GetAwaiter().GetResult();at=500;session.ProcessAsync(frame).GetAwaiter().GetResult();
+            delivered=shown.Task.WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
+        }catch(TimeoutException error){
+            throw new InvalidOperationException($"{probe}: actual OCR did not deliver a notification within 3 seconds. Translator calls={engine.Calls}. Trace: "+string.Join("; ",traces.Select(t=>$"{t.Stage}: {t.Source} {t.Error}")),error);
+        }
+        if(engine.Calls==0)throw new InvalidOperationException($"{probe}: a real OCR notification must reach translation.");
+        var panel=delivered.Panel;
+        if(panel is null||delivered.Output.Bottom>=source.Top+.05||
+           !panel.Cells.Any(cell=>!cell.Heading&&!string.IsNullOrWhiteSpace(cell.Source)&&cell.Text=="رسالة عربية واضحة."))
+            throw new InvalidOperationException($"{probe}: paired TV alert must appear above the source with a translated body (kind={panel?.Kind??"none"}, image present={panel?.Image is not null}, output bottom={delivered.Output.Bottom:0.000}, source top={source.Top:0.000}, body cells={panel?.Cells.Count(cell=>!cell.Heading)??0}, translated body cells={panel?.Cells.Count(cell=>!cell.Heading&&cell.Text=="رسالة عربية واضحة.")??0}). Trace: "+string.Join("; ",traces.Select(t=>$"{t.Stage}: {t.Source} {t.Error}")));
+        VerifyRoundedNotificationPlate(panel,probe);
         if(!tall){var caption=shown.Task.GetAwaiter().GetResult();var visual=GameTranslator.App.Controls.CaptionVisual.Panel(caption.Panel!,ReadingArea.Notification() with{Output=caption.Output,Appearance=caption.Appearance});visual.Measure(new Size(600,300));visual.Arrange(new Rect(0,0,600,300));visual.UpdateLayout();var result=new RenderTargetBitmap(600,300,96,96,PixelFormats.Pbgra32);result.Render(visual);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(result));using var file=File.Create(Path.Combine(folder,"notification-079.png"));encoder.Save(file);}
 
         File.AppendAllText(Path.Combine(folder,"ocr-probe.txt"),tall?"\nTall selected-box notification passed real Windows OCR and live message session.":"\nEdge-clipped notification passed real Windows OCR and live message session.");
