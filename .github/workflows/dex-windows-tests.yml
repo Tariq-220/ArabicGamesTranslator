@@ -1,7 +1,7 @@
 name: Dex Windows full tests (no release)
 on:
   push:
-    branches: [work/dex-windows]
+    branches: [work/dex-windows, work/dex-windows-next]
     paths:
       - 'windows/**'
       - 'design/**'
