@@ -20,7 +20,6 @@ jobs:
     timeout-minutes: 55
     env:
       GAMETRANSLATOR_DOWNLOAD_TEST_MODELS: '1'
-      GAMETRANSLATOR_TEST_MODELS: ${{ runner.temp }}/gametranslator-model-en-tr
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
@@ -43,6 +42,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $false
+          $env:GAMETRANSLATOR_TEST_MODELS = Join-Path $env:RUNNER_TEMP 'gametranslator-model-en-tr'
           $results = Join-Path $env:RUNNER_TEMP 'dex-windows-results'
           New-Item -ItemType Directory -Force $results | Out-Null
           $problems = @()
