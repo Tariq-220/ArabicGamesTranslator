@@ -34,7 +34,7 @@ public sealed class ReadingAreaSession : IDisposable
     private readonly Func<ITextReader> makeReader;
     private readonly Func<ReadingArea,ITextReader>? selectReader;
     private readonly Func<long> now;
-    private readonly Func<string,string?>? reviewed;
+    private readonly Func<string,string?>? reviewed,saved;
     private readonly Func<string,TextBox,bool>? dialogue;
     private readonly bool requireMapScene;
     private readonly Func<Frame,Reading,PanelLayout,PanelLayout> notificationLayout;
@@ -59,10 +59,10 @@ public sealed class ReadingAreaSession : IDisposable
     private string RejectedOutput(string source)=>(translator as IRejectedTranslationDiagnostics)?.RejectedOutput(source)??"";
 
     public ReadingAreaSession(IEnumerable<ReadingArea> areas, Func<ITextReader> makeReader,
-        ITextTranslator translator, Func<long>? clock=null,Func<string,string?>? reviewedLookup=null,Func<string,TextBox,bool>? isDialogue=null,string? game=null,Func<Frame,Reading,PanelLayout,PanelLayout>? arrangeNotification=null,Func<ReadingArea,ITextReader>? selectReader=null)
+        ITextTranslator translator, Func<long>? clock=null,Func<string,string?>? reviewedLookup=null,Func<string,TextBox,bool>? isDialogue=null,string? game=null,Func<Frame,Reading,PanelLayout,PanelLayout>? arrangeNotification=null,Func<ReadingArea,ITextReader>? selectReader=null,Func<string,string?>? savedLookup=null)
     {
         notificationLayout=arrangeNotification??SourceCardLayout.Notification;
-        this.translator=translator;this.makeReader=makeReader;this.selectReader=selectReader;reviewed=reviewedLookup;dialogue=isDialogue;now=clock??(()=>Environment.TickCount64);requireMapScene=MapSceneEvidence.Required(game);
+        this.translator=translator;this.makeReader=makeReader;this.selectReader=selectReader;reviewed=reviewedLookup;saved=savedLookup;dialogue=isDialogue;now=clock??(()=>Environment.TickCount64);requireMapScene=MapSceneEvidence.Required(game);
         states=ReadingArea.Unique(areas).Where(a=>a.Enabled&&a.Kind!=ReadingAreaKind.Dialogue).Take(24)
             .GroupBy(a=>a.Id,StringComparer.Ordinal).Select(g=>new State(g.First().Validate(),ReaderFor(g.First()))).ToList();
     }
@@ -903,7 +903,18 @@ public sealed class ReadingAreaSession : IDisposable
                 var ready=s.Area.Kind==ReadingAreaKind.Controls?ControlPrompts.Ready(piece):s.Area.Kind==ReadingAreaKind.MapCard?MapFieldText.Ready(piece)??SourceCardLayout.Ready(piece):s.Area.Kind==ReadingAreaKind.Notification?NotificationReadingEvidence.Ready(piece):s.Area.Kind==ReadingAreaKind.Menu?MenuReading.Ready(piece):s.Area.Kind==ReadingAreaKind.Tip?TipReading.Ready(piece):null;ready??=reviewed?.Invoke(piece);
                 if(ready is null&&panel is {Kind:"phone" or "notification"}&&panel.Cells.Any(c=>c.Heading&&Key(c.Source)==Key(piece)))ready=ArabicGameNames.Speaker(piece.Trim());
                 if(ready is null&&panel is {Kind:"notification"}&&panel.Cells.FirstOrDefault(c=>c.Heading&&Key(c.Source)==Key(piece)) is {} sender)ready=PhoneHeadingText(sender,allowUppercase:true);
-                if(ready is {Length:>0}){lock(gate)s.Cache[Key(piece)]=ready;}
+                if(ready is null&&saved is not null&&s.Area.Appearance?.ReviewedOnly!=true&&!StyledAreaText.IsStyled(piece)){
+                    bool needsSaved;lock(gate)needsSaved=!s.Cache.ContainsKey(Key(piece));
+                    if(needsSaved)ready=saved(piece);
+                }
+                if(ready is {Length:>0}){lock(gate){
+                    var key=Key(piece);
+                    if(s.Cache.Count>=128&&!s.Cache.ContainsKey(key)){
+                        var visible=(s.Panel?.Cells.Select(c=>Key(c.Source))??[]).Concat(s.LastSourcePanel?.Cells.Select(c=>Key(c.Source))??[]).ToHashSet(StringComparer.Ordinal);
+                        var stale=s.Cache.Keys.FirstOrDefault(k=>!visible.Contains(k));if(stale is not null)s.Cache.Remove(stale);
+                    }
+                    s.Cache[key]=ready;s.RejectedPieces.Remove(key);
+                }}
             }
             var missing=pieces.Where(t=>{lock(gate)return !s.Cache.ContainsKey(Key(t));}).OrderBy(t=>panel is {Kind:"phone" or "notification"}&&panel.Cells.Any(c=>c.Heading&&Key(c.Source)==Key(t))?1:0).ToArray();
             // First show reusable cells. Each small batch is published immediately; a slow last message

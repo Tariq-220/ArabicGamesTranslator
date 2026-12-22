@@ -25,8 +25,21 @@ public sealed class SessionTranslationMemory(ITextTranslator primary, Translatio
     public bool BatchesTransport => primary.BatchesTransport;
     public int PreferredBatchSize => primary.PreferredBatchSize;
 
+    private readonly Lazy<TranslationCache> areaMemory=new(()=>memory.ForIndependentArea());
+    private readonly Lazy<TranslationCache[]> previousAreaMemory=new(()=>previous.Select(cache=>cache.ForIndependentArea()).ToArray());
+
     public ITextTranslator ForIndependentArea() => new SessionTranslationMemory(primary.ForIndependentArea(),
-        memory.ForIndependentArea(), previous.Select(cache=>cache.ForIndependentArea()).ToArray(), local);
+        areaMemory.Value, previousAreaMemory.Value, local);
+
+    /// <summary>Plain UI cache only: no provider, no dialogue fallback, no flattening styled source icons.</summary>
+    public string? ReadSavedIndependentArea(string game,string source)
+    {
+        if(StyledAreaText.IsStyled(source))return null;
+        if(areaMemory.Value.TryGet(source,out var cached))return PresentSaved(game,source,cached);
+        foreach(var cache in previousAreaMemory.Value)
+            if(cache.TryGet(source,out cached))return PresentSaved(game,source,cached);
+        return null;
+    }
 
     public void PrepareQueued(string text,CancellationToken token=default)
     {
@@ -83,7 +96,11 @@ public sealed class SessionTranslationMemory(ITextTranslator primary, Translatio
     {
         var source=ArabicOutputQuality.DialogueInput(text);
         var cached=memory.TryGet(source,out var value)?value:FindPrevious(source);
-        if(cached is null)return null;
+        return cached is null?null:PresentSaved(game,text,cached);
+    }
+
+    private static string? PresentSaved(string game,string text,string cached)
+    {
         var original=DialogueProfile.Arabic(text,cached,game);
         var corrected=CommunityCorrections.Improve(game,text,original);
         if(ArabicRegister.NeedsRephrase(text,corrected)&&!ArabicRegister.NeedsRephrase(text,original))corrected=original;

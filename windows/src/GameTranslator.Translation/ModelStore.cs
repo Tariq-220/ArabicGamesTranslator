@@ -67,12 +67,41 @@ public sealed class ModelStore
     /// <summary>Tüm dosyalar asıl adlarıyla ve doğru boyutta duruyorsa kurulu.</summary>
     public bool IsInstalled => Files.All(IsFileInstalled);
 
-    public string PathOf(string fileName) => Path.Combine(InstallDirectory, fileName);
+    public string PathOf(string fileName)
+    {
+        if(string.IsNullOrWhiteSpace(fileName)||Path.IsPathRooted(fileName)||fileName.Contains(':')||
+            fileName.Replace('\\','/').Split('/').Any(piece=>piece is "." or ".." or ""))
+            throw new ArgumentException("Unsafe model file path.",nameof(fileName));
+        var root=Path.GetFullPath(InstallDirectory).TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar)+Path.DirectorySeparatorChar;
+        var file=Path.GetFullPath(Path.Combine(root,fileName));
+        if(!file.StartsWith(root,OperatingSystem.IsWindows()?StringComparison.OrdinalIgnoreCase:StringComparison.Ordinal))
+            throw new ArgumentException("Unsafe model file path.",nameof(fileName));
+        return file;
+    }
 
     private bool IsFileInstalled(ModelFile file)
     {
         var info = new FileInfo(PathOf(file.Name));
         return info.Exists && info.Length == file.Size;
+    }
+
+    /// <summary>Check installed bytes, not just lengths, without network access.</summary>
+    public async Task<bool> VerifyInstalledAsync(CancellationToken ct=default)
+    {
+        await _downloadGate.WaitAsync(ct).ConfigureAwait(false);
+        try{
+            foreach(var file in Files)
+                if(!await VerifyFileAsync(file,ct).ConfigureAwait(false))return false;
+            return true;
+        }finally{_downloadGate.Release();}
+    }
+
+    private async Task<bool> VerifyFileAsync(ModelFile file,CancellationToken ct)
+    {
+        if(!IsFileInstalled(file))return false;
+        await using var stream=new FileStream(PathOf(file.Name),FileMode.Open,FileAccess.Read,FileShare.Read,1<<16,true);
+        var hash=Convert.ToHexStringLower(await SHA256.HashDataAsync(stream,ct).ConfigureAwait(false));
+        return hash.Equals(file.Sha256,StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Eksik dosyaları indirir; ilerleme 0–1 arası toplam bayt oranıdır.</summary>
@@ -86,12 +115,13 @@ public sealed class ModelStore
             var reporter = new ProgressReporter(progress, TotalBytes);
             foreach (var file in Files)
             {
-                if (IsFileInstalled(file))
+                if (await VerifyFileAsync(file,ct).ConfigureAwait(false))
                 {
                     reporter.Add(file.Size);
                     continue;
                 }
-                await DownloadFileAsync(file, reporter, ct).ConfigureAwait(false);
+                try{await DownloadFileAsync(file, reporter, ct).ConfigureAwait(false);}
+                catch(InvalidDataException){var part=PathOf(file.Name)+PartSuffix;if(File.Exists(part))File.Delete(part);throw;}
             }
             reporter.Complete();
         }
@@ -122,16 +152,19 @@ public sealed class ModelStore
             using var response = await SendAsync(request, ct).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.PartialContent)
             {
+                if(response.Content.Headers.ContentRange is not { } range||range.From!=existing||range.Length!=file.Size){
+                    File.Delete(partPath);throw new InvalidDataException("Unexpected model resume range.");
+                }
                 // Önceki inişin baytları da özete girmeli.
                 await HashExistingAsync(partPath, hash, ct).ConfigureAwait(false);
                 reporter.Add(existing);
-                await WriteBodyAsync(response, partPath, FileMode.Append, hash, reporter, ct).ConfigureAwait(false);
+                await WriteBodyAsync(response, partPath, FileMode.Append, hash, reporter, file.Size,existing,ct).ConfigureAwait(false);
             }
             else
             {
                 // Sunucu kaldığı yerden vermiyorsa baştan.
                 response.EnsureSuccessStatusCode();
-                await WriteBodyAsync(response, partPath, FileMode.Create, hash, reporter, ct).ConfigureAwait(false);
+                await WriteBodyAsync(response, partPath, FileMode.Create, hash, reporter, file.Size,0,ct).ConfigureAwait(false);
             }
         }
         else if (existing == file.Size)
@@ -144,7 +177,7 @@ public sealed class ModelStore
             using var request = new HttpRequestMessage(HttpMethod.Get, file.Url);
             using var response = await SendAsync(request, ct).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
-            await WriteBodyAsync(response, partPath, FileMode.Create, hash, reporter, ct).ConfigureAwait(false);
+            await WriteBodyAsync(response, partPath, FileMode.Create, hash, reporter, file.Size,0,ct).ConfigureAwait(false);
         }
 
         var length = new FileInfo(partPath).Length;
@@ -156,11 +189,17 @@ public sealed class ModelStore
             throw new InvalidDataException(
                 $"{file.Name}: expected {file.Size} bytes / {file.Sha256}, got {length} bytes / {actual}");
         }
+        ct.ThrowIfCancellationRequested();
         File.Move(partPath, finalPath, overwrite: true);
     }
 
-    private Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
-        _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
+    {
+        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(StallTimeout);
+        try{return await _http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,timeout.Token).ConfigureAwait(false);}
+        catch(OperationCanceledException) when(!ct.IsCancellationRequested){throw new TimeoutException("Model download response timed out.");}
+    }
 
     private static async Task HashExistingAsync(string path, IncrementalHash hash, CancellationToken ct)
     {
@@ -172,7 +211,7 @@ public sealed class ModelStore
     }
 
     private static async Task WriteBodyAsync(HttpResponseMessage response, string partPath, FileMode mode,
-        IncrementalHash hash, ProgressReporter reporter, CancellationToken ct)
+        IncrementalHash hash, ProgressReporter reporter,long expectedBytes,long existing,CancellationToken ct)
     {
         await using var body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         await using var output = new FileStream(partPath, mode, FileAccess.Write, FileShare.None, 1 << 16, true);
@@ -191,6 +230,8 @@ public sealed class ModelStore
                 throw new TimeoutException("Model download stalled");
             }
             if (read == 0) break;
+            existing+=read;
+            if(existing>expectedBytes)throw new InvalidDataException("Model response exceeds pinned size.");
             hash.AppendData(buffer, 0, read);
             await output.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
             reporter.Add(read);

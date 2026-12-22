@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+﻿// SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Net;
 using System.Net.Http.Headers;
@@ -150,6 +150,41 @@ public sealed class ModelStoreTests : IDisposable
         Assert.Empty(_server.Requests);
         Assert.Equal(1.0, reports[^1]);
     }
+
+    [Fact]
+    public async Task SameSizeCorruptionIsNotTrustedAndExplicitDownloadRepairsIt()
+    {
+        var store=CreateStore();
+        await store.DownloadAsync(null,CancellationToken.None);
+        File.WriteAllBytes(store.PathOf("a.bin"),new byte[_a.Length]);
+        Assert.False(await store.VerifyInstalledAsync());
+        _server.Requests.Clear();
+        await store.DownloadAsync(null,CancellationToken.None);
+        Assert.True(await store.VerifyInstalledAsync());
+        Assert.Equal(_a,File.ReadAllBytes(store.PathOf("a.bin")));
+        Assert.Single(_server.Requests);
+        Assert.Equal("/a.bin",_server.Requests.Single());
+    }
+
+    [Fact]
+    public async Task OversizedBodyIsRejectedWithoutAResidualPartialAndRetryWorks()
+    {
+        var store=CreateStore();_server.Files["/a.bin"]=[.._a,42];
+        await Assert.ThrowsAsync<InvalidDataException>(()=>store.DownloadAsync(null,CancellationToken.None));
+        Assert.False(File.Exists(store.PathOf("a.bin")));
+        Assert.False(File.Exists(store.PathOf("a.bin")+".part"));
+        _server.Files["/a.bin"]=_a;
+        await store.DownloadAsync(null,CancellationToken.None);
+        Assert.True(await store.VerifyInstalledAsync());
+    }
+
+    [Theory]
+    [InlineData("../outside")]
+    [InlineData("nested\\..\\outside")]
+    [InlineData("C:/outside")]
+    [InlineData("/outside")]
+    public void UnsafeModelNamesCannotEscapePackageDirectory(string path)
+        => Assert.Throws<ArgumentException>(()=>CreateStore().PathOf(path));
 
     [Fact]
     public async Task CancelledDownloadLeavesNothingInstalled()

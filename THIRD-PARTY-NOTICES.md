@@ -96,3 +96,10 @@ The Android inference runtime is ONNX Runtime (MIT).
 - https://github.com/PaddlePaddle/PaddleOCR
 - https://github.com/RapidAI/RapidOCR
 - https://github.com/microsoft/onnxruntime
+
+## Optional OPUS-MT English → Arabic int8 ONNX translation model
+
+- onnx-community/opus-mt-en-ar, pinned revision d0118f36228ba00fb7ec2306ab5824fcd81e5c03, CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+- Based on Helsinki-NLP/opus-mt-en-ar (Apache-2.0); converted/quantized ONNX files by onnx-community.
+- Model files are not bundled; they are downloaded only on explicit user action.
+- Model sources: https://huggingface.co/onnx-community/opus-mt-en-ar and https://huggingface.co/Helsinki-NLP/opus-mt-en-ar

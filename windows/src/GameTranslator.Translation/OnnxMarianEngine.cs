@@ -16,9 +16,9 @@ internal sealed class OnnxMarianEngine : ISentenceEngine
         [ModelStore.EncoderFile, ModelStore.DecoderFile, ModelStore.SourceSpmFile, ModelStore.VocabFile];
 
     /// <summary>tc-big en-tr tek hedef dilli; dil belirteci gerekmez, kod çözme &lt;pad&gt; ile başlar.</summary>
-    private const int DecoderStartId = MarianTokenizer.PadId;
-    private const int HeadCount = 16;
-    private const int HeadSize = 64;
+    private readonly int decoderStartId;
+    private readonly int headCount;
+    private readonly int headSize;
     /// <summary>Çok uzun girdi kesilir; altyazı cümlesi bunun çok altında kalır.</summary>
     private const int MaxInputTokens = 256;
     /// <summary>
@@ -48,12 +48,15 @@ internal sealed class OnnxMarianEngine : ISentenceEngine
     /// <summary>Her present çıktısının hangi past girdisine döndüğü; kodlayıcı kısımları yalnızca ilk adımda alınır.</summary>
     private readonly bool[] _isSelfAttention;
 
-    public OnnxMarianEngine(string modelDirectory, int maxOutputTokens, int beams = DefaultBeams)
+    public OnnxMarianEngine(string modelDirectory,int maxOutputTokens,int beams=DefaultBeams,int heads=16,int headDimension=64)
     {
         _maxOutputTokens = maxOutputTokens;
         _beams = Math.Max(1, beams);
+        if(heads<=0||headDimension<=0)throw new ArgumentOutOfRangeException(nameof(heads));
+        headCount=heads;headSize=headDimension;
         _tokenizer = MarianTokenizer.Load(
             Path.Combine(modelDirectory, ModelStore.SourceSpmFile), Path.Combine(modelDirectory, ModelStore.VocabFile));
+        decoderStartId=_tokenizer.ModelPadId;
 
         using var options = new SessionOptions
         {
@@ -88,7 +91,7 @@ internal sealed class OnnxMarianEngine : ISentenceEngine
         if (ids.Length > MaxInputTokens)
         {
             ids = ids[..MaxInputTokens];
-            ids[^1] = MarianTokenizer.EosId;
+            ids[^1] = _tokenizer.ModelEosId;
         }
         var output = Generate(ids, cancellationToken);
         return _tokenizer.Decode(output);
@@ -118,7 +121,7 @@ internal sealed class OnnxMarianEngine : ISentenceEngine
         var past = new OrtValue[_pastNames.Length];
         for (var i = 0; i < past.Length; i++)
             past[i] = OrtValue.CreateAllocatedTensorValue(OrtAllocator.DefaultInstance, TensorElementType.Float,
-                [beams, HeadCount, 0, HeadSize]);
+                [beams, headCount, 0, headSize]);
 
         var running = new List<int>[beams];
         var scores = new float[beams];
@@ -129,7 +132,7 @@ internal sealed class OnnxMarianEngine : ISentenceEngine
             scores[b] = b == 0 ? 0 : float.NegativeInfinity;
         }
         var finished = new List<(List<int> Tokens, float Score)>();
-        var tokens = Enumerable.Repeat((long)DecoderStartId, beams).ToArray();
+        var tokens = Enumerable.Repeat((long)decoderStartId, beams).ToArray();
         var useCache = new bool[1];
         // Türkçe çıktı İngilizce girdiden biraz uzun olur; sınır döngüye giren çözmeyi keser.
         var limit = Math.Min(_maxOutputTokens, 2 * length + 16);
@@ -146,7 +149,7 @@ internal sealed class OnnxMarianEngine : ISentenceEngine
                 var outputs = _decoder.Run(runOptions, _decoderInputNames, inputs, _decoderOutputNames);
                 List<(int Beam, int Token, float Score)> candidates;
                 using (var logits = outputs[0])
-                    candidates = Candidates(logits.GetTensorDataAsSpan<float>(), scores, 2 * beams);
+                    candidates = Candidates(logits.GetTensorDataAsSpan<float>(), scores, 2 * beams,_tokenizer.ModelPadId);
 
                 var sources = new int[beams];
                 var nextRunning = new List<int>[beams];
@@ -155,7 +158,7 @@ internal sealed class OnnxMarianEngine : ISentenceEngine
                 {
                     var (beam, token, score) = candidates[rank];
                     if (float.IsNegativeInfinity(score)) break;
-                    if (token == MarianTokenizer.EosId)
+                    if (token == _tokenizer.ModelEosId)
                     {
                         // Yalnız ilk ışın sayısı kadar sıradaki biten aday sayılır (Hugging Face ile aynı kural).
                         if (rank < beams) AddFinished(finished, running[beam], score, beams);
@@ -221,7 +224,7 @@ internal sealed class OnnxMarianEngine : ISentenceEngine
     /// Her ışının log-olasılıklarına puanı eklenir, bütün ışınlardan en iyi <paramref name="take"/> aday döner.
     /// &lt;pad&gt; hiçbir zaman üretilmez (modelin bad_words_ids ayarı).
     /// </summary>
-    private static List<(int Beam, int Token, float Score)> Candidates(ReadOnlySpan<float> logits, float[] scores, int take)
+    private static List<(int Beam, int Token, float Score)> Candidates(ReadOnlySpan<float> logits, float[] scores,int take,int padId)
     {
         var vocab = logits.Length / scores.Length;
         var best = new List<(int Beam, int Token, float Score)>(take + 1);
@@ -231,14 +234,14 @@ internal sealed class OnnxMarianEngine : ISentenceEngine
             var row = logits.Slice(b * vocab, vocab);
             var max = float.NegativeInfinity;
             for (var i = 0; i < row.Length; i++)
-                if (i != MarianTokenizer.PadId && row[i] > max) max = row[i];
+                if (i != padId && row[i] > max) max = row[i];
             double sum = 0;
             for (var i = 0; i < row.Length; i++)
-                if (i != MarianTokenizer.PadId) sum += Math.Exp(row[i] - max);
+                if (i != padId) sum += Math.Exp(row[i] - max);
             var offset = scores[b] - max - (float)Math.Log(sum);
             for (var i = 0; i < row.Length; i++)
             {
-                if (i == MarianTokenizer.PadId) continue;
+                if (i == padId) continue;
                 var score = row[i] + offset;
                 if (best.Count == take && score <= best[^1].Score) continue;
                 var index = best.FindIndex(c => c.Score < score);

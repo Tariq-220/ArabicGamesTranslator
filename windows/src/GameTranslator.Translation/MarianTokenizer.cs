@@ -15,6 +15,9 @@ public sealed class MarianTokenizer
     public const int EosId = 43741;
     public const int UnkId = 52508;
     public const int PadId = 57059;
+    public int ModelEosId {get;}
+    public int ModelUnkId {get;}
+    public int ModelPadId {get;}
 
     /// <summary>SentencePiece'in sözcük başı işareti; çözerken boşluğa döner.</summary>
     private const char WordStart = '▁';
@@ -27,6 +30,9 @@ public sealed class MarianTokenizer
     {
         _pieces = pieces;
         _vocab = vocab;
+        ModelEosId=vocab.TryGetValue("</s>",out var eos)?eos:EosId;
+        ModelUnkId=vocab.TryGetValue("<unk>",out var unk)?unk:UnkId;
+        ModelPadId=vocab.TryGetValue("<pad>",out var pad)?pad:PadId;
         _idToPiece = new string[vocab.Values.Max() + 1];
         foreach (var (piece, id) in vocab) _idToPiece[id] = piece;
     }
@@ -69,9 +75,9 @@ public sealed class MarianTokenizer
                 while (i + 1 < tokens.Count && tokens[i + 1].Id == unknown) run.Append(tokens[++i].Value);
                 piece = run.ToString();
             }
-            ids.Add(_vocab.TryGetValue(piece, out var id) ? id : UnkId);
+            ids.Add(_vocab.TryGetValue(piece, out var id) ? id : ModelUnkId);
         }
-        ids.Add(EosId);
+        ids.Add(ModelEosId);
         return ids.ToArray();
     }
 
@@ -81,7 +87,7 @@ public sealed class MarianTokenizer
         var sb = new StringBuilder();
         foreach (var id in ids)
         {
-            if (id is EosId or UnkId or PadId || id < 0 || id >= _idToPiece.Length) continue;
+            if (id==ModelEosId||id==ModelUnkId||id==ModelPadId||id<0||id>=_idToPiece.Length) continue;
             var piece = _idToPiece[id];
             if (piece is not null) sb.Append(piece);
         }

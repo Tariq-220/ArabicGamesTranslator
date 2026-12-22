@@ -1250,9 +1250,12 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         var enabled=ReadingAreas.Where(a=>a.Enabled).ToList();
         if(enabled.Count==0)return;
         areaStatus.Clear();
+        var areaGame=DialogueGame;
+        Func<string,string?>? savedArea=translationQueue is not null&&settings.TargetLanguage=="ar"&&SessionTranslator is SessionTranslationMemory areaMemory
+            ? text=>areaMemory.ReadSavedIndependentArea(areaGame,text):null;
         var current=new ReadingAreaSession(enabled,()=>services.MakeReader(settings.SourceLanguage) ?? throw new InvalidOperationException("OCR unavailable"),
             new ProfileTranslator(translationQueue?.Areas??MakeTranslator(),DialogueGame,validateArabic:settings.TargetLanguage=="ar",joinLines:false),reviewedLookup:text=>ReadyArabic(DialogueGame,text),isDialogue:(text,box)=>pipeline?.IsDialogueFragment(text,box)??false,game:settings.SourceLanguage.StartsWith("en",StringComparison.OrdinalIgnoreCase)?DialogueGame:null,
-            selectReader:area=>services.MakeReader(settings.SourceLanguage,area.OcrReader)??throw new InvalidOperationException("OCR unavailable"));
+            selectReader:area=>services.MakeReader(settings.SourceLanguage,area.OcrReader)??throw new InvalidOperationException("OCR unavailable"),savedLookup:savedArea);
         current.Trace+=entry=>{if(ReferenceEquals(areaSession,current))post(()=>AreaTraceObserved?.Invoke(entry));};
         current.Status+=(id,status)=>{if(ReferenceEquals(areaSession,current))areaStatus[id]=status;};
         current.Caption+=caption=>{
