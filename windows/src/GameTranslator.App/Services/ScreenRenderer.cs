@@ -548,13 +548,10 @@ public static class ScreenRenderer
                     }
                     foreach(var tag in new[]{"update-primary-action","update-automatic-setting","update-preview-setting","restore-previous-action"})
                         AssertReachable(tag);
-                    if(Version.Parse(ArabicRelease.Version)>new Version(0,5,32)){
-                        var emergency=(System.Windows.Controls.Expander)Tagged("restore-emergency-options");
-                        if(emergency.IsExpanded)throw new InvalidOperationException("Emergency downgrade should be separate from normal restore.");
-                        emergency.IsExpanded=true;window.UpdateLayout();
-                        AssertReachable("rollback-0532");
-                        emergency.IsExpanded=false;
-                    }
+                    if(LogicalElements(grid).Any(e=>Equals(e.Tag,"restore-emergency-options")||Equals(e.Tag,"rollback-0532")))
+                        throw new InvalidOperationException("Unsigned remote downgrade was exposed.");
+                    ((System.Windows.Controls.Button)Tagged("restore-previous-action")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    window.UpdateLayout();
                     scroll.ScrollToTop();window.UpdateLayout();
                 }
                 if(name is "11-memory" or "12-log-settings"){

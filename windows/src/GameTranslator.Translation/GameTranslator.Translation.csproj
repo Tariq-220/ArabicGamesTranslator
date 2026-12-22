@@ -29,4 +29,10 @@
     <Error Condition="'$(GITHUB_ACTIONS)' == 'true'" Text="A personal translation memory cannot be packaged by the release workflows." />
     <Error Condition="!Exists('$(DexPrivateMemoryFile)')" Text="Personal translation memory file was not found." />
   </Target>
+  <ItemGroup Condition="Exists('../../../release/windows-ota-public.spki')">
+    <EmbeddedResource Include="../../../release/windows-ota-public.spki" LogicalName="Dex.Windows.Ota.PublicKey.spki" />
+  </ItemGroup>
+  <Target Name="RequireWindowsOtaTrust" BeforeTargets="PrepareForBuild" Condition="'$(DexRequireSignedOta)' == 'true'">
+    <Error Condition="!Exists('../../../release/windows-ota-public.spki')" Text="Missing owner-approved Windows OTA public trust root." />
+  </Target>
 </Project>

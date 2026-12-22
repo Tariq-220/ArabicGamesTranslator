@@ -24,11 +24,8 @@ public sealed class XboxTestWindow : Window
     private readonly TextBlock updateChannelLabel=Label("",13);
     private readonly TextBlock restoreLabel=Label("",13);
     private readonly Button updateButton=new(){Content="فحص التحديث",MinHeight=48,Margin=new Thickness(4)};
-    private static readonly ReleaseDownload Windows0532 = new(
-        new Version(0,5,32),
-        new Uri("https://github.com/Tariq-220/ArabicGamesTranslator/releases/download/dex-downloads-0.5.32/Dex-Windows-0.5.32-Update.zip"),
-        33328994, "2b03f3bf5ce5612b091c8a09daa557270a41e4763850ce0c4105bb452c746bb3");
-    private string? readyInstaller;
+    private sealed record PendingSignedUpdate(SignedGitHubUpdateClient Client,SignedGitHubUpdateClient.VerifiedUpdate Release,string Zip,bool PreviewSelected);
+    private PendingSignedUpdate? readyInstaller;
     private bool checkingUpdate;
     private System.Threading.CancellationTokenSource? activeUpdateDownload;
 
@@ -124,7 +121,7 @@ public sealed class XboxTestWindow : Window
         updateChannelLabel.Tag="update-channel-status";
         restoreLabel.Tag="restore-status";
         updateChannelLabel.Text=controller.PreviewUpdates?"القناة: Preview":"القناة: مستقرة";
-        updateButton.Click+=async(_,_)=>{if(checkingUpdate){activeUpdateDownload?.Cancel();return;}if(readyInstaller!=null)InstallReadyUpdate();else await CheckForUpdate();};
+        updateButton.Click+=async(_,_)=>{if(checkingUpdate){activeUpdateDownload?.Cancel();return;}if(readyInstaller!=null)await InstallReadyUpdate();else await CheckForUpdate();};
         var automaticUpdates=new CheckBox{Content="فحص وتنزيل تلقائي (خارج اللعب)",ToolTip="يفحص التحديث وينزّله تلقائيًا خارج جلسة اللعب؛ التثبيت بقرارك.",Tag="update-automatic-setting",IsChecked=controller.AutoUpdateEnabled,Margin=new Thickness(4),MinHeight=40};automaticUpdates.Checked+=(_,_)=>controller.AutoUpdateEnabled=true;automaticUpdates.Unchecked+=(_,_)=>controller.AutoUpdateEnabled=false;root.Children.Add(automaticUpdates);
         var previewUpdates=new CheckBox{Content="تحديثات Preview التجريبية",ToolTip="تلقي النسخ التجريبية عند تفعيل قناة Preview.",Tag="update-preview-setting",IsChecked=controller.PreviewUpdates,Margin=new Thickness(4),MinHeight=40};
         void SetUpdateChannel(bool enabled){
@@ -138,7 +135,7 @@ public sealed class XboxTestWindow : Window
         previewUpdates.Checked+=(_,_)=>SetUpdateChannel(true);
         previewUpdates.Unchecked+=(_,_)=>SetUpdateChannel(false);
         root.Children.Add(previewUpdates);
-        var rollbackInstalled=new Button{Content="استعادة النسخة السابقة المحفوظة",Tag="restore-previous-action",MinHeight=42,Margin=new Thickness(4)};
+        var rollbackInstalled=new Button{Content="التحقق من نسخة الاستعادة",Tag="restore-previous-action",MinHeight=42,Margin=new Thickness(4)};
         rollbackInstalled.Click+=(_,_)=>RestorePreviousWindows();
         root.Children.Add(rollbackInstalled);
         if(!preview)Loaded+=async(_,_)=>{_=CommunityCorrections.RefreshAsync();if(controller.AutoUpdateEnabled)await CheckForUpdate();};
@@ -519,14 +516,6 @@ public sealed class XboxTestWindow : Window
         var keepData=Label("الإعدادات والسجل والمفاتيح تبقى محفوظة.",12);keepData.Tag="restore-data-note";keepData.Foreground=muted;keepData.Margin=new Thickness(4,0,4,2);recoveryInfo.Children.Add(keepData);
         recovery.Children.Add(recoveryInfo);
         rollbackInstalled.FontSize=14;rollbackInstalled.Margin=new Thickness(4,1,4,1);recovery.Children.Add(rollbackInstalled);
-        if(Version.Parse(ArabicRelease.Version)>Windows0532.Version){
-            var rollback=new Button{Content="تنزيل النسخة الرسمية 0.5.32 للاستعادة",MinHeight=42,FontSize=13,Margin=new Thickness(4),Tag="rollback-0532"};
-            rollback.Click+=async(_,_)=>await RollbackAsync(rollback);
-            var fallbackBody=new StackPanel();
-            var fallbackNote=Label("خيار طوارئ أقدم بكثير، يحتاج تنزيلًا وتأكيدًا مستقلًا. لا يغيّر قناة التحديث.",12);
-            fallbackNote.Foreground=muted;fallbackBody.Children.Add(fallbackNote);fallbackBody.Children.Add(rollback);
-            recovery.Children.Add(new Expander{Header="نسخة الطوارئ 0.5.32",Tag="restore-emergency-options",Foreground=muted,Margin=new Thickness(4),Content=fallbackBody});
-        }
         updatePage.Children.Add(UpdateCard("نسخة الاستعادة",recovery,"update-recovery-card"));
         appearance.Children.Add(updatePage);
         var preferencesGroups=appearance.Children.Cast<UIElement>().ToArray();
@@ -1088,39 +1077,30 @@ public sealed class XboxTestWindow : Window
     private async Task CheckForUpdate()
     {
         if(checkingUpdate||readyInstaller!=null)return;
-        if(controller.IsRunning){updateLabel.Text="فحص وتنزيل التحديث مؤجلان إلى ما بعد جلسة اللعب.";return;}
+        if(controller.IsRunning||controller.IsStarting){updateLabel.Text="فحص وتنزيل التحديث مؤجلان إلى ما بعد جلسة اللعب.";return;}
         if(string.IsNullOrWhiteSpace(ArabicRelease.Repository)){updateLabel.Text="قناة GitHub غير مرتبطة بعد.";return;}
         checkingUpdate=true;updateButton.IsEnabled=true;updateButton.Content="إلغاء الفحص / التنزيل";
-        using var operation=System.Threading.CancellationTokenSource.CreateLinkedTokenSource(updateCancel.Token);activeUpdateDownload=operation;
+        using var operation=CancellationTokenSource.CreateLinkedTokenSource(updateCancel.Token);activeUpdateDownload=operation;
+        var previewSelected=controller.PreviewUpdates;
         try {
-            updateLabel.Text="جارٍ فحص إصدارات GitHub…";
-            var client=new GitHubUpdateClient(ArabicRelease.Repository);
-            var release=await client.CheckAsync(Version.Parse(ArabicRelease.Version),operation.Token,controller.PreviewUpdates);
+            updateLabel.Text="جارٍ فحص توقيع تحديثات Dex…";
+            var client=SignedGitHubUpdateClient.ForInstalled(ArabicRelease.Repository,Version.Parse(ArabicRelease.Version),previewSelected);
+            var release=await client.CheckAsync(operation.Token);
             if(release==null){updateLabel.Text="لا يوجد تحديث أحدث من نسختك — "+ArabicRelease.Version;return;}
-            updateLabel.Text="يتوفر "+release.Version+"؛ جارٍ التنزيل التلقائي…";
-            var extracted=await StageUpdateAsync(client,release,"تنزيل التحديث",operation.Token);
+            updateLabel.Text="يتوفر "+release.Version+"؛ جارٍ تنزيل الحزمة الموقعة…";
+            var folder=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "ArabicGamesLauncher","downloads",release.Version+"-"+Guid.NewGuid().ToString("N"));
+            var zip=System.IO.Path.Combine(folder,"update.zip");
+            await client.DownloadAsync(release,zip,new Progress<double>(value=>updateLabel.Text=$"تنزيل التحديث {release.Version}: {(int)(value*100)}%"),operation.Token);
             operation.Token.ThrowIfCancellationRequested();
-            readyInstaller=System.IO.File.Exists(System.IO.Path.Combine(extracted,"Reading-Fix.ps1"))?System.IO.Path.Combine(extracted,"Reading-Fix.ps1"):System.IO.Path.Combine(extracted,"Install.ps1");
-            updateLabel.Text="التحديث "+release.Version+" جاهز ومتحقق منه. ثبته عندما تنتهي من اللعب.";
+            if(previewSelected!=controller.PreviewUpdates)return;
+            readyInstaller=new(client,release,zip,previewSelected);
+            updateLabel.Text="التحديث "+release.Version+" جاهز ومتحقق من توقيعه. ثبته عندما تنتهي من اللعب.";
             updateButton.Content="تثبيت التحديث وإعادة التشغيل";
         }
-        catch(OperationCanceledException){if(!updateCancel.IsCancellationRequested)updateLabel.Text="انتهت مهلة التحديث. ترجمة اللعبة مستمرة؛ أعد الفحص لاحقًا.";}
-        catch { updateLabel.Text="تعذر فحص أو تنزيل تحديث موثوق. ترجمة اللعبة مستمرة؛ حاول لاحقًا."; }
+        catch(OperationCanceledException){if(!updateCancel.IsCancellationRequested)updateLabel.Text="أُلغي الفحص أو التنزيل؛ النسخة الحالية محفوظة.";}
+        catch { updateLabel.Text="تعذر التحقق من توقيع تحديث Dex أو تنزيله. لم يُشغّل أي مثبت."; }
         finally{activeUpdateDownload=null;checkingUpdate=false;updateButton.IsEnabled=true;if(readyInstaller==null)updateButton.Content="فحص التحديث";}
-    }
-    private async Task<string> StageUpdateAsync(GitHubUpdateClient client, ReleaseDownload release, string label, CancellationToken token,TextBlock? additionalStatus=null)
-    {
-        var folder=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "ArabicGamesLauncher","downloads",release.Version+"-"+Guid.NewGuid().ToString("N"));
-        var zip=System.IO.Path.Combine(folder,"update.zip");
-        await client.DownloadAsync(release,zip,new Progress<double>(value=>{
-            updateLabel.Text=$"{label} {release.Version}: {(int)(value*100)}%";
-            if(additionalStatus is not null)additionalStatus.Text=updateLabel.Text;
-        }),token);
-        var extracted=System.IO.Path.Combine(folder,"package");
-        await Task.Run(()=>GitHubUpdateClient.Extract(zip,extracted),token);
-        token.ThrowIfCancellationRequested();
-        return extracted;
     }
 
     private string DescribePreviousWindows()
@@ -1138,79 +1118,7 @@ public sealed class XboxTestWindow : Window
 
     private void RestorePreviousWindows()
     {
-        if(checkingUpdate||controller.IsRunning||controller.IsStarting){
-            restoreLabel.Text=updateLabel.Text="أنه جلسة اللعب والفحص الجاري قبل الرجوع.";
-            return;
-        }
-        var stateRoot=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ArabicGamesLauncher");
-        if(!System.IO.File.Exists(System.IO.Path.Combine(stateRoot,"previous.json"))){
-            restoreLabel.Text=updateLabel.Text="لا توجد نسخة سابقة مسجّلة على هذا الجهاز.";
-            return;
-        }
-        if(MessageBox.Show(this,"سيفتح Dex الإصدار السابق المحفوظ على هذا الجهاز. تبقى الإعدادات والسجل والمفاتيح في مكانها. هل تريد المتابعة؟","الرجوع إلى النسخة السابقة",
-             MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-        try{
-            var scriptPath=System.IO.Path.Combine(stateRoot,"Restore-PreviousWindows.ps1");
-            using(var script=typeof(XboxTestWindow).Assembly.GetManifestResourceStream("Dex.Restore-PreviousWindows.ps1")
-                    ??throw new InvalidOperationException("Rollback script missing."))
-            using(var target=System.IO.File.Create(scriptPath))
-                script.CopyTo(target);
-            var launch=new System.Diagnostics.ProcessStartInfo("powershell.exe"){UseShellExecute=false};
-            foreach(var arg in new[]{"-NoProfile","-ExecutionPolicy","Bypass","-File",scriptPath,
-                "-StateRoot",stateRoot,"-ExpectedCurrent",AppContext.BaseDirectory.TrimEnd(System.IO.Path.DirectorySeparatorChar),
-                "-AppPid",Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture)})
-                launch.ArgumentList.Add(arg);
-            using var process=System.Diagnostics.Process.Start(launch)??throw new InvalidOperationException("Rollback did not start.");
-            Close();
-        }
-        catch{restoreLabel.Text=updateLabel.Text="تعذر تشغيل الرجوع إلى النسخة السابقة.";}
-    }
-
-    private async Task RollbackAsync(Button rollback)
-    {
-        if(checkingUpdate||controller.IsRunning||controller.IsStarting){
-            restoreLabel.Text=updateLabel.Text="أنه جلسة اللعب والتنزيل الجاري قبل الرجوع إلى 0.5.32.";
-            return;
-        }
-        var choice=MessageBox.Show(this,
-            "سينزّل Dex التحديث الرسمي 0.5.32 ثم يفتح هذه النسخة عند اكتماله. تبقى ملفات نسختك الحالية وإعداداتك ومفاتيحك محفوظة. هل تريد المتابعة؟",
-            "الرجوع إلى Windows 0.5.32",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No,
-            MessageBoxOptions.RightAlign|MessageBoxOptions.RtlReading);
-        if(choice!=MessageBoxResult.Yes)return;
-
-        checkingUpdate=true;
-        rollback.IsEnabled=false;
-        updateButton.IsEnabled=false;
-        using var operation=CancellationTokenSource.CreateLinkedTokenSource(updateCancel.Token);
-        activeUpdateDownload=operation;
-        try{
-            restoreLabel.Text=updateLabel.Text="جارٍ تنزيل حزمة الرجوع الرسمية 0.5.32…";
-            var extracted=await StageUpdateAsync(new GitHubUpdateClient(ArabicRelease.Repository),Windows0532,"تنزيل حزمة الرجوع",operation.Token,restoreLabel);
-            var installer=System.IO.Path.Combine(extracted,"Reading-Fix.ps1");
-            // The verified 0.5.32 archive supplies the payload. Use our installer to authorize this one downgrade.
-            using(var script=typeof(XboxTestWindow).Assembly.GetManifestResourceStream("Dex.Reading-Fix.ps1")
-                ??throw new InvalidOperationException("Rollback installer resource missing."))
-            {
-                using var target=System.IO.File.Create(installer);
-                await script.CopyToAsync(target,operation.Token);
-            }
-            operation.Token.ThrowIfCancellationRequested();
-            if(controller.IsRunning||controller.IsStarting){
-                restoreLabel.Text=updateLabel.Text="أوقف الترجمة قبل تطبيق الرجوع إلى 0.5.32.";
-                return;
-            }
-            RunUpdateInstaller(installer,rollbackTo0532:true);
-        }
-        catch(OperationCanceledException){
-            if(!updateCancel.IsCancellationRequested)restoreLabel.Text=updateLabel.Text="أُلغي تنزيل حزمة الرجوع. يمكنك المحاولة مرة أخرى.";
-        }
-        catch{restoreLabel.Text=updateLabel.Text="تعذر التحقق من حزمة الرجوع أو تشغيل المثبت. النسخة الحالية ما زالت مسجلة.";}
-        finally{
-            activeUpdateDownload=null;
-            checkingUpdate=false;
-            rollback.IsEnabled=true;
-            updateButton.IsEnabled=true;
-        }
+        restoreLabel.Text=updateLabel.Text="النسخة السابقة محفوظة؛ الاستعادة الآمنة من داخل Dex تحتاج حزمة استعادة موقعة بإصدار أعلى. لا تتأثر إعداداتك.";
     }
 
     private void OpenPlayStationPlayer()
@@ -1264,23 +1172,37 @@ public sealed class XboxTestWindow : Window
     }
     private async Task PauseXboxForRecording(){if(xboxPlayer is null){status.Text="إن كان المصدر متصفحًا خارجيًا، أغلق جلسة Remote Play هناك ثم جرّب زر المشاركة. هذا الخيار يحرر البث المدمج فقط.";return;}controller.Stop();controller.StopSourcePreview();controller.ClearLastFrame();await xboxPlayer.PauseForRecordingAsync();xboxPlayer.Close();xboxPlayer=null;status.Text="تحرير Remote Play للتسجيل (تجريبي): جرّب زر المشاركة في Xbox الآن. الترجمة متوقفة لغياب المصدر. للعودة اضغط فتح البث داخل التطبيق ثم ابدأ الترجمة. للتسجيل والترجمة معًا استخدم مصدر كرت التقاط/OBS دون Remote Play.";}
 
-    private void InstallReadyUpdate()
+    private async Task InstallReadyUpdate()
     {
-        if(readyInstaller==null)return;
-        try{RunUpdateInstaller(readyInstaller);}
-        catch{updateLabel.Text="تعذر تشغيل المثبت؛ أعد المحاولة. النسخة الحالية لم تتغير.";}
+        if(checkingUpdate||controller.IsRunning||controller.IsStarting||readyInstaller is not {} pending)return;
+        if(pending.PreviewSelected!=controller.PreviewUpdates){readyInstaller=null;updateButton.Content="فحص التحديث";return;}
+        checkingUpdate=true;updateButton.IsEnabled=true;updateButton.Content="إلغاء التحقق والتثبيت";
+        using var operation=CancellationTokenSource.CreateLinkedTokenSource(updateCancel.Token);activeUpdateDownload=operation;
+        try{
+            // Keep the exact archive locked against writes while it is reverified and extracted.
+            await using var held=new System.IO.FileStream(pending.Zip,System.IO.FileMode.Open,System.IO.FileAccess.Read,System.IO.FileShare.Read);
+            await pending.Client.VerifyArchiveAsync(pending.Release,pending.Zip,operation.Token);
+            var folder=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(pending.Zip)!,"stage-"+Guid.NewGuid().ToString("N"));
+            await Task.Run(()=>GitHubUpdateClient.Extract(pending.Zip,folder),operation.Token);
+            var small=pending.Release.Artifact.Asset.EndsWith("-Update.zip",StringComparison.Ordinal);
+            var installer=System.IO.Path.Combine(folder,small?"Reading-Fix.ps1":"Install.ps1");
+            if(!System.IO.File.Exists(installer))throw new System.IO.InvalidDataException("Signed installer missing.");
+            operation.Token.ThrowIfCancellationRequested();
+            if(!ReferenceEquals(readyInstaller,pending)||pending.PreviewSelected!=controller.PreviewUpdates||controller.IsRunning||controller.IsStarting)return;
+            RunUpdateInstaller(installer);
+        }
+        catch(OperationCanceledException){updateLabel.Text="أُلغي تثبيت التحديث: النسخة الحالية محفوظة.";}
+        catch{readyInstaller=null;updateLabel.Text="تعذر إعادة التحقق من الحزمة الموقعة أو تشغيل المثبت. أعد الفحص؛ النسخة الحالية محفوظة.";}
+        finally{activeUpdateDownload=null;checkingUpdate=false;updateButton.IsEnabled=true;if(readyInstaller==null)updateButton.Content="فحص التحديث";}
     }
 
-    private void RunUpdateInstaller(string installer,bool rollbackTo0532=false)
+    private void RunUpdateInstaller(string installer)
     {
         var process=new System.Diagnostics.ProcessStartInfo("powershell.exe"){UseShellExecute=false};
-        foreach(var argument in new[]{"-NoProfile","-ExecutionPolicy","Bypass","-File",installer})
-            process.ArgumentList.Add(argument);
+        foreach(var argument in new[]{"-NoProfile","-ExecutionPolicy","Bypass","-File",installer})process.ArgumentList.Add(argument);
         if(System.IO.Path.GetFileName(installer)=="Reading-Fix.ps1"){
-            process.ArgumentList.Add("-BasePath");
-            process.ArgumentList.Add(AppContext.BaseDirectory);
+            process.ArgumentList.Add("-BasePath");process.ArgumentList.Add(AppContext.BaseDirectory);
         }
-        if(rollbackTo0532)process.ArgumentList.Add("-RollbackTo0532");
         using var launched=System.Diagnostics.Process.Start(process)??throw new InvalidOperationException("Installer did not start.");
         Close();
     }

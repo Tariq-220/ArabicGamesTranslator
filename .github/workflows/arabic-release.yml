@@ -38,6 +38,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PUBLISH: ${{ inputs.publish || false }}
         run: |
+          # This review branch must not upload a release before the owner key and isolated signer are provisioned.
+          if ('${{ inputs.publish }}' -eq 'true' -or '${{ inputs.prepare_preview }}' -eq 'true') { throw 'Signed OTA review gate: release upload disabled pending owner trust provisioning and signature verification' }
           $info=Get-Content release/version.json -Raw|ConvertFrom-Json
           if($info.repository -ne '${{ github.repository }}'){throw 'Release channel must match this repository'}
           if($info.version -notmatch '^\d+\.\d+\.\d+$'){throw 'Invalid version'}
@@ -114,7 +116,7 @@ jobs:
       - name: Publish Windows application
         shell: pwsh
         run: |
-          dotnet publish windows/src/GameTranslator.App/GameTranslator.App.csproj -c Release -r win-x64 --self-contained true -o publish -p:EnableWindowsTargeting=true
+          dotnet publish windows/src/GameTranslator.App/GameTranslator.App.csproj -c Release -r win-x64 --self-contained true -o publish -p:EnableWindowsTargeting=true -p:DexRequireSignedOta=true
           if($LASTEXITCODE -ne 0){throw 'Windows publish failed'}
           Get-Content native-runtime/windows/*LICENSE*.txt,android/phone/src/main/assets/ps5-native/*LICENSE*.txt|Set-Content publish/Native-LICENSES.txt -Encoding utf8
           if(-not(Test-Path publish/gametranslator_native.dll)){throw 'Native PS5 engine missing from publish'}
