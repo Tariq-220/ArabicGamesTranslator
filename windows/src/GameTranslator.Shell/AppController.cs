@@ -281,6 +281,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         var version = await services.InstallAndroidAppAsync(host, app, onEvent);
         var target = new LgTv("Android TV", host, TvBrand.AndroidTv);
         server.RevokeTizenPairing();
+        server.RetainTemporaryTrustedLegacyLanOnlyFor(target.Host);
         tv = target;
         store.Save(StoreKeys.Tv, target);
         store.Save(StoreKeys.TvAppVersion, version);
@@ -363,6 +364,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         server.RevokeTizenPairing();
         bool lg=brand==TvBrand.Lg;
         if(lg){keeper?.Stop();keeper=null;store.Remove(StoreKeys.TvKey);}
+        server.RetainTemporaryTrustedLegacyLanOnlyFor(host);
         tv=new LgTv(lg?"LG webOS":"Android / Google TV",host,brand,CodePaired:lg);
         store.Save(StoreKeys.Tv,tv);tvAppMissing=false;
         Changed(nameof(Tv),nameof(TvStatusText),nameof(TvTone),nameof(CanInstallTvApp));
@@ -384,6 +386,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         var paired=await server.TizenPairing.PairAsync(code,cancellationToken:token);
         if(paired is null)return null;
         keeper?.Stop();keeper=null;
+        server.RetainTemporaryTrustedLegacyLanOnlyFor(paired.Host);
         tv=new LgTv("Samsung Tizen",paired.Host,TvBrand.Samsung,CodePaired:true);
         store.Save(StoreKeys.Tv,tv);store.Remove(StoreKeys.TvKey);tvAppMissing=false;
         Changed(nameof(Tv),nameof(TvStatusText),nameof(TvTone));server.SendStyle(PresentationStyle);
@@ -405,6 +408,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         if (tv?.Brand != target.Brand || (target.Brand != TvBrand.AndroidTv && tv?.Host != target.Host))
             store.Remove(StoreKeys.TvAppVersion);
         server.RevokeTizenPairing();
+        server.RetainTemporaryTrustedLegacyLanOnlyFor(target.Host);
         tv = target;
         store.Save(StoreKeys.Tv, target);
         if (!string.IsNullOrEmpty(pairing.Key))
@@ -556,6 +560,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             var version = await services.InstallAndroidAppAsync(host, bundled, e => post(() => InstallEvent(e)));
             // TV'nin adresi bundan sonra sürüm denetimi için kullanılır.
             var located = target with { Host = host };
+            server.RetainTemporaryTrustedLegacyLanOnlyFor(located.Host);
             tv = located;
             store.Save(StoreKeys.Tv, located);
             store.Save(StoreKeys.TvAppVersion, version);
@@ -664,6 +669,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     /// <summary>TV ağda yeni bir adreste bulundu.</summary>
     public void TvMoved(LgTv moved)
     {
+        server.RetainTemporaryTrustedLegacyLanOnlyFor(moved.Host);
         tv = moved;
         store.Save(StoreKeys.Tv, moved);
         Changed(nameof(Tv));
@@ -915,6 +921,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         foreach (var key in new[] { StoreKeys.AccountId, StoreKeys.Console, StoreKeys.Tv, StoreKeys.TvKey, StoreKeys.TvDevKey, StoreKeys.TvAppVersion }) store.Remove(key);
         accountId = null;
         console = null;
+        server.RevokeTemporaryTrustedLegacyLan();
         tv = null;
         tvAppMissing = false;
         TvApp = TvAppState.Unknown;

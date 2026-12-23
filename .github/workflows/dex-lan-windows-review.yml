@@ -1,0 +1,27 @@
+name: Merged Windows LAN source gate (no package)
+on:
+  push:
+    branches: [review/dex-windows-lan-merge]
+    paths: ['windows/**', '.github/workflows/dex-lan-windows-review.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: '10.0.x'
+      - name: Compile actual merged WPF controls with OTA trust pin (no package)
+        run: dotnet build windows/src/GameTranslator.App/GameTranslator.App.csproj -c Release -p:EnableWindowsTargeting=true -p:DexRequireSignedOta=true
+      - name: Exact real LAN, existing loopback and lifecycle tests
+        run: |
+          dotnet test windows/tests/GameTranslator.Core.Tests/GameTranslator.Core.Tests.csproj -c Release --filter "FullyQualifiedName~LegacyLanLeaseTests|FullyQualifiedName~SecureLanTransportTests|FullyQualifiedName~SubtitleServerTests"
+          if ($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}
+          dotnet test windows/tests/GameTranslator.Shell.Tests/GameTranslator.Shell.Tests.csproj -c Release
+          if ($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}

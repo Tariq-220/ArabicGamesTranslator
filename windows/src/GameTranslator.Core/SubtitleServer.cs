@@ -97,6 +97,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
         /// <summary>OBS katmanı gibi TV olmayan izleyici: olayları alır ama "TV bağlı" sayısına katılmaz.</summary>
         public bool Viewer { get; } = viewer;
         public Stream Stream { get; } = tcp.GetStream();
+        public IPAddress Peer { get; } = ((IPEndPoint)tcp.Client.RemoteEndPoint!).Address;
         /// <summary>Aynı bağlantıya iki yazma iç içe geçmesin.</summary>
         public SemaphoreSlim WriteLock { get; } = new(1, 1);
     }
@@ -120,6 +121,81 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     private TcpListener? listener;
     private int activeRequests;
     private Timer? pingTimer;
+    private Timer? legacyExpiry;
+    private readonly LegacyLanLease legacyLan = new();
+    private readonly object secureModeGate=new();
+    private SecureLanServer? secureReceiver;
+    private bool secureCleanupFailed;
+    public SecureLanServer? SecureReceiver=>Volatile.Read(ref secureReceiver);
+    // Source-only entry point reserved for the matching native v2 receiver and local
+    // confirmation UI. It does not activate from saved addresses or discovery.
+    public SecureLanServer StartSecureReceiver(string exactPrivateLocalAddress)
+    {
+        lock(secureModeGate)
+        {
+            if(secureReceiver is not null)throw new InvalidOperationException("Secure receiver already running.");
+            if(secureCleanupFailed)throw new InvalidOperationException("A previous temporary TLS identity could not be cleaned up.");
+            RevokeTemporaryTrustedLegacyLan();
+            var secure=new SecureLanServer(exactPrivateLocalAddress,SecureSnapshot);
+            secure.Changed+=NotifySecureClientsChanged;
+            Volatile.Write(ref secureReceiver,secure);return secure;
+        }
+    }
+    public bool StopSecureReceiver()
+    {
+        bool stopped=false;
+        lock(secureModeGate)
+        {
+            var previous=Interlocked.Exchange(ref secureReceiver,null);
+            if(previous is not null){stopped=true;previous.Changed-=NotifySecureClientsChanged;previous.Dispose();if(!previous.CleanupSucceeded)secureCleanupFailed=true;}
+        }
+        if(stopped)NotifySecureClientsChanged();
+        return !secureCleanupFailed;
+    }
+    private void NotifySecureClientsChanged()=>ClientsChanged?.Invoke(ConnectedClients);
+    private string SecureSnapshot()
+    {
+        var output=new StringBuilder(PingFrame);
+        lock(gate)
+        {
+            if(lastStyle is {} style)output.Append(StyleFrame(style));
+            foreach(var item in latestAreas.Values)
+            {
+                long remaining=item.Until-Environment.TickCount64;
+                if(remaining>0)output.Append(AreaFrame(item.Caption with{DurationMs=(int)remaining}));
+            }
+        }
+        return output.ToString();
+    }
+    // Called only by a local UI that has explicitly warned about unencrypted LAN access.
+    public bool EnableTemporaryTrustedLegacyLan(string exactPeer)
+    {
+        lock(secureModeGate)
+        {
+            if(secureCleanupFailed||secureReceiver is not null || !legacyLan.Grant(exactPeer)) return false;
+            CloseUnauthorizedLegacyClients();
+            return true;
+        }
+    }
+    public void RetainTemporaryTrustedLegacyLanOnlyFor(string exactPeer)
+    {
+        legacyLan.RetainOnly(exactPeer);
+        CloseUnauthorizedLegacyClients();
+    }
+    public void RevokeTemporaryTrustedLegacyLan()
+    {
+        legacyLan.Revoke();
+        CloseUnauthorizedLegacyClients();
+    }
+    private void CloseUnauthorizedLegacyClients()
+    {
+        List<Client> revoked;
+        lock(gate) revoked = [..clients.Where(c => !legacyLan.Allows(c.Peer))];
+        foreach(var client in revoked) Remove(client);
+    }
+    private static string LegacyCors(TcpClient tcp) =>
+        tcp.Client.RemoteEndPoint is IPEndPoint peer && !LegacyLanLease.IsLoopback(peer.Address)
+        ? "Access-Control-Allow-Origin: null\r\n" : "";
     private LanDiscoveryResponder? lanDiscovery;
     private SubtitleStyle? lastStyle;
     private readonly Dictionary<string,(AreaCaption Caption,long Until)> latestAreas=new(StringComparer.Ordinal);
@@ -141,14 +217,19 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     public bool SendsToTv { get; set; } = true;
 
     /// <summary>Son bağlanan veya /hello sorgulayan istemcinin IP adresi (TV adresi).</summary>
-    public string? LastClientAddress { get; private set; }
+    private string? lastLegacyClientAddress;
+    public string? LastClientAddress
+    {
+        get {var secure=SecureReceiver;return secure is null?lastLegacyClientAddress:secure.LastPeerAddress;}
+        private set=>lastLegacyClientAddress=value;
+    }
 
     public int ConnectedClients
     {
         get { lock (gate) return TvCount(); }
     }
 
-    private int TvCount() => clients.Count(c => !c.Viewer);
+    private int TvCount() => clients.Count(c => !c.Viewer)+(SecureReceiver?.ConnectedPeers??0);
 
     /// <summary>OBS'de "Tarayıcı kaynağı" olarak eklenen altyazı katmanı (<c>GET /obs</c>; Mac ile aynı dosya).</summary>
     public static byte[] ObsOverlay { get; } = LoadObsOverlay();
@@ -166,11 +247,13 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     public Task<int> StartAsync()
     {
         var listener = new TcpListener(IPAddress.Any, port);
+        listener.Server.ExclusiveAddressUse = true;
         listener.Start();
         this.listener = listener;
         _ = AcceptLoop(listener);
         var every = pingInterval ?? TimeSpan.FromSeconds(15);
         pingTimer = new Timer(_ => Broadcast(PingFrame), null, every, every);
+        legacyExpiry = new Timer(_ => CloseUnauthorizedLegacyClients(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
         int actualPort=((IPEndPoint)listener.LocalEndpoint).Port;
         lanDiscovery=LanDiscoveryResponder.TryStart(actualPort);
         return Task.FromResult(actualPort);
@@ -178,6 +261,9 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
 
     public void Stop()
     {
+        StopSecureReceiver();
+        legacyExpiry?.Dispose(); legacyExpiry = null;
+        legacyLan.Revoke();
         TizenPairing.Stop();
         lanDiscovery?.Dispose();lanDiscovery=null;
         pingTimer?.Dispose();
@@ -298,7 +384,8 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
             speechPaths.Enqueue(path);
             while (speechPaths.Count > 16) files.Remove(speechPaths.Dequeue());
         }
-        Broadcast(Frame("speech", new SortedDictionary<string, object> { ["duration"] = durationMs, ["url"] = path }));
+        Broadcast(Frame("speech", new SortedDictionary<string, object> { ["duration"] = durationMs, ["url"] = path }),secure:false);
+        Volatile.Read(ref secureReceiver)?.PublishSpeech(wav,durationMs);
     }
 
     /// <summary>TV'de çalan dublajı durdurur.</summary>
@@ -338,13 +425,20 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
             }
             var requestLine=headers.Split("\r\n")[0];
             var parts = requestLine?.Split(' ') ?? [];
-            var method = parts.Length > 0 ? parts[0] : "";
+            if (parts.Length != 3 || parts[2] is not ("HTTP/1.1" or "HTTP/1.0")) { await RespondAndClose(tcp,"403 Forbidden"); return; }
+            var method = parts[0];
             var target = parts.Length > 1 ? parts[1] : "";
             var path = target.Split('?')[0];
+            // Every non-discovery GET/POST/OPTIONS, including dynamic files and Tizen
+            // endpoints, must pass this gate before any route can return data.
+            if (!legacyLan.AllowsRequest(peer.Address, headers, method, target))
+            {
+                await RespondAndClose(tcp,"403 Forbidden"); return;
+            }
 
             if (method == "OPTIONS")
             {
-                var optionsHead = "HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: *\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n";
+                var optionsHead = "HTTP/1.1 204 No Content\r\n"+LegacyCors(tcp)+"Access-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n";
                 await tcp.GetStream().WriteAsync(Encoding.ASCII.GetBytes(optionsHead));
                 tcp.Dispose();
             }
@@ -380,7 +474,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
             // TV uygulaması ağdaki bilgisayarı bu yanıtla tanır (Android TV hem gametranslator hem couchsubs arar).
             else if (method == "GET" && path == "/hello")
             {
-                if (tcp.Client.RemoteEndPoint is IPEndPoint ep && ep.Address.ToString() is { } ip && ip != "127.0.0.1" && ip != "::1")
+                if (tcp.Client.RemoteEndPoint is IPEndPoint ep && legacyLan.Allows(ep.Address) && !LegacyLanLease.IsLoopback(ep.Address) && ep.Address.ToString() is { } ip)
                 {
                     LastClientAddress = ip;
                 }
@@ -407,6 +501,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
             var count = await stream.ReadAsync(buffer,timeout.Token);
             if (count == 0) return null;
             head.Write(buffer, 0, count);
+            if(head.Length>16384)return null;
             var text = Encoding.ASCII.GetString(head.GetBuffer(), 0, (int)head.Length);
             var end = text.IndexOf("\r\n\r\n", StringComparison.Ordinal);
             if (end >= 0) return text[..end];
@@ -421,7 +516,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
 
     private static async Task RespondAndClose(TcpClient tcp, byte[] data, string type)
     {
-        var head = $"HTTP/1.1 200 OK\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: *\r\nContent-Type: {type}\r\nCache-Control: no-cache\r\n" +
+        var head = $"HTTP/1.1 200 OK\r\n{LegacyCors(tcp)}Content-Type: {type}\r\nCache-Control: no-store\r\n" +
                    $"Content-Length: {data.Length}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n";
         var stream = tcp.GetStream();
         await stream.WriteAsync(Encoding.ASCII.GetBytes(head));
@@ -432,7 +527,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     private static async Task RespondAndClose(TcpClient tcp, string status, string body = "")
     {
         var bodyBytes = Encoding.UTF8.GetBytes(body);
-        var head = $"HTTP/1.1 {status}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: *\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {bodyBytes.Length}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n";
+        var head = $"HTTP/1.1 {status}\r\n{LegacyCors(tcp)}Content-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\nContent-Length: {bodyBytes.Length}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n";
         var stream = tcp.GetStream();
         await stream.WriteAsync(Encoding.ASCII.GetBytes(head));
         if (bodyBytes.Length > 0)
@@ -473,9 +568,8 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
             .Append("Content-Type: text/event-stream; charset=utf-8\r\n")
             .Append("Cache-Control: no-cache, no-transform\r\n")
             .Append("Connection: keep-alive\r\n")
-            .Append("Access-Control-Allow-Origin: *\r\n")
-            .Append("Access-Control-Allow-Methods: GET, OPTIONS\r\n")
-            .Append("Access-Control-Allow-Headers: *\r\n\r\n")
+            .Append(LegacyCors(tcp))
+            .Append("X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n\r\n")
             .Append("retry: 2000\n\n")
             .Append(": ping\n\n");
         var client = new Client(tcp, viewer,tizenToken);
@@ -492,7 +586,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
                 var remaining=item.Until-Environment.TickCount64;
                 if(remaining>0)head.Append(AreaFrame(item.Caption with{DurationMs=(int)remaining}));
             }
-            if(tizenToken is not null&&!TizenPairing.IsPaired(tizenToken)){client.Tcp.Dispose();return;}
+            if (!legacyLan.Allows(client.Peer) || tizenToken is not null && !TizenPairing.IsPaired(tizenToken)) { client.Tcp.Dispose(); return; }
             clients.Add(client);
             count = TvCount();
         }
@@ -529,20 +623,22 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     /// Gönderim hatası alan bağlantı kopmuş sayılır ve listeden çıkarılır. <paramref name="subtitle"/>: altyazı olayı;
     /// altyazı TV'ye gitmiyorsa yalnız izleyiciler (OBS) alır. Dublaj sesi ve ping her zaman herkese gider.
     /// </summary>
-    private void Broadcast(string frame, bool subtitle = false)
+    private void Broadcast(string frame, bool subtitle = false, bool secure = true)
     {
         List<Client> targets;
         var toTvs = !subtitle || SendsToTv;
         lock (gate) targets = [.. clients.Where(c => toTvs || c.Viewer)];
         foreach (var client in targets)
             _ = Write(client, frame).ContinueWith(t => Remove(client), TaskContinuationOptions.OnlyOnFaulted);
+        if(secure&&toTvs)Volatile.Read(ref secureReceiver)?.Publish(frame);
     }
 
-    private static async Task Write(Client client, string text)
+    private async Task Write(Client client, string text)
     {
         await client.WriteLock.WaitAsync();
         try
         {
+            if (!legacyLan.Allows(client.Peer)) { Remove(client); return; }
             await client.Stream.WriteAsync(Encoding.UTF8.GetBytes(text));
             await client.Stream.FlushAsync();
         }

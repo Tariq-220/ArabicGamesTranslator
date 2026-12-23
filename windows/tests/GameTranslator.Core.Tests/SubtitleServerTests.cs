@@ -38,7 +38,7 @@ public class SubtitleServerTests
 
         using var response = await Http.GetAsync($"http://127.0.0.1:{port}/events", HttpCompletionOption.ResponseHeadersRead);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("*", response.Headers.GetValues("Access-Control-Allow-Origin").Single());
+        Assert.False(response.Headers.Contains("Access-Control-Allow-Origin")); // OBS/native loopback never grants cross-origin reads
         Assert.StartsWith("text/event-stream", response.Content.Headers.ContentType?.ToString());
 
         await WaitUntil(() => server.ConnectedClients == 1);
