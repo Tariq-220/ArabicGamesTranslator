@@ -133,7 +133,8 @@ public class FirewallRunningTests
         store.Save(StoreKeys.Tv, new LgTv("LG TV", "127.0.0.1"));
         store.Save(StoreKeys.TvKey, "tv-key");
         var clock = new Clock();
-        var controller = AppControllerTests.Make(services, store);
+        // Each fixture owns an ephemeral port; production keeps its default 8787.
+        var controller = AppControllerTests.Make(services, store,serverPort:0);
         controller.Clock = () => clock.Now;
         await controller.StartAsync();
         return (controller, services, firewall, clock);
@@ -152,15 +153,34 @@ public class FirewallRunningTests
     /// TV uygulamasının yerine sunucuya bağlanır.
     private static async Task<HttpResponseMessage> ConnectTv(AppController controller)
     {
-        var response = await Http.GetAsync($"http://127.0.0.1:{controller.ServerPort}/events", HttpCompletionOption.ResponseHeadersRead);
-        await WaitUntil(() => controller.TvClients == 1);
-        return response;
+        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var response = await Http.GetAsync($"http://127.0.0.1:{controller.ServerPort}/events", HttpCompletionOption.ResponseHeadersRead,timeout.Token);
+        try { response.EnsureSuccessStatusCode(); await WaitUntil(() => controller.TvClients == 1); return response; }
+        catch { response.Dispose(); throw; }
+    }
+
+    [Fact]
+    public async Task ConcurrentStartupOwnsOneListenerPerController()
+    {
+        var controllers=await Task.WhenAll(Enumerable.Range(0,6).Select(_=>Task.Run(()=>Running())));
+        try {
+            Assert.Equal(controllers.Length,controllers.Select(x=>x.Controller.ServerPort).Distinct().Count());
+            await Task.WhenAll(controllers.Select(async item=>{
+                var controller=item.Controller; int port=controller.ServerPort;
+                await Task.WhenAll(Enumerable.Range(0,8).Select(_=>controller.ListenForSavedScreenAsync()));
+                Assert.Equal(port,controller.ServerPort);
+                using var tv=await ConnectTv(controller);
+                Assert.Equal(1,controller.Server.ConnectedClients);
+                Assert.Equal(1,controller.TvClients);
+            }));
+        } finally { foreach(var item in controllers)item.Controller.Dispose(); }
     }
 
     [Fact]
     public async Task ReconnectingPs5OffersFirewallAfterTwentySeconds()
     {
         var (controller, services, _, clock) = await Running();
+        using var lifetime=controller;
         using var tv = await ConnectTv(controller);
         services.Streams[0].Emit(SessionState.Disconnected(DisconnectKind.Network));
         clock.Advance(19);
@@ -176,6 +196,7 @@ public class FirewallRunningTests
     public async Task CardDisappearsWhenPs5AndTvConnect()
     {
         var (controller, services, _, clock) = await Running();
+        using var lifetime=controller;
         using var tv = await ConnectTv(controller);
         services.Streams[0].Emit(SessionState.Connecting);
         clock.Advance(30);
@@ -191,6 +212,7 @@ public class FirewallRunningTests
     public async Task TvWaitingOffersFirewallAfterSixtySeconds()
     {
         var (controller, services, _, clock) = await Running();
+        using var lifetime=controller;
         services.Streams[0].Emit(SessionState.Streaming);
         clock.Advance(50);
         await controller.CheckConnectionsAsync();
@@ -206,6 +228,7 @@ public class FirewallRunningTests
     public async Task AsleepPs5OffersNothing()
     {
         var (controller, services, firewall, clock) = await Running();
+        using var lifetime=controller;
         using var tv = await ConnectTv(controller);
         services.Streams[0].Emit(SessionState.Disconnected(DisconnectKind.ConsoleAsleep));
         clock.Advance(120);
@@ -219,6 +242,7 @@ public class FirewallRunningTests
     public async Task ExistingRuleOffersNothingAndIsCheckedOnce()
     {
         var (controller, _, firewall, clock) = await Running(rule: true);
+        using var lifetime=controller;
         clock.Advance(120);
         await controller.CheckConnectionsAsync();
         await controller.CheckConnectionsAsync();
@@ -231,6 +255,7 @@ public class FirewallRunningTests
     public async Task AllowingReconnectsPs5AndTv()
     {
         var (controller, services, _, clock) = await Running();
+        using var lifetime=controller;
         clock.Advance(61);
         await controller.CheckConnectionsAsync();
         Assert.Equal(FirewallPrompt.Offer, controller.FirewallPrompt);
@@ -249,6 +274,7 @@ public class FirewallRunningTests
     public async Task StoppingHidesTheCard()
     {
         var (controller, _, _, clock) = await Running();
+        using var lifetime=controller;
         clock.Advance(61);
         await controller.CheckConnectionsAsync();
         Assert.Equal(FirewallPrompt.Offer, controller.FirewallPrompt);

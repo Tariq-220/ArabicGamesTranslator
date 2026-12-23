@@ -55,8 +55,10 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private string? modelError;
     private Task? modelDownload;
 
-    private SubtitleServer server = new(DefaultServerPort);
+    private SubtitleServer server;
+    private readonly SemaphoreSlim serverStartGate = new(1,1);
     private bool serverStarted;
+    private volatile bool serverDisposed;
     private IStreamSession? session;
     private IStreamSession? previewSession;
     private IKeeper? keeper;
@@ -78,8 +80,9 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public AppController(IAppServices services, IAppStore store, ISettingsStore settingsStore, ISleepGuard sleep, Localizer text, Action<Action> post)
+    public AppController(IAppServices services, IAppStore store, ISettingsStore settingsStore, ISleepGuard sleep, Localizer text, Action<Action> post, int serverPort = DefaultServerPort)
     {
+        server = new SubtitleServer(serverPort);
         this.services = services;
         this.store = store;
         this.settingsStore = settingsStore;
@@ -1086,9 +1089,12 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
 
     public void Dispose()
     {
-        StopSourcePreview();
-        Stop();
-        server.Dispose();
+        // Serialize with the constructor/startup listener. No background start may outlive disposal.
+        serverStartGate.Wait();
+        try { if (serverDisposed) return; serverDisposed=true; }
+        finally { serverStartGate.Release(); }
+        try { StopSourcePreview(); Stop(); }
+        finally { server.ClientsChanged -= OnClientsChanged; server.Dispose(); }
     }
 
     // --- İç işleyiş ---
@@ -1602,25 +1608,36 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
 
     private async Task StartServerAsync()
     {
-        if (serverStarted) return;
+        // The constructor starts listening in the background; Start/Listen/Pair can
+        // enter concurrently. One gate owns the server, fallback and published port.
+        await serverStartGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            ServerPort = await server.StartAsync();
+            ObjectDisposedException.ThrowIf(serverDisposed, this);
+            if (serverStarted) return;
+            try
+            {
+                ServerPort = await server.StartAsync().ConfigureAwait(false);
+            }
+            catch (SocketException)
+            {
+                // If the fixed port is occupied, choose one free port and retain a single listener.
+                server.ClientsChanged -= OnClientsChanged;
+                server.Dispose();
+                server = new SubtitleServer(0){TvPresentationEnabled=!DesktopOnly};
+                server.ClientsChanged += OnClientsChanged;
+                server.CoverRequested+=box=>post(()=>LiveCoverShown?.Invoke(box));
+                ConfigureTizenPersistence();
+                ServerPort = await server.StartAsync().ConfigureAwait(false);
+            }
+            serverStarted = true;
         }
-        catch (SocketException)
-        {
-            // 8787 başka bir uygulamada; TV'ye adres her seferinde bildirildiği için herhangi bir boş port olur.
-            server.ClientsChanged -= OnClientsChanged;
-            server = new SubtitleServer(0){TvPresentationEnabled=!DesktopOnly};
-            server.ClientsChanged += OnClientsChanged;
-            ConfigureTizenPersistence();
-            ServerPort = await server.StartAsync();
-        }
-        serverStarted = true;
+        finally { serverStartGate.Release(); }
     }
 
     private void OnClientsChanged(int count) => post(() =>
     {
+        if(serverDisposed)return;
         TvClients = count;
         UpdateTroubleClocks();
     });
