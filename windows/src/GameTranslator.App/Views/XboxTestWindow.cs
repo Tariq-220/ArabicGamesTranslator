@@ -1793,7 +1793,7 @@ public sealed class XboxTestWindow : Window
         }));
         panel.Children.Add(Button("إلغاء الرمز الجاري",()=>{expiry.Stop();ClearOffer();status.Text="أُلغي الرمز."; }));
         panel.Children.Add(Button("إلغاء ربط عنوان الشاشة",()=>{expiry.Stop();ClearOffer();controller.Server.SecureReceiver?.RevokeSelectedPeer(address.Text.Trim());status.Text="تم إلغاء ربط العنوان وإغلاق اتصاله."; }));
-        panel.Children.Add(Button("إيقاف الربط الآمن بالكامل",()=>{expiry.Stop();ClearOffer();controller.Server.StopSecureReceiver();status.Text="تم فصل الشاشات الآمنة. لم يُفعّل الاتصال القديم.";}));
+        panel.Children.Add(Button("إيقاف الربط الآمن بالكامل",()=>{expiry.Stop();ClearOffer();bool cleaned=controller.Server.StopSecureReceiver();status.Text=cleaned?"تم فصل الشاشات الآمنة. لم يُفعّل الاتصال القديم.":"توقف الاتصال، لكن تعذر تأكيد تنظيف مفتاح الجلسة المؤقت. أعد تشغيل التطبيق وأبلغنا دون مشاركة أي رمز.";}));
         var dialog=new Window{Title="ربط Dex الآمن",Owner=this,Width=590,Height=680,Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},Background=Background,Foreground=Foreground,FlowDirection=FlowDirection.RightToLeft};
         dialog.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("/GameTranslator;component/Theme/ArabicTestStyles.xaml",UriKind.Relative)});
         dialog.Closed+=(_,_)=>{closed=true;expiry.Stop();ClearOffer();};

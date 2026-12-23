@@ -44,10 +44,10 @@ public final class TvSecureLanModeTest {
    MainActivity a=c.get();assertFalse(legacy(a));assertNull(field(a,"connection"));
    AtomicBoolean accepted=new AtomicBoolean();Method confirm=MainActivity.class.getDeclaredMethod("confirmLegacy",Runnable.class);confirm.setAccessible(true);
    confirm.invoke(a,(Runnable)()->accepted.set(true));
-   AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();assertNotNull(dialog);dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+   AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();assertNotNull(dialog);dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();Shadows.shadowOf(Looper.getMainLooper()).idle();
    assertFalse(accepted.get());assertFalse(legacy(a));
    confirm.invoke(a,(Runnable)()->accepted.set(true));dialog=ShadowAlertDialog.getLatestAlertDialog();
-   dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+   dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();Shadows.shadowOf(Looper.getMainLooper()).idle();
    assertTrue(accepted.get());assertTrue(legacy(a));assertEquals(false,a.getPreferences(0).getBoolean("secureLanV2",true));
    Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(31));
    assertFalse(legacy(a));assertNull(field(a,"connection"));assertNull(field(a,"pollTask"));

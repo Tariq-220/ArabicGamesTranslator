@@ -11,7 +11,9 @@ using System.Threading.Channels;
 namespace GameTranslator.Core;
 
 /// <summary>Separate native-only secure LAN listener. Never dispatches V1 HTTP paths.
-/// A fresh ephemeral TLS identity is used each start; re-enrollment is required after restart.
+/// A fresh TLS identity is used each start; re-enrollment is required after restart.
+/// Windows Schannel needs a temporary OS-backed current-user key container; it is
+/// not a persisted identity, not added to the trust store, and never written as a PFX file.
 /// The local UI must display the exact certificate pin and one-time secret out of band.
 /// The caller must never put enrollment material into a URL, clipboard history or diagnostic log.</summary>
 public sealed class SecureLanServer : IDisposable
@@ -22,6 +24,9 @@ public sealed class SecureLanServer : IDisposable
     private readonly IPAddress localIp;
     private readonly X509Certificate2 certificate;
     private readonly ECDsa signingKey;
+    private readonly string? windowsKeyName;
+    private readonly CngProvider? windowsKeyProvider;
+    public bool CleanupSucceeded {get;private set;}=true;
     private readonly TcpListener listener;
     private readonly Timer sweep;
     private readonly Func<string> snapshot;
@@ -39,6 +44,7 @@ public sealed class SecureLanServer : IDisposable
     public int ConnectedPeers=>Volatile.Read(ref connected);
     public string? LastPeerAddress=>Volatile.Read(ref lastPeer);
     public event Action? Changed;
+    internal Action<string>? TransportDiagnostic {get;set;} // safe type/HResult; tests only, no raw request/secret
     private void UpdateConnectedLocked()
     {
         Volatile.Write(ref connected,live.Count);
@@ -100,11 +106,39 @@ public sealed class SecureLanServer : IDisposable
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false,false,0,true));
         request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature,true));
         request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection{new Oid("1.3.6.1.5.5.7.3.1")},true));
-        certificate=request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5),DateTimeOffset.UtcNow.AddHours(25));
+        var generated=request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5),DateTimeOffset.UtcNow.AddHours(25));
+        if(OperatingSystem.IsWindows())
+        {
+            // Schannel's TLS handshake occurs outside our process and cannot use an
+            // ephemeral CNG certificate private key. Import into the current-user
+            // OS key container WITHOUT PersistKeySet/MachineKeySet/Exportable.
+            // Only an encrypted PFX byte array exists transiently in memory; disposing
+            // the imported certificate releases this temporary key. No cert trust install.
+            byte[] secret=RandomNumberGenerator.GetBytes(32);byte[]? pfx=null;
+            try
+            {
+                string password=Convert.ToBase64String(secret);
+                pfx=generated.Export(X509ContentType.Pkcs12,password);
+                certificate=X509CertificateLoader.LoadPkcs12(pfx,password,X509KeyStorageFlags.UserKeySet);
+                if(!certificate.HasPrivateKey||!certificate.RawData.AsSpan().SequenceEqual(generated.RawData))
+                {certificate.Dispose();throw new CryptographicException("Temporary TLS key import changed identity.");}
+                using var imported=certificate.GetECDsaPrivateKey();
+                if(imported is not ECDsaCng cng||cng.Key.IsEphemeral||cng.Key.IsMachineKey||string.IsNullOrEmpty(cng.Key.KeyName))
+                {certificate.Dispose();throw new CryptographicException("Expected isolated temporary current-user TLS key.");}
+                windowsKeyName=cng.Key.KeyName;windowsKeyProvider=cng.Key.Provider;
+            }
+            catch{signingKey.Dispose();throw;}
+            finally
+            {
+                generated.Dispose();CryptographicOperations.ZeroMemory(secret);
+                if(pfx is not null)CryptographicOperations.ZeroMemory(pfx);
+            }
+        }
+        else certificate=generated;
         CertificateSha256=Convert.ToHexStringLower(SHA256.HashData(certificate.RawData));
         listener=new TcpListener(localIp,0);
         listener.Server.ExclusiveAddressUse=true;
-        try{listener.Start();}catch{certificate.Dispose();signingKey.Dispose();throw;}
+        try{listener.Start();}catch{certificate.Dispose();DeleteOwnedWindowsKey();signingKey.Dispose();throw;}
         Port=((IPEndPoint)listener.LocalEndpoint).Port;
         sweep=new Timer(_=>Sweep(),null,1000,1000);
         _=AcceptLoop();
@@ -204,7 +238,13 @@ public sealed class SecureLanServer : IDisposable
             if(sound is null||!sessions.IsActive(id,peer,true)){await Forbidden(tls,budget.Token);return;}
             await Respond(tls,"200 OK","audio/wav",sound,budget.Token);
         }
-        catch{/* no credentials, raw request, or private network details in diagnostics */}
+        catch(Exception error)
+        {
+            // Opt-in test fixture only; never log raw exception text, request data, addresses,
+            // certificates, tokens or proofs. HResult is sufficient for platform TLS diagnosis.
+            TransportDiagnostic?.Invoke(error.GetType().Name+" 0x"+error.HResult.ToString("x8")+
+                (error.InnerException is {} inner?" / "+inner.GetType().Name+" 0x"+inner.HResult.ToString("x8"):""));
+        }
         finally{lock(gate){connections.Remove(tcp);activeTransfers.Remove(tcp);}tcp.Dispose();}
     }
     private LanV2Sessions.Issued? Redeem(string peer,string? device,string? supplied)
@@ -340,6 +380,36 @@ public sealed class SecureLanServer : IDisposable
             foreach(var item in peerIds.ToArray())if(!sessions.IsActive(item.Value,item.Key,true))RevokeLocked(item.Value);
         }
     }
+    /// <summary>Test-only cleanup probe. Captures the exact temporary CNG container
+    /// metadata, never the key bytes, and checks only that container in current-user scope.</summary>
+    internal Func<bool>? CaptureWindowsTemporaryKeyProbe()
+    {
+        if(!OperatingSystem.IsWindows()||windowsKeyName is not {} name||windowsKeyProvider is not {} provider)return null;
+        return WindowsProbe(name,provider);
+    }
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static Func<bool> WindowsProbe(string name,CngProvider provider)=>()=>CngKey.Exists(name,provider,CngKeyOpenOptions.None);
+    private void DeleteOwnedWindowsKey()
+    {
+        if(!OperatingSystem.IsWindows()||windowsKeyName is not {} name||windowsKeyProvider is not {} provider)return;
+        try
+        {
+            // Normally certificate.Dispose deletes the non-PersistKeySet container.
+            // If Schannel retained it, delete only this listener's captured exact
+            // current-user container, never enumerate or delete other certificates.
+            if(CngKey.Exists(name,provider,CngKeyOpenOptions.None))
+            {
+                using var owned=CngKey.Open(name,provider,CngKeyOpenOptions.None);owned.Delete();
+            }
+            CleanupSucceeded=!CngKey.Exists(name,provider,CngKeyOpenOptions.None);
+        }
+        catch(CryptographicException)
+        {
+            try{CleanupSucceeded=!CngKey.Exists(name,provider,CngKeyOpenOptions.None);}catch{CleanupSucceeded=false;}
+        }
+        catch{CleanupSucceeded=false;}
+        if(!CleanupSucceeded)TransportDiagnostic?.Invoke("Temporary current-user TLS key cleanup failed");
+    }
     public void Dispose()
     {
         lock(gate)
@@ -348,7 +418,7 @@ public sealed class SecureLanServer : IDisposable
             foreach(var item in pending.Values)CryptographicOperations.ZeroMemory(item.Token);
             pending.Clear();peerIds.Clear();foreach(var s in live.Values)s.Close();live.Clear();UpdateConnectedLocked();
             foreach(var tcp in connections)tcp.Dispose();connections.Clear();activeTransfers.Clear();audio.Clear();audioOrder.Clear();
-            certificate.Dispose();signingKey.Dispose();
+            certificate.Dispose();DeleteOwnedWindowsKey();signingKey.Dispose();
         }
     }
 }

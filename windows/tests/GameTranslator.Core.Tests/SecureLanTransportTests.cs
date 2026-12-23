@@ -10,10 +10,13 @@ using System.Text;
 using System.Text.Json;
 using GameTranslator.Core;
 using Xunit;
+using Xunit.Abstractions;
 namespace GameTranslator.Core.Tests;
 
 public sealed class SecureLanTransportTests
 {
+    private readonly ITestOutputHelper output;
+    public SecureLanTransportTests(ITestOutputHelper output)=>this.output=output;
     private static IPAddress PrivateInterface() =>
         NetworkInterface.GetAllNetworkInterfaces().Where(n=>n.OperationalStatus==OperationalStatus.Up)
             .SelectMany(n=>n.GetIPProperties().UnicastAddresses).Select(a=>a.Address)
@@ -41,18 +44,55 @@ public sealed class SecureLanTransportTests
         return doc.RootElement.GetProperty("nonce").GetString()!;
     }
     [Fact]
+    public void TemporaryWindowsIdentityIsNotInTrustStoresAndExactOwnedKeyIsDeletedOnDispose()
+    {
+        if(!OperatingSystem.IsWindows())return; // Windows-only condition; Linux interop is separate.
+        var ip=PrivateInterface();using var sender=new SubtitleServer(0);
+        var before=StoreSnapshot();
+        var secure=sender.StartSecureReceiver(ip.ToString());
+        string pin=secure.CertificateSha256;
+        var probe=secure.CaptureWindowsTemporaryKeyProbe();Assert.NotNull(probe);Assert.True(probe!());
+        Assert.Equal(before,StoreSnapshot());
+        Assert.DoesNotContain(StoreSnapshot(),entry=>entry.EndsWith(":"+pin,StringComparison.Ordinal));
+        Assert.True(sender.StopSecureReceiver());
+        Assert.True(secure.CleanupSucceeded);
+        Assert.False(probe!()); // actual current-user CNG container is no longer present
+        Assert.Equal(before,StoreSnapshot());
+        Assert.DoesNotContain(StoreSnapshot(),entry=>entry.EndsWith(":"+pin,StringComparison.Ordinal));
+    }
+    private static string[] StoreSnapshot()
+    {
+        var fingerprints=new List<string>();
+        foreach(StoreLocation location in new[]{StoreLocation.CurrentUser,StoreLocation.LocalMachine})
+        foreach(StoreName name in new[]{StoreName.My,StoreName.Root,StoreName.TrustedPeople,StoreName.CertificateAuthority})
+        {
+            using var store=new X509Store(name,location);
+            try{store.Open(OpenFlags.ReadOnly|OpenFlags.OpenExistingOnly);}
+            catch(CryptographicException) when(name is StoreName.TrustedPeople or StoreName.CertificateAuthority)
+            {fingerprints.Add(location+"/"+name+":unavailable");continue;}
+            foreach(var cert in store.Certificates)
+            {
+                using(cert)fingerprints.Add(location+"/"+name+":"+Convert.ToHexStringLower(SHA256.HashData(cert.RawData)));
+            }
+        }
+        return fingerprints.Order(StringComparer.Ordinal).ToArray();
+    }
+    [Fact]
     public async Task ActualPinnedTlsEnrollmentAuthenticationReplayAndRevocation()
     {
         var ip=PrivateInterface();
+        var storesBefore=OperatingSystem.IsWindows()?StoreSnapshot():Array.Empty<string>();
         using var sender=new SubtitleServer(0,TimeSpan.FromMilliseconds(100));
         await sender.StartAsync();
         // Secure start cannot silently retain previous permission or fall back to HTTP.
         Assert.True(sender.EnableTemporaryTrustedLegacyLan(ip.ToString()));
         var secure=sender.StartSecureReceiver(ip.ToString());
+        secure.TransportDiagnostic=output.WriteLine;
         Assert.False(sender.EnableTemporaryTrustedLegacyLan(ip.ToString()));
         using var offer=secure.PrepareLocallyApprovedEnrollment(ip.ToString());
         string root=$"https://{offer.Address}:{offer.Port}",token=Convert.ToHexStringLower(offer.CopyEnrollmentToken());
         using var client=PinnedClient(ip,offer.CertificateSha256);
+        using(var denied=await Send(client,root,"GET","/v2/events"))Assert.Equal(HttpStatusCode.Forbidden,denied.StatusCode);
         using(var wrong=PinnedClient(ip,new string('0',64)))
             await Assert.ThrowsAsync<HttpRequestException>(()=>wrong.GetAsync(root+"/v2/events"));
         using(var plain=new HttpClient(new HttpClientHandler{UseProxy=false,AllowAutoRedirect=false}){Timeout=TimeSpan.FromSeconds(8)})
@@ -110,5 +150,10 @@ public sealed class SecureLanTransportTests
             Assert.Equal(HttpStatusCode.Forbidden,after.StatusCode);
         }
         finally{CryptographicOperations.ZeroMemory(key);}
+        var cleanupProbe=secure.CaptureWindowsTemporaryKeyProbe();
+        if(cleanupProbe is not null)Assert.True(cleanupProbe());
+        Assert.True(sender.StopSecureReceiver());
+        if(cleanupProbe is not null)Assert.False(cleanupProbe());
+        if(OperatingSystem.IsWindows())Assert.Equal(storesBefore,StoreSnapshot());
     }
 }

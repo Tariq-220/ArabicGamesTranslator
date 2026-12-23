@@ -125,6 +125,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     private readonly LegacyLanLease legacyLan = new();
     private readonly object secureModeGate=new();
     private SecureLanServer? secureReceiver;
+    private bool secureCleanupFailed;
     public SecureLanServer? SecureReceiver=>Volatile.Read(ref secureReceiver);
     // Source-only entry point reserved for the matching native v2 receiver and local
     // confirmation UI. It does not activate from saved addresses or discovery.
@@ -133,21 +134,23 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
         lock(secureModeGate)
         {
             if(secureReceiver is not null)throw new InvalidOperationException("Secure receiver already running.");
+            if(secureCleanupFailed)throw new InvalidOperationException("A previous temporary TLS identity could not be cleaned up.");
             RevokeTemporaryTrustedLegacyLan();
             var secure=new SecureLanServer(exactPrivateLocalAddress,SecureSnapshot);
             secure.Changed+=NotifySecureClientsChanged;
             Volatile.Write(ref secureReceiver,secure);return secure;
         }
     }
-    public void StopSecureReceiver()
+    public bool StopSecureReceiver()
     {
         bool stopped=false;
         lock(secureModeGate)
         {
             var previous=Interlocked.Exchange(ref secureReceiver,null);
-            if(previous is not null){stopped=true;previous.Changed-=NotifySecureClientsChanged;previous.Dispose();}
+            if(previous is not null){stopped=true;previous.Changed-=NotifySecureClientsChanged;previous.Dispose();if(!previous.CleanupSucceeded)secureCleanupFailed=true;}
         }
         if(stopped)NotifySecureClientsChanged();
+        return !secureCleanupFailed;
     }
     private void NotifySecureClientsChanged()=>ClientsChanged?.Invoke(ConnectedClients);
     private string SecureSnapshot()
@@ -169,7 +172,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     {
         lock(secureModeGate)
         {
-            if(secureReceiver is not null || !legacyLan.Grant(exactPeer)) return false;
+            if(secureCleanupFailed||secureReceiver is not null || !legacyLan.Grant(exactPeer)) return false;
             CloseUnauthorizedLegacyClients();
             return true;
         }
