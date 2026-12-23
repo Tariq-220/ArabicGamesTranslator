@@ -87,6 +87,8 @@ public sealed class SecureLanTransportTests
             var streamNonce=await Challenge(client,root,id,"/v2/events");
             using var events=await Send(client,root,"GET","/v2/events",("X-Dex-Id",id),("X-Dex-Nonce",streamNonce),("X-Dex-Proof",LanV2Sessions.Proof(key,id,streamNonce,"/v2/events")));
             Assert.Equal(HttpStatusCode.OK,events.StatusCode);
+            Assert.Equal(1,sender.ConnectedClients);
+            Assert.Equal(ip.ToString(),sender.LastClientAddress);
             using var reader=new StreamReader(await events.Content.ReadAsStreamAsync());
             using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(10));
             sender.SendSubtitle("SYNTHETIC_SECURE_CAPTION");
@@ -100,6 +102,7 @@ public sealed class SecureLanTransportTests
             using(var audio=await Send(client,root,"GET",audioPath,("X-Dex-Id",id),("X-Dex-Nonce",nonce),("X-Dex-Proof",LanV2Sessions.Proof(key,id,nonce,audioPath))))
             {Assert.Equal(HttpStatusCode.OK,audio.StatusCode);Assert.Equal(new byte[]{0x41,0x42},await audio.Content.ReadAsByteArrayAsync(timeout.Token));}
             secure.Revoke(id);
+            Assert.Equal(0,sender.ConnectedClients);
             sender.SendSubtitle("MUST_NOT_ARRIVE");
             try{while((line=await reader.ReadLineAsync(timeout.Token))!=null)Assert.DoesNotContain("MUST_NOT_ARRIVE",line);}
             catch(IOException){/* revoked transport closed */}

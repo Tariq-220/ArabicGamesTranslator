@@ -8,7 +8,7 @@ string dir=args[1];
 try
 {
     string file=Path.Combine(dir,"offer.tmp");
-    await File.WriteAllLinesAsync(file,[offer.Address,offer.Port.ToString(System.Globalization.CultureInfo.InvariantCulture),offer.CertificateSha256,offer.DeviceId,Convert.ToHexStringLower(token)]);
+    await File.WriteAllTextAsync(file,offer.EncodeLocalCode());
     File.Move(file,Path.Combine(dir,"offer.txt"));
 }
 finally{CryptographicOperations.ZeroMemory(token);}

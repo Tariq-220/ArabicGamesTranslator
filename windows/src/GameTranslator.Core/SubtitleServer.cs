@@ -125,6 +125,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     private readonly LegacyLanLease legacyLan = new();
     private readonly object secureModeGate=new();
     private SecureLanServer? secureReceiver;
+    public SecureLanServer? SecureReceiver=>Volatile.Read(ref secureReceiver);
     // Source-only entry point reserved for the matching native v2 receiver and local
     // confirmation UI. It does not activate from saved addresses or discovery.
     public SecureLanServer StartSecureReceiver(string exactPrivateLocalAddress)
@@ -134,13 +135,21 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
             if(secureReceiver is not null)throw new InvalidOperationException("Secure receiver already running.");
             RevokeTemporaryTrustedLegacyLan();
             var secure=new SecureLanServer(exactPrivateLocalAddress,SecureSnapshot);
+            secure.Changed+=NotifySecureClientsChanged;
             Volatile.Write(ref secureReceiver,secure);return secure;
         }
     }
     public void StopSecureReceiver()
     {
-        lock(secureModeGate)Interlocked.Exchange(ref secureReceiver,null)?.Dispose();
+        bool stopped=false;
+        lock(secureModeGate)
+        {
+            var previous=Interlocked.Exchange(ref secureReceiver,null);
+            if(previous is not null){stopped=true;previous.Changed-=NotifySecureClientsChanged;previous.Dispose();}
+        }
+        if(stopped)NotifySecureClientsChanged();
     }
+    private void NotifySecureClientsChanged()=>ClientsChanged?.Invoke(ConnectedClients);
     private string SecureSnapshot()
     {
         var output=new StringBuilder(PingFrame);
@@ -205,14 +214,19 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     public bool SendsToTv { get; set; } = true;
 
     /// <summary>Son bağlanan veya /hello sorgulayan istemcinin IP adresi (TV adresi).</summary>
-    public string? LastClientAddress { get; private set; }
+    private string? lastLegacyClientAddress;
+    public string? LastClientAddress
+    {
+        get {var secure=SecureReceiver;return secure is null?lastLegacyClientAddress:secure.LastPeerAddress;}
+        private set=>lastLegacyClientAddress=value;
+    }
 
     public int ConnectedClients
     {
         get { lock (gate) return TvCount(); }
     }
 
-    private int TvCount() => clients.Count(c => !c.Viewer);
+    private int TvCount() => clients.Count(c => !c.Viewer)+(SecureReceiver?.ConnectedPeers??0);
 
     /// <summary>OBS'de "Tarayıcı kaynağı" olarak eklenen altyazı katmanı (<c>GET /obs</c>; Mac ile aynı dosya).</summary>
     public static byte[] ObsOverlay { get; } = LoadObsOverlay();
@@ -484,6 +498,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
             var count = await stream.ReadAsync(buffer,timeout.Token);
             if (count == 0) return null;
             head.Write(buffer, 0, count);
+            if(head.Length>16384)return null;
             var text = Encoding.ASCII.GetString(head.GetBuffer(), 0, (int)head.Length);
             var end = text.IndexOf("\r\n\r\n", StringComparison.Ordinal);
             if (end >= 0) return text[..end];

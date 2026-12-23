@@ -8,18 +8,20 @@ import java.util.regex.Pattern;
 
 public final class NativePinnedLanCrossTest {
     public static void main(String[] args)throws Exception {
-        Path folder=Path.of(args[0]);var values=Files.readAllLines(folder.resolve("offer.txt"),StandardCharsets.US_ASCII);
-        if(values.size()!=5)throw new AssertionError("invalid synthetic ticket");
-        byte[] token=HexFormat.of().parseHex(values.get(4));
-        var ticket=new NativePinnedLanClient.Ticket(values.get(0),Integer.parseInt(values.get(1)),values.get(2),values.get(3),token);
-        Arrays.fill(token,(byte)0);
+        Path folder=Path.of(args[0]);String localCode=Files.readString(folder.resolve("offer.txt"),StandardCharsets.US_ASCII);
+        var ticket=NativePinnedLanClient.Ticket.parse(localCode);
+        if(!localCode.matches("DEX2-[A-Za-z0-9_-]{115}"))throw new AssertionError("noncanonical local ticket");
+        for(String invalid:new String[]{localCode+"=",localCode.substring(0,localCode.length()-1),"http://"+localCode}){
+            try{NativePinnedLanClient.Ticket.parse(invalid);throw new AssertionError("accepted malformed local ticket");}catch(IllegalArgumentException expected){}
+        }
         try(var client=NativePinnedLanClient.enroll(ticket)){
             String audio=null;boolean actualCaption=false;
-            try(var response=client.get("/v2/events");var reader=new BufferedReader(new InputStreamReader(response.stream(),StandardCharsets.UTF_8))){
+            try(var response=client.get("/v2/events")){
+                var reader=new SecureSseReader(response.stream());
                 for(int n=0;n<80&&(!actualCaption||audio==null);n++){
-                    String line=reader.readLine();if(line==null)throw new AssertionError("actual C# SSE closed early");
-                    if(line.contains("CROSS_LANGUAGE_ACTUAL"))actualCaption=true;
-                    var match=Pattern.compile("/v2/audio/[a-f0-9]{32}").matcher(line);if(match.find())audio=match.group();
+                    var event=reader.next();if(event==null)throw new AssertionError("actual C# SSE closed early");
+                    if("subtitle".equals(event.name)&&event.data.contains("CROSS_LANGUAGE_ACTUAL"))actualCaption=true;
+                    var match=Pattern.compile("/v2/audio/[a-f0-9]{32}").matcher(event.data);if("speech".equals(event.name)&&match.find())audio=match.group();
                 }
             }
             if(!actualCaption||audio==null)throw new AssertionError("actual C# caption/audio metadata absent");

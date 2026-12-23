@@ -622,7 +622,7 @@ public sealed class XboxTestWindow : Window
         System.Windows.Automation.AutomationProperties.SetName(code,"رمز التلفزيون");
         var codeStatus=Label("",13);
         var legacyNotice=new CheckBox{Content="السماح مؤقتًا بالشبكة المنزلية (غير مشفر)",IsChecked=false,Margin=new Thickness(5)};
-        legacyNotice.ToolTip="يسمح لنفس عنوان هذه الشاشة لمدة 30 دقيقة فقط. لا تستخدم شبكة مشتركة أو عامة."
+        legacyNotice.ToolTip="يسمح لنفس عنوان هذه الشاشة لمدة 30 دقيقة فقط. لا تستخدم شبكة مشتركة أو عامة.";
         var pairPanel=new StackPanel{Visibility=Visibility.Collapsed,Margin=new Thickness(5)};
         pairPanel.Children.Add(Label("على التلفزيون اعرض رمز الشاشة، واكتب الأرقام الثمانية هنا.",13));
         pairPanel.Children.Add(legacyNotice);
@@ -637,7 +637,7 @@ public sealed class XboxTestWindow : Window
                 if(host is not null){
                     if(legacyNotice.IsChecked==true&&controller.Server.EnableTemporaryTrustedLegacyLan(host))
                         codeStatus.Text="حُفظت الشاشة. الاتصال المحلي غير المشفر مسموح لمدة 30 دقيقة.";
-                    else codeStatus.Text="حُفظت الشاشة؛ فعّل اتصال الشبكة المنزلية مؤقتًا إن كانت النسخة قديمة.";
+                    else codeStatus.Text=controller.Server.SecureReceiver is not null?"حُفظت الشاشة. أوقف الربط الآمن أولاً إذا أردت استخدام اتصال قديم.":"حُفظت الشاشة؛ فعّل اتصال الشبكة المنزلية مؤقتًا إن كانت النسخة قديمة.";
                     code.Clear();
                 }
             }catch(ArgumentException e){codeStatus.Text=e.Message;}
@@ -661,6 +661,7 @@ public sealed class XboxTestWindow : Window
         if(tvCard.Child is StackPanel tvContent){
             tvContent.Children.Add(pairPanel);
             var extra=new WrapPanel{Tag="quick-extra-tools"};extra.Children.Add(onlyPc);extra.Children.Add(pcToggle);extra.Children.Add(secondScreen);extra.Children.Add(goTv);
+            var secureTools=Button("ربط آمن تجريبي",ShowSecureLanEnrollment);secureTools.Tag="quick-secure-lan";CompactButton(secureTools);extra.Children.Add(secureTools);
             var legacyTools=Button("اتصال منزلي مؤقت",ShowTrustedLegacyLan);legacyTools.Tag="quick-trusted-legacy-lan";CompactButton(legacyTools);extra.Children.Add(legacyTools);
             extraDisplayTools=extra;
             displayOptions=new Expander{Tag="quick-display-options",Header="خيارات إضافية · الكمبيوتر وLG / Samsung",Content=extra,Margin=new Thickness(3,0,2,0),Foreground=muted};
@@ -1672,6 +1673,7 @@ public sealed class XboxTestWindow : Window
     private void ShowTvCodePairing(){
         var panel=new StackPanel{Margin=new Thickness(20)};panel.Children.Add(Label("على الشاشة اضغط عرض رمز الشاشة، ثم أدخل الأرقام الثمانية هنا. الجهازان على الشبكة المحلية نفسها؛ الاكتشاف والإصلاح القديمان باقيان."));
         var code=new InputBox{MaxLength=8,FontSize=26,FlowDirection=FlowDirection.LeftToRight,TextAlignment=TextAlignment.Center,Margin=new Thickness(4)};panel.Children.Add(code);var message=Label("");panel.Children.Add(message);Button? pair=null;
+        panel.Children.Add(Button("الربط الآمن التجريبي (شاشة تدعم V2)",ShowSecureLanEnrollment));
         panel.Children.Add(Button("السماح مؤقتًا لشاشة قديمة (غير مشفر)",ShowTrustedLegacyLan));
         pair=Button("ربط بهذه الشاشة",async()=>{pair!.IsEnabled=false;message.Text="جارٍ التحقق من رمز الشاشة…";try{var host=await controller.PairScreenCodeAsync(code.Text);message.Text=host is null?"لم يكتمل الربط. افتح رمزًا جديدًا وتأكد من نفس الشبكة وإذن جدار الحماية، أو استخدم الاكتشاف / العنوان اليدوي.":"✓ تم الربط بالشاشة "+host;}catch(ArgumentException error){message.Text=error.Message;}catch{message.Text="تعذر الربط بالكود؛ الاكتشاف والربط اليدوي متاحان.";}finally{pair.IsEnabled=true;}});panel.Children.Add(pair);
         var window=new Window{Title="رمز الشاشة",Owner=this,Width=540,Height=360,Content=panel,Background=Background,Foreground=Foreground,FlowDirection=FlowDirection.RightToLeft};window.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("/GameTranslator;component/Theme/ArabicTestStyles.xaml",UriKind.Relative)});window.Show();
@@ -1740,6 +1742,63 @@ public sealed class XboxTestWindow : Window
         content.Children.Add(Button("السماح لعنوان شاشة محددة",ShowTrustedLegacyLan));
         var window=new Window{Title="شاشة ثانية",Owner=this,Width=470,Height=610,Content=new ScrollViewer{Content=content,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},Background=Background,Foreground=Foreground,FlowDirection=FlowDirection.RightToLeft};window.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("/GameTranslator;component/Theme/ArabicTestStyles.xaml",UriKind.Relative)});window.ShowDialog();
     }
+    private void ShowSecureLanEnrollment()
+    {
+        // This physical ticket includes a one-use secret. Never present it while text
+        // capture/translation is active, put it in a provider request, or auto-copy it.
+        if(controller.IsRunning||controller.IsStarting){MessageBox.Show(this,"أوقف الترجمة أولاً ثم افتح الربط الآمن حتى لا يقرأ التقاط اللعبة رمز الاقتران.","ربط آمن");return;}
+        controller.StopSourcePreview();
+        var panel=new StackPanel{Margin=new Thickness(18)};
+        panel.Children.Add(Label("ربط آمن تجريبي · Android TV يدعم V2",20));
+        panel.Children.Add(Label("من إعدادات شبكة الشاشة أدخل عنوانها هنا. يبدأ اتصال مشفر بهوية مؤقتة، ويوقف السماح القديم. الرمز صالح لدقيقتين ولمرة واحدة. لا ترسله في محادثة أو تحفظه في صورة."));
+        var address=new InputBox{Text=controller.Tv?.Host??"",MaxLength=15,FlowDirection=FlowDirection.LeftToRight,Margin=new Thickness(4)};panel.Children.Add(address);
+        var status=Label("");panel.Children.Add(status);
+        var secret=Label("",12);secret.FlowDirection=FlowDirection.LeftToRight;secret.FontFamily=new System.Windows.Media.FontFamily("Consolas");panel.Children.Add(secret);
+        var qr=new Image{Width=230,Height=230,Visibility=Visibility.Collapsed};panel.Children.Add(qr);
+        SecureLanServer.EnrollmentOffer? offer=null;
+        SecureLanServer? offerServer=null;
+        string? offerPeer=null;
+        bool closed=false;int ticketEpoch=0;
+        void ClearOffer()
+        {
+            ticketEpoch++;
+            if(offerPeer is not null)offerServer?.CancelPendingEnrollment(offerPeer);
+            offer?.Dispose();offer=null;offerPeer=null;offerServer=null;
+            secret.Text="";qr.Source=null;qr.Visibility=Visibility.Collapsed;
+        }
+        var expiry=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMinutes(2)};
+        expiry.Tick+=(_,_)=>{expiry.Stop();ClearOffer();status.Text="انتهت صلاحية الرمز؛ أنشئ رمزًا جديدًا.";} ;
+        panel.Children.Add(Button("إنشاء رمز للشاشة المحددة",async()=>{
+            ClearOffer();int generation=ticketEpoch;
+            string peer=address.Text.Trim();
+            if(!SecureLanServer.IsPrivatePeerAddress(peer)){status.Text="أدخل عنوان IPv4 خاصًا صحيحًا للشاشة.";return;}
+            string? local=AppController.LocalAddress(peer);
+            if(local is null){status.Text="لم نجد عنوان الكمبيوتر على نفس الشبكة الخاصة.";return;}
+            try
+            {
+                await controller.ListenForSavedScreenAsync();
+                if(closed||generation!=ticketEpoch)return;
+                var secure=controller.Server.SecureReceiver;
+                if(secure is not null&&secure.LocalAddress!=local){status.Text="تغيّر عنوان الكمبيوتر؛ أوقف الربط الآمن وأنشئه مجددًا.";return;}
+                secure??=controller.Server.StartSecureReceiver(local);
+                offer=secure.PrepareLocallyApprovedEnrollment(peer);offerPeer=peer;offerServer=secure;
+                string text=offer.EncodeLocalCode();
+                secret.Text=text;
+                using var generator=new QRCoder.QRCodeGenerator();using var data=generator.CreateQrCode(text,QRCoder.QRCodeGenerator.ECCLevel.M);using var pixels=new QRCoder.PngByteQRCode(data);
+                using var stream=new System.IO.MemoryStream(pixels.GetGraphic(6));var bitmap=new System.Windows.Media.Imaging.BitmapImage();bitmap.BeginInit();bitmap.CacheOption=System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;bitmap.StreamSource=stream;bitmap.EndInit();bitmap.Freeze();
+                qr.Source=bitmap;qr.Visibility=Visibility.Visible;expiry.Start();
+                status.Text="افتح (ربط آمن بالكمبيوتر) على الشاشة، وأدخل الرمز المحلي عبر لوحة المفاتيح. لا تستخدم إصدار شاشة قديمًا مع هذا الرمز.";
+            }catch(ArgumentException){ClearOffer();status.Text="أدخل عنوان IPv4 خاصًا صحيحًا للشاشة.";}
+            catch{ClearOffer();status.Text="تعذر بدء الاتصال الآمن؛ لم نعد إلى الاتصال القديم تلقائيًا.";}
+        }));
+        panel.Children.Add(Button("إلغاء الرمز الجاري",()=>{expiry.Stop();ClearOffer();status.Text="أُلغي الرمز."; }));
+        panel.Children.Add(Button("إلغاء ربط عنوان الشاشة",()=>{expiry.Stop();ClearOffer();controller.Server.SecureReceiver?.RevokeSelectedPeer(address.Text.Trim());status.Text="تم إلغاء ربط العنوان وإغلاق اتصاله."; }));
+        panel.Children.Add(Button("إيقاف الربط الآمن بالكامل",()=>{expiry.Stop();ClearOffer();controller.Server.StopSecureReceiver();status.Text="تم فصل الشاشات الآمنة. لم يُفعّل الاتصال القديم.";}));
+        var dialog=new Window{Title="ربط Dex الآمن",Owner=this,Width=590,Height=680,Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},Background=Background,Foreground=Foreground,FlowDirection=FlowDirection.RightToLeft};
+        dialog.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("/GameTranslator;component/Theme/ArabicTestStyles.xaml",UriKind.Relative)});
+        dialog.Closed+=(_,_)=>{closed=true;expiry.Stop();ClearOffer();};
+        dialog.ShowDialog();
+    }
     // This is the only explicit UI authorization for a legacy peer, apart from the
     // default-off checkbox in the existing TV code form. It never persists consent.
     private void ShowTrustedLegacyLan()
@@ -1753,6 +1812,7 @@ public sealed class XboxTestWindow : Window
         panel.Children.Add(Button("أوافق على الاتصال غير المشفر لمدة 30 دقيقة",()=>{
             status.Text=controller.Server.EnableTemporaryTrustedLegacyLan(address.Text.Trim())
                 ?"تم السماح مؤقتًا لهذا العنوان. افتح التطبيق على الشاشة أو أعد الاتصال."
+                :controller.Server.SecureReceiver is not null?"أوقف الربط الآمن أولاً إذا أردت اختيار الاتصال غير المشفر."
                 :"اكتب عنوان IPv4 خاصًا صحيحًا للشاشة (مثل 192.168.1.20).";
         }));
         panel.Children.Add(Button("إيقاف السماح الآن",()=>{controller.Server.RevokeTemporaryTrustedLegacyLan();status.Text="تم إيقاف السماح وفصل الاتصالات القديمة.";}));

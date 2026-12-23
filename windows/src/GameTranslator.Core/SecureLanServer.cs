@@ -34,6 +34,20 @@ public sealed class SecureLanServer : IDisposable
     private readonly Dictionary<string,byte[]> audio=new(StringComparer.Ordinal);
     private readonly Queue<string> audioOrder=new();
     private bool disposed;
+    private int connected;
+    private string? lastPeer;
+    public int ConnectedPeers=>Volatile.Read(ref connected);
+    public string? LastPeerAddress=>Volatile.Read(ref lastPeer);
+    public event Action? Changed;
+    private void UpdateConnectedLocked()
+    {
+        Volatile.Write(ref connected,live.Count);
+        Volatile.Write(ref lastPeer,live.Values.LastOrDefault()?.Peer);
+        // Do not invoke the caller while holding the transport lock.
+        _=Task.Run(()=>Changed?.Invoke());
+    }
+    public string LocalAddress=>localIp.ToString();
+    public static bool IsPrivatePeerAddress(string? input)=>input is not null&&LegacyLanLease.TryPrivateIPv4(input,out _);
     public int Port {get;}
     public string CertificateSha256 {get;}
     private sealed record Pending(string Device, byte[] Token, long Until);
@@ -58,6 +72,21 @@ public sealed class SecureLanServer : IDisposable
         internal EnrollmentOffer(string address,int port,string pin,string device,byte[] token)
             {Address=address;Port=port;CertificateSha256=pin;DeviceId=device;this.token=(byte[])token.Clone();}
         public byte[] CopyEnrollmentToken()=>(byte[])token.Clone();
+        /// <summary>Only display locally while OCR is stopped. Not a URL or persistent credential.</summary>
+        public string EncodeLocalCode()
+        {
+            byte[] bytes=new byte[86];
+            try
+            {
+                IPAddress.Parse(Address).GetAddressBytes().CopyTo(bytes,0);
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(4,2),(ushort)Port);
+                Convert.FromHexString(CertificateSha256).CopyTo(bytes,6);
+                Convert.FromHexString(DeviceId).CopyTo(bytes,38);
+                token.CopyTo(bytes,54);
+                return "DEX2-"+Convert.ToBase64String(bytes).TrimEnd('=').Replace('+','-').Replace('/','_');
+            }
+            finally{CryptographicOperations.ZeroMemory(bytes);}
+        }
         public void Dispose()=>CryptographicOperations.ZeroMemory(token);
         public override string ToString()=>"Dex LAN secure enrollment [redacted]";
     }
@@ -248,7 +277,7 @@ public sealed class SecureLanServer : IDisposable
             if(disposed||!sessions.IsActive(id,peer,true)){receiver.Close();return;}
             if(live.Remove(id,out var old))old.Close();
             initial=snapshot();if(initial.Length>512*1024){receiver.Close();return;}
-            live[id]=receiver;
+            live[id]=receiver;UpdateConnectedLocked();
         }
         try
         {
@@ -256,7 +285,7 @@ public sealed class SecureLanServer : IDisposable
             await WriteEvent(tls,id,receiver,response);
             await foreach(var frame in receiver.Queue.Reader.ReadAllAsync())await WriteEvent(tls,id,receiver,frame);
         }
-        finally{lock(gate){if(live.TryGetValue(id,out var current)&&ReferenceEquals(current,receiver))live.Remove(id);receiver.Close();}}
+        finally{lock(gate){if(live.TryGetValue(id,out var current)&&ReferenceEquals(current,receiver)){live.Remove(id);UpdateConnectedLocked();}receiver.Close();}}
     }
     private async Task WriteEvent(Stream tls,string id,Live receiver,string text)
     {
@@ -271,7 +300,7 @@ public sealed class SecureLanServer : IDisposable
         {
             foreach(var item in live.ToArray())
                 if(!sessions.IsActive(item.Key,item.Value.Peer,true)||!item.Value.Queue.Writer.TryWrite(frame))
-                {live.Remove(item.Key);item.Value.Close();}
+                {live.Remove(item.Key);item.Value.Close();UpdateConnectedLocked();}
         }
     }
     internal void PublishSpeech(byte[] wav,int durationMs)
@@ -287,11 +316,19 @@ public sealed class SecureLanServer : IDisposable
         Publish("event: speech\ndata: "+JsonSerializer.Serialize(new{duration=durationMs,url=path})+"\n\n");
     }
     public void Revoke(string id){lock(gate)RevokeLocked(id);}
+    public void RevokeSelectedPeer(string exactPeer)
+    {
+        lock(gate)
+        {
+            if(pending.Remove(exactPeer,out var ticket))CryptographicOperations.ZeroMemory(ticket.Token);
+            if(peerIds.TryGetValue(exactPeer,out var id))RevokeLocked(id);
+        }
+    }
     private void RevokeLocked(string id)
     {
         sessions.Revoke(id);
         foreach(var key in peerIds.Where(e=>e.Value==id).Select(e=>e.Key).ToArray())peerIds.Remove(key);
-        if(live.Remove(id,out var stream))stream.Close();
+        if(live.Remove(id,out var stream)){stream.Close();UpdateConnectedLocked();}
         foreach(var transfer in activeTransfers.Where(e=>e.Value==id).ToArray())
         {activeTransfers.Remove(transfer.Key);transfer.Key.Dispose();}
     }
@@ -309,7 +346,7 @@ public sealed class SecureLanServer : IDisposable
         {
             if(disposed)return;disposed=true;sweep.Dispose();listener.Stop();sessions.Clear();
             foreach(var item in pending.Values)CryptographicOperations.ZeroMemory(item.Token);
-            pending.Clear();peerIds.Clear();foreach(var s in live.Values)s.Close();live.Clear();
+            pending.Clear();peerIds.Clear();foreach(var s in live.Values)s.Close();live.Clear();UpdateConnectedLocked();
             foreach(var tcp in connections)tcp.Dispose();connections.Clear();activeTransfers.Clear();audio.Clear();audioOrder.Clear();
             certificate.Dispose();signingKey.Dispose();
         }
