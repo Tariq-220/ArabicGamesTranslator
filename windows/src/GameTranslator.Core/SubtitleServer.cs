@@ -123,12 +123,47 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     private Timer? pingTimer;
     private Timer? legacyExpiry;
     private readonly LegacyLanLease legacyLan = new();
+    private readonly object secureModeGate=new();
+    private SecureLanServer? secureReceiver;
+    // Source-only entry point reserved for the matching native v2 receiver and local
+    // confirmation UI. It does not activate from saved addresses or discovery.
+    public SecureLanServer StartSecureReceiver(string exactPrivateLocalAddress)
+    {
+        lock(secureModeGate)
+        {
+            if(secureReceiver is not null)throw new InvalidOperationException("Secure receiver already running.");
+            RevokeTemporaryTrustedLegacyLan();
+            var secure=new SecureLanServer(exactPrivateLocalAddress,SecureSnapshot);
+            Volatile.Write(ref secureReceiver,secure);return secure;
+        }
+    }
+    public void StopSecureReceiver()
+    {
+        lock(secureModeGate)Interlocked.Exchange(ref secureReceiver,null)?.Dispose();
+    }
+    private string SecureSnapshot()
+    {
+        var output=new StringBuilder(PingFrame);
+        lock(gate)
+        {
+            if(lastStyle is {} style)output.Append(StyleFrame(style));
+            foreach(var item in latestAreas.Values)
+            {
+                long remaining=item.Until-Environment.TickCount64;
+                if(remaining>0)output.Append(AreaFrame(item.Caption with{DurationMs=(int)remaining}));
+            }
+        }
+        return output.ToString();
+    }
     // Called only by a local UI that has explicitly warned about unencrypted LAN access.
     public bool EnableTemporaryTrustedLegacyLan(string exactPeer)
     {
-        if (!legacyLan.Grant(exactPeer)) return false;
-        CloseUnauthorizedLegacyClients();
-        return true;
+        lock(secureModeGate)
+        {
+            if(secureReceiver is not null || !legacyLan.Grant(exactPeer)) return false;
+            CloseUnauthorizedLegacyClients();
+            return true;
+        }
     }
     public void RetainTemporaryTrustedLegacyLanOnlyFor(string exactPeer)
     {
@@ -195,6 +230,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     public Task<int> StartAsync()
     {
         var listener = new TcpListener(IPAddress.Any, port);
+        listener.Server.ExclusiveAddressUse = true;
         listener.Start();
         this.listener = listener;
         _ = AcceptLoop(listener);
@@ -208,6 +244,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
 
     public void Stop()
     {
+        StopSecureReceiver();
         legacyExpiry?.Dispose(); legacyExpiry = null;
         legacyLan.Revoke();
         TizenPairing.Stop();
@@ -330,7 +367,8 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
             speechPaths.Enqueue(path);
             while (speechPaths.Count > 16) files.Remove(speechPaths.Dequeue());
         }
-        Broadcast(Frame("speech", new SortedDictionary<string, object> { ["duration"] = durationMs, ["url"] = path }));
+        Broadcast(Frame("speech", new SortedDictionary<string, object> { ["duration"] = durationMs, ["url"] = path }),secure:false);
+        Volatile.Read(ref secureReceiver)?.PublishSpeech(wav,durationMs);
     }
 
     /// <summary>TV'de çalan dublajı durdurur.</summary>
@@ -567,13 +605,14 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     /// Gönderim hatası alan bağlantı kopmuş sayılır ve listeden çıkarılır. <paramref name="subtitle"/>: altyazı olayı;
     /// altyazı TV'ye gitmiyorsa yalnız izleyiciler (OBS) alır. Dublaj sesi ve ping her zaman herkese gider.
     /// </summary>
-    private void Broadcast(string frame, bool subtitle = false)
+    private void Broadcast(string frame, bool subtitle = false, bool secure = true)
     {
         List<Client> targets;
         var toTvs = !subtitle || SendsToTv;
         lock (gate) targets = [.. clients.Where(c => toTvs || c.Viewer)];
         foreach (var client in targets)
             _ = Write(client, frame).ContinueWith(t => Remove(client), TaskContinuationOptions.OnlyOnFaulted);
+        if(secure&&toTvs)Volatile.Read(ref secureReceiver)?.Publish(frame);
     }
 
     private async Task Write(Client client, string text)

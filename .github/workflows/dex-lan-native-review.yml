@@ -1,0 +1,57 @@
+name: Dex secure LAN native TLS fixtures (source only)
+on:
+  push:
+    branches: [review/dex-lan-transport]
+    paths: ['android/common/**', 'scripts/lan-v2/**', '.github/workflows/dex-lan-native-review.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: '10.0.x'
+      - name: Actual pinned TLS fixture on private interface (disposable certificates only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          host="$(hostname -I | tr ' ' '\n' | grep -E '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)' | head -1)"
+          test -n "$host" || { echo 'Runner lacks RFC1918 interface; cannot verify network fixture'; exit 1; }
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          for name in valid wrong; do
+            san="$host"
+            if test "$name" = wrong; then san="127.0.0.1"; fi
+            keytool -genkeypair -alias fixture -keyalg EC -groupname secp256r1 -dname "CN=$host" -ext "SAN=IP:$san" -ext EKU=serverAuth -ext KU=digitalSignature -validity 2 -storetype PKCS12 -keystore "$dir/$name.p12" -storepass disposable-fixture-2026 -keypass disposable-fixture-2026 -noprompt
+          done
+          javac --release 17 --add-modules jdk.httpserver -d "$dir/classes" android/common/src/main/java/dev/arabicgames/LanV2Sessions.java android/common/src/main/java/dev/arabicgames/NativePinnedLanClient.java scripts/lan-v2/NativePinnedLanClientTest.java
+          java --add-modules jdk.httpserver -cp "$dir/classes" dev.arabicgames.NativePinnedLanClientTest "$host" "$dir/valid.p12" "$dir/wrong.p12"
+      - name: Actual C# TLS sender interoperates with native Java receiver
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          host="$(hostname -I | tr ' ' '\n' | grep -E '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)' | head -1)"
+          test -n "$host"
+          dir="$(mktemp -d)"
+          pid=""
+          trap 'if test -n "$pid"; then kill "$pid" 2>/dev/null || true; fi; rm -rf "$dir"' EXIT
+          dotnet build scripts/lan-v2/CrossFixture.csproj -c Release --output "$dir/build"
+          javac --release 17 -d "$dir/classes" android/common/src/main/java/dev/arabicgames/LanV2Sessions.java android/common/src/main/java/dev/arabicgames/NativePinnedLanClient.java scripts/lan-v2/NativePinnedLanCrossTest.java
+          dotnet "$dir/build/CrossFixture.dll" "$host" "$dir" &
+          pid=$!
+          for i in $(seq 1 50); do test -f "$dir/offer.txt" && break; sleep 0.1; done
+          test -f "$dir/offer.txt"
+          java -cp "$dir/classes" dev.arabicgames.NativePinnedLanCrossTest "$dir"
+          wait "$pid"
+          pid=""
