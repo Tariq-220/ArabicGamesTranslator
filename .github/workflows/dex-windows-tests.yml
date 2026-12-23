@@ -1,7 +1,7 @@
 name: Dex Windows full tests (no release)
 on:
   push:
-    branches: [work/dex-windows, work/dex-windows-next, review/dex-windows-signed-ota]
+    branches: [work/dex-windows, work/dex-windows-next, review/dex-windows-signed-ota, review/dex-lan-transport]
     paths:
       - 'windows/**'
       - 'community/reviewed-dialogue.json'

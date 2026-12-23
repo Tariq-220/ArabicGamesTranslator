@@ -621,8 +621,12 @@ public sealed class XboxTestWindow : Window
         var code=new InputBox{MinHeight=35,Width=135,MaxLength=8,FlowDirection=FlowDirection.LeftToRight,Margin=new Thickness(5),Tag="quick-tv-code"};
         System.Windows.Automation.AutomationProperties.SetName(code,"رمز التلفزيون");
         var codeStatus=Label("",13);
+        var legacyNotice=new CheckBox{Content="السماح مؤقتًا بالشبكة المنزلية (غير مشفر)",IsChecked=false,Margin=new Thickness(5)};
+        legacyNotice.ToolTip="يسمح لنفس عنوان هذه الشاشة لمدة 30 دقيقة فقط. لا تستخدم شبكة مشتركة أو عامة."
         var pairPanel=new StackPanel{Visibility=Visibility.Collapsed,Margin=new Thickness(5)};
         pairPanel.Children.Add(Label("على التلفزيون اعرض رمز الشاشة، واكتب الأرقام الثمانية هنا.",13));
+        pairPanel.Children.Add(legacyNotice);
+        pairPanel.Children.Add(Label("للشاشة القديمة فقط · 30 دقيقة · شبكة منزلية موثوقة",12));
         var codeControls=Row();codeControls.Children.Add(code);pairPanel.Children.Add(codeControls);
         Button? confirmPair=null;
         confirmPair=Button("تأكيد الربط",async()=>{
@@ -630,7 +634,12 @@ public sealed class XboxTestWindow : Window
             try{
                 string? host=await controller.PairScreenCodeAsync(code.Text);
                 codeStatus.Text=host is null?"تعذر الربط. جدّد الرمز وتأكد أن الجهازين على نفس الشبكة.":"حُفظت الشاشة. انتظر اتصال التطبيق على التلفزيون.";
-                if(host is not null)code.Clear();
+                if(host is not null){
+                    if(legacyNotice.IsChecked==true&&controller.Server.EnableTemporaryTrustedLegacyLan(host))
+                        codeStatus.Text="حُفظت الشاشة. الاتصال المحلي غير المشفر مسموح لمدة 30 دقيقة.";
+                    else codeStatus.Text="حُفظت الشاشة؛ فعّل اتصال الشبكة المنزلية مؤقتًا إن كانت النسخة قديمة.";
+                    code.Clear();
+                }
             }catch(ArgumentException e){codeStatus.Text=e.Message;}
             catch{codeStatus.Text="تعذر الربط. راجع الشبكة أو اختر الاكتشاف من صفحة الاتصال.";}
             finally{confirmPair.IsEnabled=true;}
@@ -652,6 +661,7 @@ public sealed class XboxTestWindow : Window
         if(tvCard.Child is StackPanel tvContent){
             tvContent.Children.Add(pairPanel);
             var extra=new WrapPanel{Tag="quick-extra-tools"};extra.Children.Add(onlyPc);extra.Children.Add(pcToggle);extra.Children.Add(secondScreen);extra.Children.Add(goTv);
+            var legacyTools=Button("اتصال منزلي مؤقت",ShowTrustedLegacyLan);legacyTools.Tag="quick-trusted-legacy-lan";CompactButton(legacyTools);extra.Children.Add(legacyTools);
             extraDisplayTools=extra;
             displayOptions=new Expander{Tag="quick-display-options",Header="خيارات إضافية · الكمبيوتر وLG / Samsung",Content=extra,Margin=new Thickness(3,0,2,0),Foreground=muted};
             displayOptions.IsExpanded=controller.DesktopOnly;
@@ -1662,6 +1672,7 @@ public sealed class XboxTestWindow : Window
     private void ShowTvCodePairing(){
         var panel=new StackPanel{Margin=new Thickness(20)};panel.Children.Add(Label("على الشاشة اضغط عرض رمز الشاشة، ثم أدخل الأرقام الثمانية هنا. الجهازان على الشبكة المحلية نفسها؛ الاكتشاف والإصلاح القديمان باقيان."));
         var code=new InputBox{MaxLength=8,FontSize=26,FlowDirection=FlowDirection.LeftToRight,TextAlignment=TextAlignment.Center,Margin=new Thickness(4)};panel.Children.Add(code);var message=Label("");panel.Children.Add(message);Button? pair=null;
+        panel.Children.Add(Button("السماح مؤقتًا لشاشة قديمة (غير مشفر)",ShowTrustedLegacyLan));
         pair=Button("ربط بهذه الشاشة",async()=>{pair!.IsEnabled=false;message.Text="جارٍ التحقق من رمز الشاشة…";try{var host=await controller.PairScreenCodeAsync(code.Text);message.Text=host is null?"لم يكتمل الربط. افتح رمزًا جديدًا وتأكد من نفس الشبكة وإذن جدار الحماية، أو استخدم الاكتشاف / العنوان اليدوي.":"✓ تم الربط بالشاشة "+host;}catch(ArgumentException error){message.Text=error.Message;}catch{message.Text="تعذر الربط بالكود؛ الاكتشاف والربط اليدوي متاحان.";}finally{pair.IsEnabled=true;}});panel.Children.Add(pair);
         var window=new Window{Title="رمز الشاشة",Owner=this,Width=540,Height=360,Content=panel,Background=Background,Foreground=Foreground,FlowDirection=FlowDirection.RightToLeft};window.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("/GameTranslator;component/Theme/ArabicTestStyles.xaml",UriKind.Relative)});window.Show();
     }
@@ -1681,6 +1692,8 @@ public sealed class XboxTestWindow : Window
         panel.Children.Add(code);
         var message=Label("الكمبيوتر والتلفزيون على نفس الشبكة المحلية. الأرقام تخص التلفزيون، وليست كلمة مرور حسابك.");
         panel.Children.Add(message);
+        panel.Children.Add(Label("هذا الربط التجريبي غير مشفر. قبل Samsung أدخل عنوان الشاشة واسمح مؤقتًا؛ لـ LG يمكنك السماح بعد التحقق من الرمز.",13));
+        panel.Children.Add(Button("اتصال منزلي مؤقت لشاشة محددة",ShowTrustedLegacyLan));
         Button? pair=null;
         var lifetime=new CancellationTokenSource();
         pair=Button("تحقق واربط الشاشة",async()=>{
@@ -1689,7 +1702,7 @@ public sealed class XboxTestWindow : Window
                 var host=lg?await controller.PairScreenCodeAsync(code.Text,lifetime.Token,TvBrand.Lg)
                     :await controller.PairTizenCodeAsync(code.Text,lifetime.Token);
                 message.Text=host is null?"لم يكتمل الربط. اعرض رمزًا جديدًا على التلفزيون وراجع الشبكة وإذن جدار الحماية."
-                    :"✓ تم التحقق من رمز الشاشة "+host+" — اختبر وصول الترجمة من صفحة التشغيل السريع.";
+                    :"✓ تم التحقق من رمز الشاشة "+host+" — فعّل الاتصال المنزلي المؤقت لهذه الشاشة إذا لم تسمح به بعد.";
             }catch(OperationCanceledException){message.Text="أُلغي الربط.";}
             catch(ArgumentException error){message.Text=error.Message;}
             catch(InvalidOperationException error){message.Text=error.Message;}
@@ -1723,8 +1736,29 @@ public sealed class XboxTestWindow : Window
         var url=$"http://{controller.ComputerAddress??"127.0.0.1"}:{controller.ServerPort}/screen";
         using var generator=new QRCoder.QRCodeGenerator();using var data=generator.CreateQrCode(url,QRCoder.QRCodeGenerator.ECCLevel.M);using var code=new QRCoder.PngByteQRCode(data);
         using var stream=new System.IO.MemoryStream(code.GetGraphic(8));var bitmap=new System.Windows.Media.Imaging.BitmapImage();bitmap.BeginInit();bitmap.CacheOption=System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;bitmap.StreamSource=stream;bitmap.EndInit();bitmap.Freeze();
-        var content=new StackPanel{Margin=new Thickness(20)};content.Children.Add(Label("امسح من جهاز على الشبكة نفسها. اللابتوب يبقى يعمل؛ هذه صفحة تعرض النص فقط."));content.Children.Add(new Image{Source=bitmap,Width=300,Height=300});content.Children.Add(new InputBox{Text=url,IsReadOnly=true,FlowDirection=FlowDirection.LeftToRight});content.Children.Add(Label("رابط الكمبيوتر متاح على الشبكة المحلية دون رمز؛ استخدم شبكة خاصة موثوقة ولا تفتح المنفذ على الإنترنت."));
-        var window=new Window{Title="شاشة ثانية",Owner=this,Width=470,Height=550,Content=content,Background=Background,Foreground=Foreground,FlowDirection=FlowDirection.RightToLeft};window.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("/GameTranslator;component/Theme/ArabicTestStyles.xaml",UriKind.Relative)});window.ShowDialog();
+        var content=new StackPanel{Margin=new Thickness(20)};content.Children.Add(Label("امسح من جهاز على الشبكة نفسها. اللابتوب يبقى يعمل؛ هذه صفحة تعرض النص فقط."));content.Children.Add(new Image{Source=bitmap,Width=300,Height=300});content.Children.Add(new InputBox{Text=url,IsReadOnly=true,FlowDirection=FlowDirection.LeftToRight});content.Children.Add(Label("هذا رابط غير مشفر. لا يعمل إلا على الجهاز المحلي أو عنوان شاشة وافقت عليه لمدة 30 دقيقة. لا تستخدم شبكة عامة."));
+        content.Children.Add(Button("السماح لعنوان شاشة محددة",ShowTrustedLegacyLan));
+        var window=new Window{Title="شاشة ثانية",Owner=this,Width=470,Height=610,Content=new ScrollViewer{Content=content,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},Background=Background,Foreground=Foreground,FlowDirection=FlowDirection.RightToLeft};window.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("/GameTranslator;component/Theme/ArabicTestStyles.xaml",UriKind.Relative)});window.ShowDialog();
+    }
+    // This is the only explicit UI authorization for a legacy peer, apart from the
+    // default-off checkbox in the existing TV code form. It never persists consent.
+    private void ShowTrustedLegacyLan()
+    {
+        var panel=new StackPanel{Margin=new Thickness(20)};
+        panel.Children.Add(Label("الاتصال المنزلي المؤقت · غير مشفر",20));
+        panel.Children.Add(Label("للشاشات القديمة فقط: قد يتمكن شخص على نفس الشبكة من قراءة النص والصوت. استخدم شبكة منزلية موثوقة. السماح لعنوان شاشة واحد ولمدة 30 دقيقة فقط؛ لا ينتقل إلى عنوان آخر."));
+        var address=new InputBox{Text=controller.Tv?.Host??"",MaxLength=15,FlowDirection=FlowDirection.LeftToRight,Margin=new Thickness(4)};
+        panel.Children.Add(address);
+        var status=Label("");panel.Children.Add(status);
+        panel.Children.Add(Button("أوافق على الاتصال غير المشفر لمدة 30 دقيقة",()=>{
+            status.Text=controller.Server.EnableTemporaryTrustedLegacyLan(address.Text.Trim())
+                ?"تم السماح مؤقتًا لهذا العنوان. افتح التطبيق على الشاشة أو أعد الاتصال."
+                :"اكتب عنوان IPv4 خاصًا صحيحًا للشاشة (مثل 192.168.1.20).";
+        }));
+        panel.Children.Add(Button("إيقاف السماح الآن",()=>{controller.Server.RevokeTemporaryTrustedLegacyLan();status.Text="تم إيقاف السماح وفصل الاتصالات القديمة.";}));
+        var dialog=new Window{Title="اتصال منزلي مؤقت",Owner=this,Width=560,SizeToContent=SizeToContent.Height,Content=panel,Background=Background,Foreground=Foreground,FlowDirection=FlowDirection.RightToLeft};
+        dialog.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("/GameTranslator;component/Theme/ArabicTestStyles.xaml",UriKind.Relative)});
+        dialog.ShowDialog();
     }
     private static TextBlock Label(string text, double size = 14) => new() { Text = text, FontSize = size, Margin = new Thickness(4, 6, 4, 6), TextWrapping = TextWrapping.Wrap };
     private static WrapPanel Row() => new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 5, 0, 5) };
