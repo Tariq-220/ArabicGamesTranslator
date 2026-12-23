@@ -24,7 +24,7 @@ public sealed class XboxTestWindow : Window
     private readonly TextBlock updateChannelLabel=Label("",13);
     private readonly TextBlock restoreLabel=Label("",13);
     private readonly Button updateButton=new(){Content="فحص التحديث",MinHeight=48,Margin=new Thickness(4)};
-    private sealed record PendingSignedUpdate(SignedGitHubUpdateClient Client,SignedGitHubUpdateClient.VerifiedUpdate Release,string Zip,bool PreviewSelected);
+    private sealed record PendingSignedUpdate(SignedGitHubUpdateClient Client,SignedGitHubUpdateClient.VerifiedUpdate Release,string Zip,bool PreviewSelected,bool Recovery);
     private PendingSignedUpdate? readyInstaller;
     private bool checkingUpdate;
     private System.Threading.CancellationTokenSource? activeUpdateDownload;
@@ -136,7 +136,7 @@ public sealed class XboxTestWindow : Window
         previewUpdates.Unchecked+=(_,_)=>SetUpdateChannel(false);
         root.Children.Add(previewUpdates);
         var rollbackInstalled=new Button{Content="التحقق من نسخة الاستعادة",Tag="restore-previous-action",MinHeight=42,Margin=new Thickness(4)};
-        rollbackInstalled.Click+=(_,_)=>RestorePreviousWindows();
+        rollbackInstalled.Click+=async(_,_)=>await RestorePreviousWindows(preview);
         root.Children.Add(rollbackInstalled);
         if(!preview)Loaded+=async(_,_)=>{_=CommunityCorrections.RefreshAsync();if(controller.AutoUpdateEnabled)await CheckForUpdate();};
         root.Children.Add(Label("1 · مصدر اللعبة — Xbox أو PS5"));
@@ -510,7 +510,7 @@ public sealed class XboxTestWindow : Window
         updatePage.Children.Add(UpdateCard("إعدادات التحديث",updateOptions,"update-options-card"));
         var recovery=new StackPanel();
         restoreLabel.Foreground=muted;restoreLabel.Margin=new Thickness(4,1,4,3);
-        restoreLabel.Text=preview?"تتوفر عند وجود نسخة سابقة محفوظة.":DescribePreviousWindows();
+        restoreLabel.Text="استعادة نسخة مستقرة بتحديث موقّع وإصدار أعلى.";
         var recoveryInfo=new WrapPanel{Tag="restore-info"};
         recoveryInfo.Children.Add(restoreLabel);
         var keepData=Label("الإعدادات والسجل والمفاتيح تبقى محفوظة.",12);keepData.Tag="restore-data-note";keepData.Foreground=muted;keepData.Margin=new Thickness(4,0,4,2);recoveryInfo.Children.Add(keepData);
@@ -1074,19 +1074,20 @@ public sealed class XboxTestWindow : Window
         }
     }
 
-    private async Task CheckForUpdate()
+    private async Task CheckForUpdate(bool recovery = false)
     {
         if(checkingUpdate||readyInstaller!=null)return;
-        if(controller.IsRunning||controller.IsStarting){updateLabel.Text="فحص وتنزيل التحديث مؤجلان إلى ما بعد جلسة اللعب.";return;}
+        if(controller.IsRunning||controller.IsStarting){updateLabel.Text="فحص وتنزيل التحديث مؤجلان إلى ما بعد جلسة اللعب.";if(recovery)restoreLabel.Text="أوقف جلسة الترجمة قبل البحث عن نسخة الاستعادة.";return;}
         if(string.IsNullOrWhiteSpace(ArabicRelease.Repository)){updateLabel.Text="قناة GitHub غير مرتبطة بعد.";return;}
         checkingUpdate=true;updateButton.IsEnabled=true;updateButton.Content="إلغاء الفحص / التنزيل";
         using var operation=CancellationTokenSource.CreateLinkedTokenSource(updateCancel.Token);activeUpdateDownload=operation;
         var previewSelected=controller.PreviewUpdates;
         try {
-            updateLabel.Text="جارٍ فحص توقيع تحديثات Dex…";
-            var client=SignedGitHubUpdateClient.ForInstalled(ArabicRelease.Repository,Version.Parse(ArabicRelease.Version),previewSelected);
+            updateLabel.Text=recovery?"جارٍ فحص نسخة الاستعادة الموقعة…":"جارٍ فحص توقيع تحديثات Dex…";
+            if(recovery)restoreLabel.Text=updateLabel.Text;
+            var client=SignedGitHubUpdateClient.ForInstalled(ArabicRelease.Repository,Version.Parse(ArabicRelease.Version),previewSelected,recovery);
             var release=await client.CheckAsync(operation.Token);
-            if(release==null){updateLabel.Text="لا يوجد تحديث أحدث من نسختك — "+ArabicRelease.Version;return;}
+            if(release==null){updateLabel.Text=recovery?"لا توجد نسخة استعادة موقعة متوافقة حاليًا؛ إعداداتك محفوظة.":"لا يوجد تحديث أحدث من نسختك — "+ArabicRelease.Version;if(recovery)restoreLabel.Text=updateLabel.Text;return;}
             updateLabel.Text="يتوفر "+release.Version+"؛ جارٍ تنزيل الحزمة الموقعة…";
             var folder=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "ArabicGamesLauncher","downloads",release.Version+"-"+Guid.NewGuid().ToString("N"));
@@ -1094,12 +1095,13 @@ public sealed class XboxTestWindow : Window
             await client.DownloadAsync(release,zip,new Progress<double>(value=>updateLabel.Text=$"تنزيل التحديث {release.Version}: {(int)(value*100)}%"),operation.Token);
             operation.Token.ThrowIfCancellationRequested();
             if(previewSelected!=controller.PreviewUpdates)return;
-            readyInstaller=new(client,release,zip,previewSelected);
-            updateLabel.Text="التحديث "+release.Version+" جاهز ومتحقق من توقيعه. ثبته عندما تنتهي من اللعب.";
-            updateButton.Content="تثبيت التحديث وإعادة التشغيل";
+            readyInstaller=new(client,release,zip,previewSelected,recovery);
+            updateLabel.Text=recovery?"نسخة الاستعادة "+release.Version+" جاهزة ومتحقق من توقيعها.":"التحديث "+release.Version+" جاهز ومتحقق من توقيعه. ثبته عندما تنتهي من اللعب.";
+            if(recovery)restoreLabel.Text=updateLabel.Text;
+            updateButton.Content=recovery?"تثبيت نسخة الاستعادة وإعادة التشغيل":"تثبيت التحديث وإعادة التشغيل";
         }
-        catch(OperationCanceledException){if(!updateCancel.IsCancellationRequested)updateLabel.Text="أُلغي الفحص أو التنزيل؛ النسخة الحالية محفوظة.";}
-        catch { updateLabel.Text="تعذر التحقق من توقيع تحديث Dex أو تنزيله. لم يُشغّل أي مثبت."; }
+        catch(OperationCanceledException){if(!updateCancel.IsCancellationRequested){updateLabel.Text="أُلغي الفحص أو التنزيل؛ النسخة الحالية محفوظة.";if(recovery)restoreLabel.Text=updateLabel.Text;}}
+        catch { updateLabel.Text="تعذر التحقق من توقيع الحزمة أو تنزيلها. لم يُشغّل أي مثبت.";if(recovery)restoreLabel.Text=updateLabel.Text; }
         finally{activeUpdateDownload=null;checkingUpdate=false;updateButton.IsEnabled=true;if(readyInstaller==null)updateButton.Content="فحص التحديث";}
     }
 
@@ -1116,9 +1118,15 @@ public sealed class XboxTestWindow : Window
         return "توجد نسخة سابقة مسجّلة؛ يتحقق برنامج الاستعادة من صلاحيتها قبل الرجوع.";
     }
 
-    private void RestorePreviousWindows()
+    private async Task RestorePreviousWindows(bool demo)
     {
-        restoreLabel.Text=updateLabel.Text="النسخة السابقة محفوظة؛ الاستعادة الآمنة من داخل Dex تحتاج حزمة استعادة موقعة بإصدار أعلى. لا تتأثر إعداداتك.";
+        if(demo){restoreLabel.Text="فحص يدوي لنسخة استعادة موقعة؛ تبقى الإعدادات محفوظة.";return;}
+        if(checkingUpdate){restoreLabel.Text="انتظر الفحص الحالي أو ألغِه من زر التحديث.";return;}
+        if(readyInstaller is { Recovery:true }){restoreLabel.Text="نسخة الاستعادة الموقعة جاهزة؛ اضغط زر التثبيت.";return;}
+        // Only an explicit recovery action can switch a downloaded standard update to recovery.
+        readyInstaller=null;
+        updateButton.Content="فحص التحديث";
+        await CheckForUpdate(recovery:true);
     }
 
     private void OpenPlayStationPlayer()

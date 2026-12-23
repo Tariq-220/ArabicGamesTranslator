@@ -16,9 +16,10 @@ public sealed class GitHubUpdateClient {
   this.repository=repository;http=client??Shared;
  }
  private static HttpRequestMessage Request(Uri url){var request=new HttpRequestMessage(HttpMethod.Get,url);request.Headers.UserAgent.ParseAdd("ArabicGames-Updater/1.0");return request;}
- public async Task<ReleaseDownload?> CheckAsync(Version current,CancellationToken cancellation=default,bool preview=false){
+ public async Task<ReleaseDownload?> CheckAsync(Version current,CancellationToken cancellation=default,bool preview=false,bool recovery=false){
+  if(preview&&recovery)throw new ArgumentException("Recovery is a separate explicit channel.");
   using var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancellation);timeout.CancelAfter(TimeSpan.FromSeconds(15));
-  var route=preview?"releases?per_page=30":"releases/latest";
+  var route=preview||recovery?"releases?per_page=30":"releases/latest";
   using var request=Request(new Uri($"https://api.github.com/repos/{repository}/{route}"));using var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,timeout.Token);
   if(response.StatusCode==HttpStatusCode.NotFound)return null;
   response.EnsureSuccessStatusCode();if(response.Content.Headers.ContentLength>1024*1024)throw new InvalidDataException("Release metadata too large.");
@@ -27,6 +28,7 @@ public sealed class GitHubUpdateClient {
   using var json=JsonDocument.Parse(memory.ToArray());
   // Opting into preview expands the eligible releases; it must not strand users
   // when a tested preview is promoted to the stable channel.
+  if(recovery)return json.RootElement.EnumerateArray().Select(root=>ReadRelease(root,current,false,true)).Where(x=>x is not null).OrderByDescending(x=>x!.Version).FirstOrDefault();
   if(!preview)return ReadRelease(json.RootElement,current,false);
   return json.RootElement.EnumerateArray().Select(root=>{
       var isPreview=root.TryGetProperty("prerelease",out var flag)&&flag.GetBoolean();
@@ -36,13 +38,13 @@ public sealed class GitHubUpdateClient {
     .ThenBy(candidate=>candidate.IsPreview) // Stable wins a tie; neither can replace an already-installed equal version.
     .Select(candidate=>candidate.Release).FirstOrDefault();
  }
- private ReleaseDownload? ReadRelease(JsonElement root,Version current,bool preview){
-  if(root.TryGetProperty("draft",out var draft)&&draft.GetBoolean()||(root.TryGetProperty("prerelease",out var pre)&&pre.GetBoolean())!=preview)return null;
+ private ReleaseDownload? ReadRelease(JsonElement root,Version current,bool preview,bool recovery=false){
+  if(root.TryGetProperty("draft",out var draft)&&draft.GetBoolean()||(root.TryGetProperty("prerelease",out var pre)&&pre.GetBoolean())!=(preview||recovery))return null;
   var tag=root.GetProperty("tag_name").GetString()??"";
-  var prefix=preview?"preview-":"v";
+  var prefix=recovery?"recovery-":preview?"preview-":"v";
   if(!tag.StartsWith(prefix,StringComparison.Ordinal)||!Regex.IsMatch(tag[prefix.Length..],@"^\d+\.\d+\.\d+$")
      ||!Version.TryParse(tag[prefix.Length..],out var version)||version<=current)return null;
-  var filenames=new[]{$"ArabicGames-Windows-{version}-Update.zip",$"ArabicGames-Windows-{version}-Full-Install.zip"};
+  var filenames=recovery?new[]{$"ArabicGames-Windows-{version}-Full-Install.zip"}:new[]{$"ArabicGames-Windows-{version}-Update.zip",$"ArabicGames-Windows-{version}-Full-Install.zip"};
   foreach(var filename in filenames)foreach(var asset in root.GetProperty("assets").EnumerateArray()){
    if(asset.GetProperty("name").GetString()!=filename)continue;
    var size=asset.GetProperty("size").GetInt64();var digest=asset.GetProperty("digest").GetString()??"";

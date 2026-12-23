@@ -19,18 +19,20 @@ public sealed class SignedGitHubUpdateClient
     private readonly string repository;
     private readonly Version installed;
     private readonly bool allowPreview;
+    private readonly bool recoveryOnly;
 
-    private SignedGitHubUpdateClient(string repository, Version installed, bool allowPreview, byte[] trustedPublicSpki, HttpClient http)
+    private SignedGitHubUpdateClient(string repository, Version installed, bool allowPreview, byte[] trustedPublicSpki, HttpClient http, bool recoveryOnly)
     {
         this.repository = repository;
         this.installed = installed;
         this.allowPreview = allowPreview;
+        this.recoveryOnly = recoveryOnly;
         publicSpki = (byte[])trustedPublicSpki.Clone();
         this.http = http;
         transport = new GitHubUpdateClient(repository, http);
     }
 
-    public static SignedGitHubUpdateClient ForInstalled(string repository, Version installed, bool allowPreview)
+    public static SignedGitHubUpdateClient ForInstalled(string repository, Version installed, bool allowPreview, bool recoveryOnly = false)
     {
         if (repository != Repository) throw Untrusted();
         using var stream = typeof(SignedGitHubUpdateClient).Assembly.GetManifestResourceStream(PublicResource);
@@ -41,12 +43,12 @@ public sealed class SignedGitHubUpdateClient
         key.ImportSubjectPublicKeyInfo(buffer, out var used);
         if (used != buffer.Length || key.KeySize != 256 || key.ExportParameters(false).Curve.Oid.Value != "1.2.840.10045.3.1.7")
             throw Untrusted();
-        return new(repository, installed, allowPreview, buffer, Shared);
+        return new(repository, installed, allowPreview, buffer, Shared, recoveryOnly);
     }
 
     // Only tests may inject synthetic fixture trust roots or mock HTTP transports.
-    internal static SignedGitHubUpdateClient ForTest(string repository, Version installed, bool allowPreview, byte[] trustedPublicSpki, HttpClient http)
-        => new(repository, installed, allowPreview, trustedPublicSpki, http);
+    internal static SignedGitHubUpdateClient ForTest(string repository, Version installed, bool allowPreview, byte[] trustedPublicSpki, HttpClient http, bool recoveryOnly = false)
+        => new(repository, installed, allowPreview, trustedPublicSpki, http, recoveryOnly);
 
     public sealed class VerifiedUpdate
     {
@@ -59,14 +61,14 @@ public sealed class SignedGitHubUpdateClient
 
     public async Task<VerifiedUpdate?> CheckAsync(CancellationToken cancellation = default)
     {
-        var release = await transport.CheckAsync(installed, cancellation, allowPreview).ConfigureAwait(false);
+        var release = await transport.CheckAsync(installed, cancellation, allowPreview && !recoveryOnly, recoveryOnly).ConfigureAwait(false);
         if (release is null) return null;
         var version = release.Version.ToString(3);
         var asset = Path.GetFileName(release.Url.AbsolutePath);
         var isPreview = release.Url.AbsolutePath.StartsWith($"/{repository}/releases/download/preview-{version}/", StringComparison.Ordinal);
         if (isPreview && !allowPreview) throw Untrusted();
-        var tag = (isPreview ? "preview-" : "v") + version;
-        var expected = new WindowsOtaManifest.Artifact(repository, isPreview ? "preview" : "stable", tag,
+        var tag = (recoveryOnly ? "recovery-" : isPreview ? "preview-" : "v") + version;
+        var expected = new WindowsOtaManifest.Artifact(repository, recoveryOnly ? "recovery" : isPreview ? "preview" : "stable", tag,
             release.Version, asset, release.Size, release.Sha256);
         if (release.Url.AbsoluteUri != WindowsOtaManifest.AssetUri(expected).AbsoluteUri) throw Untrusted();
 
@@ -110,7 +112,7 @@ public sealed class SignedGitHubUpdateClient
     private void VerifyTicket(VerifiedUpdate release)
     {
         var item = release.Artifact;
-        if (item.Repository != repository || (!allowPreview && item.Channel != "stable")) throw Untrusted();
+        if (item.Repository != repository || (recoveryOnly ? item.Channel != "recovery" : item.Channel != "stable" && (!allowPreview || item.Channel != "preview"))) throw Untrusted();
         WindowsOtaManifest.Verify(release.Manifest, item, publicSpki, installed);
     }
 

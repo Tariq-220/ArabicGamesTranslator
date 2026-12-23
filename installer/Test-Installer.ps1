@@ -71,5 +71,29 @@ if($LASTEXITCODE -ne 1){throw 'Downgrade guard did not return failure'}
 if($guarded.version -ne '0.5.31'){throw 'Old installer downgraded the current version'}
 Write-Output 'PASS: full installer refuses a downgrade'
 
+# An independently signed recovery is a full known-good payload with a newer
+# version number. It must install in a new folder and retain existing user data.
+$dataRoot=Join-Path $env:LOCALAPPDATA 'ArabicGames'
+[void](New-Item -ItemType Directory -Path $dataRoot -Force)
+$sentinels=@('settings-fixture.json','keys-fixture.dat','memory-fixture.jsonl','models-fixture.bin')
+$before=@{}
+foreach($name in $sentinels){
+ $file=Join-Path $dataRoot $name
+ Set-Content -LiteralPath $file -Value "synthetic unchanged $name"
+ $before[$name]=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+}
+Set-Content -LiteralPath (Join-Path $payload 'sample.dll') -Value 'sample'
+$files=@(Get-ChildItem -LiteralPath $payload -File | ForEach-Object { @{path=$_.Name;sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash} })
+@{version='0.5.32';files=$files}|ConvertTo-Json -Depth 5|Set-Content -LiteralPath (Join-Path $PSScriptRoot 'manifest.json') -Encoding UTF8
+$global:LASTEXITCODE=0
+& $script -TestMode
+$recovery=Get-Content -LiteralPath $current -Raw | ConvertFrom-Json
+if($LASTEXITCODE -ne 0 -or $recovery.version -ne '0.5.32' -or $recovery.path -eq $second.path){throw 'Forward recovery did not install as independent newer version'}
+foreach($name in $sentinels){
+ if((Get-FileHash -LiteralPath (Join-Path $dataRoot $name) -Algorithm SHA256).Hash -ne $before[$name]){throw 'Recovery modified user data'}
+}
+if(-not(Test-Path -LiteralPath $second.path)){throw 'Recovery removed previous install'}
+Write-Output 'PASS: forward recovery installs known-good payload as newer version and preserves settings, keys, translation memory, and model fixtures'
+
 # Both negative cases above must fail in the installer; the harness itself passed.
 exit 0

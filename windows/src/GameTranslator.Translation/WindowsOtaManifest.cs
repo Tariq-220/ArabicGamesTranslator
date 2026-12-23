@@ -24,13 +24,13 @@ public static class WindowsOtaManifest
     {
         if (!Regex.IsMatch(item.Repository, @"\A[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}\z")
             || item.Repository.Split('/')[1] is "." or "..") throw Bad();
-        if (item.Channel is not ("stable" or "preview")
+        if (item.Channel is not ("stable" or "preview" or "recovery")
             || item.Version.Major < 0 || item.Version.Minor < 0 || item.Version.Build < 0 || item.Version.Revision != -1) throw Bad();
         var version = item.Version.ToString(3);
-        var prefix = item.Channel == "stable" ? "v" : "preview-";
+        var prefix = item.Channel switch { "stable" => "v", "preview" => "preview-", _ => "recovery-" };
         if (item.Tag != prefix + version) throw Bad();
         var baseName = $"ArabicGames-Windows-{version}";
-        if (item.Asset != baseName + "-Full-Install.zip" && item.Asset != baseName + "-Update.zip") throw Bad();
+        if (item.Asset != baseName + "-Full-Install.zip" && (item.Channel == "recovery" || item.Asset != baseName + "-Update.zip")) throw Bad();
         if (item.Size < 1 || item.Size > 1024L * 1024 * 1024 || !Regex.IsMatch(item.Sha256, @"\A[0-9a-f]{64}\z")) throw Bad();
         return Encoding.ASCII.GetBytes(
             $"{Domain}\nrepository={item.Repository}\nchannel={item.Channel}\ntag={item.Tag}\n" +
